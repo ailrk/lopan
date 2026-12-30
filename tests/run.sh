@@ -976,7 +976,7 @@ print(*[e for e, l in json.load(open(sys.argv[1]))["hooks"].items() if any(h["co
         # replaced, the server too; and run by such a one what setup writes does no harm: with 2 it would wake Claude again and again
         fs="$t/agent-stale"; mkdir -p "$fs/.claude" "$fs/bin" "$fs/new"
         printf '#!/bin/sh\ncase $1 in\n--version) echo "lopan-agent 0.9.0 (protocol 3)" ;;\nhook) cat > /dev/null; exit 0 ;;\n*) echo usage >&2; exit 2 ;;\nesac\n' > "$fs/bin/lopan-agent"
-        printf '#!/bin/sh\ncase "$1 $2" in\n--version*) echo "2.1.331 (Claude Code)" ;;\n"mcp get") echo "lopan:"; echo "  Command: $(cat "%s/server")" ;;\n*) echo "$@" >> "%s/asked" ;;\nesac\n' "$fs" "$fs" > "$fs/claude"
+        printf '#!/bin/sh\ncase "$1 $2" in\n--version*) echo "2.1.331 (Claude Code)" ;;\n"mcp get") printf "lopan:\\n  Scope: User config (available in all your projects)\\n  Type: stdio\\n  Command: %%s\\n  Args: mcp\\n  Environment:\\n\\n" "$(cat "%s/server")" ;;\n*) echo "$@" >> "%s/asked" ;;\nesac\n' "$fs" "$fs" > "$fs/claude"
         chmod +x "$fs/bin/lopan-agent" "$fs/claude"
         ln -s "$(realpath "$agent")" "$fs/new/lopan-agent"
         stale() { HOME="$fs" PATH="$1:$PATH" LOPAN_AGENT_CLAUDE="$fs/claude" COPILOT_HOME= CLAUDE_CONFIG_DIR= "$agent" "$2" claude; }
@@ -989,7 +989,7 @@ def h(c): return {"hooks": [{"type": "command", "command": sys.argv[1] + c}]}
 print(json.dumps({"hooks": {"Stop": [h(" hook --from claude"), h(" hook --wait --from claude"), h(" wait --from claude")], "ConfigChange": [h(" wait --from claude")]}}))
 X
             stale "$fs/bin" status > "$fs/status"
-            check "agent: status tells of hooks whose lopan-agent is gone or too old (${old#"$fs"/})" 'grep -q "gone, or of an older lopan" "$fs/status" && grep -q "from the window off" "$fs/status"'
+            check "agent: status tells of hooks whose lopan-agent is gone or too old (${old#"$fs"/})" 'grep -q "gone, or of an older lopan" "$fs/status" && grep -qF "run \`$(realpath "$agent") setup claude\`" "$fs/status" && grep -q "from the window off" "$fs/status"'
             stale "$fs/bin" setup > "$fs/said"
             check "agent: setup names itself then, and replaces them (got: $(named))" '[ "$(named)" = "$(realpath "$agent")" ] && ! grep -qF "$old" "$fs/.claude/settings.json" && [ "$(grep -c "hook --wait --from claude" "$fs/.claude/settings.json")" = 4 ] && [ "$(grep -c "hook --from claude" "$fs/.claude/settings.json")" = 5 ]'
             check "agent: and the server, too (got: $(tr "\n" ";" < "$fs/asked"))" 'grep -q "^mcp remove --scope user lopan" "$fs/asked" && grep -q "^mcp add --scope user lopan -- .*lopan-agent mcp" "$fs/asked"'
@@ -997,6 +997,39 @@ X
         : > "$fs/asked"; echo lopan-agent > "$fs/server"
         stale "$fs/new" setup > /dev/null
         check "agent: one on the PATH that knows how to is named by its word (got: $(named))" '[ "$(named)" = lopan-agent ] && [ ! -s "$fs/asked" ]'
+        # a server called lopan that isn't as setup writes it is the user's own: neither setup nor remove takes it away
+        fu="$t/agent-server"; mkdir -p "$fu/.claude" "$fu/bin"
+        printf '#!/bin/sh\ncase "$1 $2" in\n--version*) echo "2.1.331 (Claude Code)" ;;\n"mcp get") cat "%s/get" ;;\n*) echo "$@" >> "%s/asked" ;;\nesac\n' "$fu" "$fu" > "$fu/bin/claude"; chmod +x "$fu/bin/claude"
+        own() { # SCOPE COMMAND ARGS VARIABLE
+            printf 'lopan:\n  Scope: %s\n  Status: Failed to connect\n  Type: stdio\n  Command: %s\n  Args: %s\n  Environment:\n%s\nTo remove this server, run: claude mcp remove lopan\n' "$1" "$2" "$3" "${4:+    $4
+}" > "$fu/get"
+            : > "$fu/asked"
+            for verb in setup remove; do HOME="$fu" LOPAN_AGENT_CLAUDE="$fu/bin/claude" COPILOT_HOME= CLAUDE_CONFIG_DIR= "$agent" "$verb" claude; echo "exit $?"; done > "$fu/said" 2>&1
+            [ ! -s "$fu/asked" ] && [ "$(grep -c "left as it is (it runs $2)" "$fu/said")" = 2 ] && ! grep -q "s3cret" "$fu/said" && [ "$(grep "^exit" "$fu/said" | tr "\n" ,)" = "exit 4,exit 0," ] && grep -q "All else is done" "$fu/said" && ! grep -q "^Done" "$fu/said" && [ "$(sed -n "/^Setting/,/^exit/p" "$fu/said" | grep -c "settings.json: hooks for")" = 1 ]
+        }
+        user="User config (available in all your projects)"
+        check "agent: a server of yours called lopan stays: a program of another name" 'own "$user" "$fu/lopan-in-box" "mcp"'
+        check "agent: one with env before it stays" 'own "$user" env "A=s3cret $fu/gone/lopan-agent mcp"'
+        check "agent: one with other arguments stays" 'own "$user" "$fu/gone/lopan-agent" "mcp /srv/s3cret"'
+        check "agent: one with a variable stays" 'own "$user" "$fu/gone/lopan-agent" mcp A=s3cret'
+        check "agent: one that isn't for all your projects stays" 'own "Project config (shared via .mcp.json)" "$fu/gone/lopan-agent" mcp'
+        check "agent: but one as setup writes it is replaced, and removed" '! own "$user" "$fu/gone/lopan-agent" mcp && [ "$(cut -d" " -f1-2 "$fu/asked" | tr "\n" ,)" = "mcp remove,mcp add,mcp remove," ]'
+        # started from the desktop, the PATH is short: claude is looked for where its installers put it. Not there: nothing is changed
+        fd="$t/agent-desktop"; mkdir -p "$fd/.claude" "$fd/none"; echo '{"theme":"dark"}' > "$fd/.claude/settings.json"; cp "$fd/.claude/settings.json" "$fd/was"
+        desktop() { env -u LOPAN_AGENT_CLAUDE HOME="$fd" PATH="$fd/none" COPILOT_HOME= CLAUDE_CONFIG_DIR= "$agent" "$@"; }
+        if [ ! -e /usr/local/bin/claude ] && [ ! -e /opt/homebrew/bin/claude ]; then
+            desktop setup claude > "$fd/out" 2> "$fd/err" && rc=0 || rc=$?
+            check "agent: without a claude setup changes nothing, says so and ends with 3 (got: $rc, $(cat "$fd/err"))" '[ "$rc" = 3 ] && [ ! -s "$fd/out" ] && [ "$(wc -l < "$fd/err")" = 1 ] && grep -q "Claude Code isn.t found" "$fd/err" && cmp -s "$fd/was" "$fd/.claude/settings.json" && [ ! -e "$fd/.claude/settings.json.before-lopan" ]'
+        fi
+        for dir in .local/bin .claude/local; do
+            # (as npm installs it: a script for a program that lies beside it)
+            mkdir -p "$fd/$dir"; cp "$fd/was" "$fd/.claude/settings.json"
+            ln -s /bin/sh "$fd/$dir/its-node"
+            printf '#!/usr/bin/env its-node\ncase "$1 $2" in\n--version*) echo "2.1.331 (Claude Code)" ;;\n"mcp get") exit 1 ;;\n*) echo "$@" >> "%s/asked" ;;\nesac\n' "$fd" > "$fd/$dir/claude"; chmod +x "$fd/$dir/claude"; rm -f "$fd/asked"
+            desktop setup claude > "$fd/out" 2>&1 && rc=0 || rc=$?
+            check "agent: a claude in ~/$dir is found without the PATH (got: $rc)" '[ "$rc" = 0 ] && grep -q "^mcp add --scope user lopan -- .*lopan-agent mcp" "$fd/asked" && [ "$(waits_of "$fd")" = 4 ]'
+            rm "$fd/$dir/claude" "$fd/$dir/its-node"
+        done
         rcs=""
         for dir in "$fs/bin" "$fs/nowhere"; do
             sed -n 's/.*"command": "\(.*hook --wait --from claude\)".*/\1/p' "$fs/.claude/settings.json" | head -1 > "$fs/command"

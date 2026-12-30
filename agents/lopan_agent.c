@@ -1885,6 +1885,7 @@ typedef struct {
     String8 agent;      /* the program: a name, or a path */
     String8 agent_word; /* the same as a word of a command line */
     b32 waits;          /* its Claude Code can start a hook that waits */
+    String8 claude;     /* Claude Code's own program */
 } Setup;
 
 /* A program's path as one word for the shell, whatever is in it; as it is when
@@ -2204,37 +2205,113 @@ internal EditResult copilot_mcp_remove(Setup *st, JVal *root) {
     return j_remove(j_get(root, "mcpServers"), "lopan") ? Edit_Changed : Edit_Nothing;
 }
 
-/* the `claude` command, for its own MCP settings (they live in a file of its own we do not edit) */
-internal int run_claude(Setup *st, char const *args) {
-    String8 bin = OS_Env("LOPAN_AGENT_CLAUDE");
-    if (!bin.size)
-        bin = Str8Lit("claude");
-    String8 cmd = Str8F(st->arena, "%.*s %s", Str8Expand(bin), args);
-    if (st->dry) {
-        printf("  would run: %.*s\n", Str8Expand(cmd));
-        return 0;
+/* Claude Code's program: on the PATH, or where its installers put it, as a window opened from the desktop has a shorter PATH than
+ * a terminal. Empty: it isn't there */
+internal String8 find_claude(Arena *arena) {
+    String8 named = OS_Env("LOPAN_AGENT_CLAUDE"), name = Str8Lit("claude"), home = OS_Env("HOME");
+    String8 found = OS_FindProgram(arena, named.size ? named : name);
+    if (found.size) /* (it is run from another folder) */
+        return OS_IsAbsolute(found) ? found : OS_RealPath(arena, found);
+    if (named.size)
+        return found;
+    String8 dirs[] = {
+        home.size ? Str8PathJoin(arena, home, Str8Lit(".local/bin")) : home,
+        home.size ? Str8PathJoin(arena, home, Str8Lit(".claude/local")) : home,
+#if defined(__APPLE__)
+        Str8Lit("/opt/homebrew/bin"),
+#endif
+#if !defined(_WIN32)
+        Str8Lit("/usr/local/bin"),
+#endif
+    };
+    for (u32 i = 0; i < ArrayCount(dirs) && !found.size; i++) {
+        found = dirs[i].size ? OS_FindProgram(arena, Str8PathJoin(arena, dirs[i], name)) : found;
+#if !defined(_WIN32)
+        /* one that npm installed is a script for the node beside it */
+        if (found.size)
+            OS_SetEnv("PATH", Str8F(arena, "%.*s:%.*s", Str8Expand(OS_Env("PATH")), Str8Expand(dirs[i])));
+#endif
     }
-    printf("  running: %.*s\n", Str8Expand(cmd));
-    int r = system((char *)Str8CStr(st->arena, Str8Cat2(st->arena, cmd, Str8Lit(" >/dev/null 2>&1"))));
-    if (r != 0)
-        printf("  (it did not work: is `claude` installed? Run it yourself: %.*s)\n", Str8Expand(cmd));
-    return r;
+    return found;
 }
 
-/* the program of the server that Claude Code has by the name lopan; empty: it has none */
-internal String8 claude_server(Setup *st) {
-    String8 bin = OS_Env("LOPAN_AGENT_CLAUDE");
-    String8 argv[] = { bin.size ? bin : Str8Lit("claude"), Str8Lit("mcp"), Str8Lit("get"), Str8Lit("lopan") };
-    i32 code = 1;
-    String8 said = OS_Run(st->arena, argv, ArrayCount(argv), Str8(0, 0), Str8(0, 0), b_true, &code),
-            key = Str8Lit("Command: ");
-    while (code == 0 && said.size) {
-        String8 line = Str8Trim(Str8Eat(&said, '\n'));
-        if (Str8HasPrefix(line, key))
-            return Str8Trim(Str8Skip(line, key.size));
+/* A folder that is in no project: what a project calls lopan is that project's, and would hide what the user has for all */
+#if defined(_WIN32)
+#define NO_PROJECT "C:/"
+#else
+#define NO_PROJECT "/"
+#endif
+
+/* the `claude` command, for its own MCP settings (they live in a file of its own we do not edit) */
+internal void run_claude(Setup *st, String8 *args, u32 count) {
+    String8 argv[16] = { st->claude };
+    String8List words = { 0 };
+    Assert(count < ArrayCount(argv));
+    Str8ListPush(st->arena, &words, st->claude.size ? shell_word(st->arena, st->claude) : Str8Lit("claude"));
+    for (u32 i = 0; i < count; i++) {
+        argv[i + 1] = args[i];
+        Str8ListPush(st->arena, &words, shell_word(st->arena, args[i]));
     }
-    /* (there, and it doesn't say what: left as it is) */
-    return code == 0 ? st->agent : Str8(0, 0);
+    String8 cmd = Str8ListJoin(st->arena, &words, Str8Lit(" "));
+    if (st->dry) {
+        printf("  would run: %.*s\n", Str8Expand(cmd));
+        return;
+    }
+    i32 code = 127;
+    if (st->claude.size) {
+        printf("  running: %.*s\n", Str8Expand(cmd));
+        OS_Run(st->arena, argv, count + 1, Str8Lit(NO_PROJECT), Str8(0, 0), b_true, &code);
+    }
+    if (code != 0)
+        printf("  (it did not work: is `claude` installed? Run it yourself: %.*s)\n", Str8Expand(cmd));
+}
+internal void claude_server_add(Setup *st) {
+    String8 args[] = { Str8Lit("mcp"),   Str8Lit("add"), Str8Lit("--scope"), Str8Lit("user"),
+                       Str8Lit("lopan"), Str8Lit("--"),  st->agent,          Str8Lit("mcp") };
+    run_claude(st, args, ArrayCount(args));
+}
+internal void claude_server_remove(Setup *st) {
+    String8 args[] = { Str8Lit("mcp"), Str8Lit("remove"), Str8Lit("--scope"), Str8Lit("user"), Str8Lit("lopan") };
+    run_claude(st, args, ArrayCount(args));
+}
+
+typedef struct {
+    b32 there;
+    b32 ours;        /* just as setup writes it. Any other is the user's own, whatever it runs */
+    String8 program; /* empty: it has none, or Claude Code doesn't say */
+} ClaudeServer;
+
+/* the server that Claude Code has by the name lopan */
+internal ClaudeServer claude_server(Setup *st) {
+    ClaudeServer server = { 0 };
+    if (!st->claude.size)
+        return server;
+    String8 argv[] = { st->claude, Str8Lit("mcp"), Str8Lit("get"), Str8Lit("lopan") };
+    String8 command = Str8Lit("Command: "), scope = Str8Lit("Scope: User "), args = Str8Lit("Args: ");
+    i32 code = 1;
+    String8 said = OS_Run(st->arena, argv, ArrayCount(argv), Str8Lit(NO_PROJECT), Str8(0, 0), b_true, &code);
+    server.there = code == 0;
+    b32 users = b_false, just_mcp = b_false, bare = b_false;
+    while (server.there && said.size) {
+        String8 line = Str8Trim(Str8Eat(&said, '\n'));
+        if (Str8HasPrefix(line, scope))
+            users = b_true;
+        else if (Str8HasPrefix(line, command))
+            server.program = Str8Trim(Str8Skip(line, command.size));
+        else if (Str8HasPrefix(line, args))
+            just_mcp = Str8Match(Str8Trim(Str8Skip(line, args.size)), Str8Lit("mcp"));
+        else if (Str8Match(line, Str8Lit("Environment:"))) {
+            /* (its variables, a line for each, up to an empty one) */
+            bare = !Str8Trim(Str8Eat(&said, '\n')).size;
+            break;
+        }
+    }
+    String8 name = Str8PathBase(server.program);
+    usize back = Str8FindByteRev(name, '\\'); /* (Windows) */
+    name = back == STR8_NOT_FOUND ? name : Str8Skip(name, back + 1);
+    b32 named = Str8Match(name, Str8Lit("lopan-agent")) || Str8Match(name, Str8Lit("lopan-agent.exe"));
+    server.ours = users && named && just_mcp && bare;
+    return server;
 }
 
 /* From here on Claude Code's changelog names hooks that wait in the background and then wake it. One that doesn't know of them would
@@ -2251,9 +2328,8 @@ internal b32 version_from(String8 v, String8 least) {
 }
 
 internal b32 claude_waits(Arena *arena);
-internal b32 claude_can_wait(Arena *arena) {
-    String8 bin = OS_Env("LOPAN_AGENT_CLAUDE");
-    String8 argv[] = { bin.size ? bin : Str8Lit("claude"), Str8Lit("--version") };
+internal b32 claude_can_wait(Arena *arena, String8 claude) {
+    String8 argv[] = { claude, Str8Lit("--version") };
     i32 code = 1;
     String8 said = Str8Trim(OS_Run(arena, argv, 2, Str8(0, 0), Str8(0, 0), b_true, &code));
     b32 number = said.size && said.str[0] >= '0' && said.str[0] <= '9';
@@ -2272,6 +2348,10 @@ internal void settings_again(Setup *st, String8 path) {
     if (now.size && Str8Match(now, OS_FileRead(st->arena, path)))
         OS_FileWrite(path, Str8Cat2(st->arena, now, Str8Lit("\n")));
 }
+
+/* the window has words of its own for these; any other fault is 1 */
+#define EXIT_NO_CLAUDE    3 /* nothing was written */
+#define EXIT_OTHER_SERVER 4 /* all is done, but that a server called lopan, not of setup's making, was left */
 
 internal int setup(int argc, char **argv) {
     Setup st = { 0 };
@@ -2302,7 +2382,10 @@ internal int setup(int argc, char **argv) {
         String8 cs = OS_FileRead(st.arena, claude_settings), cm = OS_FileRead(st.arena, copilot_mcp);
         char const *on = claude_hooks_on(st.arena, cs) ? "on" : "off";
         if (Claude_There() == Claude_Stale)
-            on = "name a lopan-agent that is gone, or of an older lopan: run `lopan-agent setup claude`";
+            on = (char const *)Str8CStr(
+                st.arena,
+                Str8F(st.arena, "name a lopan-agent that is gone, or of an older lopan: run `%.*s setup claude`",
+                      Str8Expand(st.agent_word)));
         printf("claude:  hooks %s (%.*s)\n", on, Str8Expand(claude_settings));
         printf("         messages from the window %s\n", claude_waits(st.arena) ? "on" : "off");
         printf("         the MCP server: see `claude mcp get lopan`\n");
@@ -2318,25 +2401,43 @@ internal int setup(int argc, char **argv) {
         fprintf(stderr, "lopan-agent %s claude|copilot [--dry-run]\n", argv[1]);
         return 2;
     }
+    b32 for_claude = Str8Match(who, Str8Lit("claude"));
+    if (for_claude)
+        st.claude = find_claude(st.arena);
+    if (for_claude && add && !st.claude.size) {
+        fprintf(stderr,
+                "Claude Code isn't found: there is no `claude` on the PATH, nor where its installers put it. Nothing "
+                "was changed.\n");
+        return EXIT_NO_CLAUDE;
+    }
     printf("%s lopan for %.*s, in your own configuration (nothing in any project):\n", add ? "Setting up" : "Removing",
            Str8Expand(who));
-    b32 done = b_true;
-    if (Str8Match(who, Str8Lit("claude"))) {
-        String8 server = add && !st.dry ? claude_server(&st) : Str8(0, 0);
-        b32 stale = server.size && !Agent_KnowsWait(server);
-        if (stale) {
-            printf("  the MCP server names a lopan-agent that is gone, or of an older lopan: %.*s\n",
-                   Str8Expand(server));
-            run_claude(&st, "mcp remove --scope user lopan");
-        }
-        if (server.size && !stale)
+    b32 done = b_true, left = b_false;
+    if (for_claude) {
+        ClaudeServer server = { 0 };
+        if (!st.dry)
+            server = claude_server(&st);
+        b32 stale = server.ours && !Agent_KnowsWait(server.program);
+        left = server.there && !server.ours;
+        if (left) {
+            /* (the program alone: arguments and variables may hold a token) */
+            printf("  the MCP server lopan that Claude Code has isn't one that setup wrote: left as it is");
+            if (server.program.size)
+                printf(" (it runs %.*s)", Str8Expand(server.program));
+            printf("\n");
+        } else if (!add)
+            claude_server_remove(&st);
+        else if (server.there && !stale)
             printf("  the MCP server: there already\n");
-        else if (add)
-            run_claude(&st, (char *)Str8CStr(st.arena, Str8F(st.arena, "mcp add --scope user lopan -- %.*s mcp",
-                                                             Str8Expand(st.agent_word))));
-        else
-            run_claude(&st, "mcp remove --scope user lopan");
-        st.waits = add && claude_can_wait(st.arena);
+        else {
+            if (stale) {
+                printf("  the MCP server names a lopan-agent that is gone, or of an older lopan: %.*s\n",
+                       Str8Expand(server.program));
+                claude_server_remove(&st);
+            }
+            claude_server_add(&st);
+        }
+        st.waits = add && claude_can_wait(st.arena, st.claude);
         String8 before = OS_FileRead(st.arena, claude_settings);
         done = edit_json(
             &st, claude_settings, add ? claude_hooks_add : claude_hooks_remove,
@@ -2385,6 +2486,12 @@ internal int setup(int argc, char **argv) {
     if (!done) {
         fprintf(stderr, "Not all of it was done: see above.\n");
         return 1;
+    }
+    if (add && left) {
+        printf("All else is done. If that server isn't lopan's, Claude can't reach the map: give it another name, then "
+               "run "
+               "this again.\n");
+        return EXIT_OTHER_SERVER;
     }
     if (add && !st.dry)
         printf("Done. Open a project in lopan, press f, and work with %.*s as usual.\n", Str8Expand(who));

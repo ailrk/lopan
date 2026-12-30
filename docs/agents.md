@@ -60,7 +60,9 @@ them.**
 It adds its entries alongside yours and leaves everything else alone,
 keeping a copy of the original file next to it (`.before-lopan`).
 `--dry-run` shows what it would change. `remove` takes out only what
-`setup` added.
+`setup` added. A server of your own that is called `lopan` stays as it is,
+too: `setup claude` does the rest, says so and ends with 4. Where it finds no
+`claude`, it changes nothing and ends with 3.
 
 Nothing is written to any project, and nothing happens in a project lopan
 doesn't have open: the hooks pass nothing on, and `say` and `show` tell the
