@@ -69,6 +69,7 @@ internal void tab_show(MapTab *tab) {
 internal void tab_free(MapTab *tab) {
     App *a = tab->app;
     worker_stop(tab);
+    start_over(tab);
     agents_close(tab);
     if (tab->proj)
         proj_let_go(a, tab->proj);

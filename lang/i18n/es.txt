@@ -618,3 +618,6 @@ Some of what was said before this is missing: it was too much to keep	Falta part
 lopan could not connect to the agents on %.*s.	lopan no pudo conectar con los agentes en %.*s.
 F5 tries again.	F5 lo intenta de nuevo.
 The command that leads there said: \"%.*s\"	El comando que lleva allí dijo: \"%.*s\"
+attaches to it	se conecta a él
+starts it	lo inicia
+from %.*s	de %.*s

@@ -618,3 +618,6 @@ Some of what was said before this is missing: it was too much to keep	Une partie
 lopan could not connect to the agents on %.*s.	lopan n'a pas pu joindre les agents sur %.*s.
 F5 tries again.	F5 réessaie.
 The command that leads there said: \"%.*s\"	La commande qui y mène a dit : \"%.*s\"
+attaches to it	s'y attache
+starts it	le lance
+from %.*s	de %.*s

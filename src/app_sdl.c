@@ -15,6 +15,7 @@
 
 #include "lopan.h"
 #include "lopan_links.h"
+#include "lopan_places.h"
 #include "view.h"
 #include "gfx_sdl.h"
 
@@ -79,9 +80,23 @@ typedef struct {
     b32 got;
 } DeskPass;
 
+#define TAP_SLOP 12 /* pixels a still finger may wander (times the density) */
+
 typedef struct App App;
 
 #define TABS_MOST VIEW_MAPS_MOST
+
+/* the start page, from when it comes up until a project is open in its place (app_start.c) */
+typedef struct {
+    b32 asked;         /* the installed programs were */
+    PlacesRun *places; /* what they say; 0: there is nobody to ask */
+    u32 came[PLACES_SOURCES];
+    u32 came_count; /* those that have something to open, as they came */
+    f32 scroll;
+    f32 refused_h;   /* how high what could not be opened is, as it was drawn last */
+    b32 held, moved; /* the button is down, and the page was moved by it */
+    f32 from_x, from_y, from_scroll;
+} StartPage;
 
 /* One map and all that belongs to it. (The editor has tabs of its own: hence the name.) The worker reads what the job under way
  * was given, and of this only what is said to be its */
@@ -116,7 +131,8 @@ typedef struct {
     u8 refused_place[1100],
         refused_why[600]; /* what could not be opened from the start screen, and why: until the next is */
     u32 refused_place_len, refused_why_len;
-    f32 refused_y;      /* where that begins: a row under it can't be clicked */
+    f32 refused_y; /* where that begins: a row under it can't be clicked */
+    StartPage start;
     AgentSide sides[2]; /* the agents it hears of, here and there (app_agents.c) */
     AgentWake *wakes;   /* its two of App.wakes */
     u64 next_sessions;  /* when the list of the sessions is shown anew: it says for how long one is busy */
@@ -228,6 +244,7 @@ struct App {
     b32 grains_read;
     String8 recent[12];
     u32 recent_count;
+    PlacesMemory places_known;
     f32 density; /* pixels per window unit */
     f32 ui;      /* and how large all is drawn, by the settings, too */
     b32 scripted, quit, dark, fullscreen;
@@ -576,6 +593,7 @@ internal Index *build_index(MapTab *tab, Project *p, Layers *layers, b32 first, 
 }
 
 internal void draw_start(MapTab *tab);
+internal void start_over(MapTab *tab);
 internal void window_title(App *a);
 internal char const *grain_said(MapTab *tab, String8 grain);
 internal void show_cursor(App *a);
@@ -1354,7 +1372,6 @@ internal void finger_pair(App *a, f32 *mx, f32 *my, f32 *dist) {
 /* Fingers. One is the mouse (SDL makes it so): a tap selects, a drag pans,
  * and here a flick glides on and a long press opens the menu (there is no
  * right button). Two pinch and pan together; a quick tap of two zooms out. */
-#define TAP_SLOP      12 /* pixels a still finger may wander (times the density) */
 #define LONG_PRESS_MS 550
 #define TWO_TAP_MS    300
 
@@ -1522,11 +1539,12 @@ internal void handle_key(App *a, SDL_KeyboardEvent *k) {
             View_Key(a->tab->view, key, mods);
         return;
     }
-    /* the start screen */
+    /* the start page */
     if (key == 'o' && (mods & VMod_Ctrl))
         folder_ask(a->tab);
     if (key == 'q' && (mods & VMod_Ctrl))
         a->quit = b_true;
+    start_key(a->tab, key);
 }
 
 internal void handle_mouse_down(App *a, Pane *p, SDL_MouseButtonEvent *b, f32 x, f32 y) {
@@ -1536,12 +1554,8 @@ internal void handle_mouse_down(App *a, Pane *p, SDL_MouseButtonEvent *b, f32 x,
         View_MouseDown(tab->view, button, x, y, b->clicks, mods_held(a));
         return;
     }
-    /* the start screen: a recent project, clicked */
-    if (button != VButton_Left)
-        return;
-    i32 hit = start_hit(tab, x, y);
-    if (hit >= 0)
-        open_project(tab, a->recent[hit]);
+    if (button == VButton_Left)
+        start_down(tab, x, y);
 }
 
 /* what the window hears whatever it shows. True: it was that */
@@ -1611,6 +1625,8 @@ internal void handle_mouse(App *a, SDL_Event *e, f32 x, f32 y) {
         a->my = y;
         if (proj)
             View_MouseMove(v, x, y);
+        else
+            start_move(p->tab, x, y);
         break;
     case SDL_EVENT_MOUSE_BUTTON_DOWN:
         pane_press(a, p, x, y);
@@ -1620,8 +1636,12 @@ internal void handle_mouse(App *a, SDL_Event *e, f32 x, f32 y) {
         u32 button = view_button(e->button.button);
         if (proj && (button == VButton_Left || button == VButton_Middle))
             View_MouseUp(v, button, x, y);
+        if (!proj && button == VButton_Left)
+            start_up(p->tab, x, y);
     } break;
     case SDL_EVENT_MOUSE_WHEEL:
+        if (!proj)
+            start_scroll(p->tab, p->tab->start.scroll - e->wheel.y * 60 * a->density);
         if (proj && y >= 0) {
             f32 d = a->density;
             f64 at = (f64)e->wheel.timestamp / 1e9;
@@ -1697,6 +1717,18 @@ typedef struct {
     int theme; /* 1 dark, 0 light, -1 the settings' */
 } Args;
 
+/* A program given by a relative path, as it is found from any folder: another window asks it what it could open, and there the
+ * same words would be another program. Its links stay as they are: what they lead to is seldom there for good */
+internal String8 source_from_anywhere(Arena *arena, String8 with) {
+    b32 a_path = Str8FindByte(with, '/') != STR8_NOT_FOUND || Str8FindByte(with, '\\') != STR8_NOT_FOUND;
+    b32 named = !Str8Match(Proj_SourceProgram(arena, with), with);
+    if (!a_path || named || OS_IsAbsolute(with) || OS_StatPath(with).kind == OS_Kind_None)
+        return with;
+    if (Str8HasPrefix(with, Str8Lit("./")))
+        with = Str8Skip(with, 2);
+    return Str8PathJoin(arena, OS_RealPath(arena, Str8Lit(".")), with);
+}
+
 /* 0: run; else the exit status (help printed, or an argument not known) */
 internal int args_read(int argc, char **argv, Args *args) {
     *args = (Args){ .width = 1400, .height = 900, .theme = -1 };
@@ -1754,7 +1786,9 @@ internal int args_read(int argc, char **argv, Args *args) {
     b32 here = with.size && !Proj_PlaceIsRemote(args->dir, 0, 0, 0);
     if (here && OS_StatPath(location).kind != OS_Kind_None)
         location = OS_RealPath(t.arena, location); /* a file here: found again from any directory */
-    Out place = OutMake();                         /* kept for the run */
+    if (here)
+        with = source_from_anywhere(t.arena, with);
+    Out place = OutMake(); /* kept for the run */
     if (with.size)
         OutF(&place, "--with=%.*s\t", Str8Expand(with));
     OutStr(&place, location);
@@ -1847,6 +1881,8 @@ internal b32 wait_event(App *a, SDL_Event *e) {
             wait = Min(wait, (i64)tab->next_refresh - (i64)now);
         if (tab->proj)
             wait = Min(wait, agents_wake(tab));
+        else
+            wait = Min(wait, start_waits(tab));
     }
     f64 change = -1; /* the picture's own */
     for (u32 i = 0; i < a->pane_count; i++) {
@@ -1872,6 +1908,7 @@ internal b32 wait_event(App *a, SDL_Event *e) {
 internal void tab_work(MapTab *tab) {
     job_poll(tab);
     view_step(tab);
+    start_step(tab);
     if (!tab->proj)
         return;
     agents_step(tab);

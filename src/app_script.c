@@ -548,12 +548,15 @@ internal b32 sc_tab(ScriptArgs *s) {
     open_project(tab, s->rest);
     return tab->proj || job_modal(tab);
 }
-/* the maps, a line each: `*` the one in front, its place; `-`: none yet */
+/* the maps, a line each: `*` the one in front, its place; `-`: none yet. `whole`: all of the place, as the recent ones keep it */
 internal b32 sc_tabs(ScriptArgs *s) {
+    b32 whole = Str8Match(s->rest, Str8Lit("whole"));
     for (u32 i = 0; i < s->a->tab_count; i++) {
         MapTab *tab = s->a->tabs[i];
         printf("%s%.*s\n", tab == s->a->tab ? "* " : "",
-               Str8Expand(tab->proj ? Str8PathBase(tab->place) : Str8Lit("-")));
+               Str8Expand(!tab->proj ? Str8Lit("-")
+                          : whole    ? tab->place
+                                     : Str8PathBase(tab->place)));
     }
     return b_true;
 }
@@ -681,6 +684,31 @@ internal b32 sc_linked(ScriptArgs *s) {
     ScratchRelease(t);
     return b_true;
 }
+/* start: what stands on the start page: where, what kind of thing, and what a click there opens */
+internal b32 sc_start(ScriptArgs *s) {
+    MapTab *tab = s->a->tab;
+    Pane *p = pane_of(s->a, tab);
+    if (tab->proj || !p)
+        return sc_fail("no start page", s->rest);
+    ArenaTemp t = ScratchGet(0, 0);
+    StartLaid l;
+    start_lay(tab, p->w, p->h, &l);
+    for (u32 i = 0; i < l.count; i++) {
+        StartItem const *it = &l.v[i];
+        printf("%.0f %.0f  ", (f64)it->x, (f64)(it->y + it->h * 0.5f));
+        if (it->kind == Start_RecentHead)
+            printf("recent\n");
+        else if (it->kind == Start_Recent)
+            printf("- %.*s\n", Str8Expand(it->place));
+        else if (it->kind == Start_GroupHead)
+            printf("from %.*s\n", Str8Expand(group_name(tab->start.places, it->group, t.arena)));
+        else
+            printf("%.*s: %.*s\n", Str8Expand(Places_At(tab->start.places, it->group)->rows[it->row].name),
+                   Str8Expand(it->place));
+    }
+    ScratchRelease(t);
+    return b_true;
+}
 internal b32 sc_open(ScriptArgs *s) {
     open_project(s->a->tab, s->rest);
     return s->a->tab->proj || job_modal(s->a->tab);
@@ -708,7 +736,7 @@ enum {
  *   held           what the view holds of its index   hold NAME ID   one of them made to hold a node
  *   worker         slow work from here on on a thread of its own; `worker window`: and the script goes on beside it
  *   tab PLACE      opened as one more map, in front; tab N: the Nth comes in front; tab close: the one in front goes
- *   tabs           the maps, a line each, * before the one in front
+ *   tabs [whole]   the maps, a line each, * before the one in front
  *   beside N       that map to the right of the one in front, both seen; beside swap, beside off
  *   panes          the maps that are seen: name, corner, size; * the one worked on
  *   linked         what is lit by a choice on another map: share, id; and what is said at its foot
@@ -733,6 +761,7 @@ enum {
  *   copied         what was last copied            time           how long a frame takes (stderr)
  *   shot FILE      a picture (.png or .bmp)        close / open DIR   the project
  *   picked [DIR]   as if the folder dialog had ended with that; none: it could not be shown; -, --: the user left it
+ *   start          the start page: each thing on it, where, and what a click there opens
  *   blanks         may the screen go dark and lock by itself while the window is open
  */
 internal struct {
@@ -794,6 +823,7 @@ internal struct {
     { "open", sc_open, Sc_NoProject },
     { "picked", sc_picked, Sc_NoProject },
     { "blanks", sc_blanks, Sc_NoProject },
+    { "start", sc_start, Sc_NoProject },
     { "worker", sc_worker, Sc_NoProject },
     { "turns", sc_turns, Sc_NoProject | Sc_OwnClock },
     { "tab", sc_tab, Sc_NoProject },

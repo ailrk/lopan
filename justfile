@@ -177,6 +177,7 @@ test: types unit debug
     just test-alone
     sh tests/golden.sh dist/lopan
     just editor-opens
+    just start-page
     just waits
     just gfx-pane
 
@@ -205,6 +206,11 @@ gfx-pane: viewer
 # an agent asks for a map that a window shows, is allowed it and reads: tests/ask-map.sh, on what is built
 ask-map:
     sh tests/ask-map.sh dist/lopan-app{{exe}} dist/lopan-agent{{exe}} dist/test-source{{exe}}
+
+# the page of a new tab: tests/start-page.sh, with tests/test-source.c
+start-page:
+    {{cc}} -std=c11 -O1 tests/test-source.c -o dist/test-source{{exe}}
+    sh tests/start-page.sh dist/lopan-app{{exe}} dist/test-source{{exe}}
 
 # the editor opened, read and written with, on any system: tests/editor-opens.sh, with tests/test-source.c
 editor-opens:

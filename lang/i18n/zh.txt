@@ -618,3 +618,6 @@ Some of what was said before this is missing: it was too much to keep	此前的�
 lopan could not connect to the agents on %.*s.	lopan 无法连接 %.*s 上的智能体。
 F5 tries again.	按 F5 重试。
 The command that leads there said: \"%.*s\"	通往那里的命令说：\"%.*s\"
+attaches to it	附加到它
+starts it	启动它
+from %.*s	来自 %.*s

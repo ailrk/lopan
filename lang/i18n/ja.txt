@@ -618,3 +618,6 @@ Some of what was said before this is missing: it was too much to keep	これよ�
 lopan could not connect to the agents on %.*s.	%.*s のエージェントに接続できませんでした。
 F5 tries again.	F5 で再試行します。
 The command that leads there said: \"%.*s\"	接続コマンドの出力：\"%.*s\"
+attaches to it	アタッチして開く
+starts it	起動して開く
+from %.*s	%.*s から
