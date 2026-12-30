@@ -91,7 +91,9 @@ OS_FindProgram : Arena 'r ptr -> String8 'a -> String8 'r
 // the grammars stay open as long as the program runs
 OS_LibOpen : String8 'a -> unit ptr static option
 OS_LibSymbol : unit ptr static -> char const ptr -> unit ptr static option
-OS_LibError : unit -> char const ptr static
+// only until the next that fails
+OS_LibError : unit -> char const ptr
+// until OS_SetEnv sets the same name
 OS_Env : char const ptr -> String8 static
 OS_UserDir : Arena 'r ptr -> OS_DirKind -> String8 'r
 OS_SetUserDir : OS_DirKind -> String8 'a -> unit

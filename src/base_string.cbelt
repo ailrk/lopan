@@ -2,8 +2,8 @@
 
 CodepointCells : u32 -> u32
 unsafe Utf8Cells : u8 const ptr -> usize -> u32
-// a literal is as long as it says, and never ends
-Str8Literal : char const ptr static -> String8 static
+// it ends in a 0, and lasts as long as what is given
+Str8Literal : char const ptr 'a -> String8 'a
 Str8PathResolve : Arena 'r ptr -> String8 'a -> String8 'b -> String8 'r
 Str8Unescape : Arena 'r ptr -> String8 'a -> String8 'r
 Str8IsHex : String8 'a -> b32

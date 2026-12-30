@@ -21,8 +21,7 @@ layer_add : Layers 'r ptr 'r -> LayerDef 'r ptr 'r
 
 Table_Make : unit -> own Layers 's ptr 's
 Table_Release : own Layers 'r ptr -> unit
-// the text is kept: its words are what the table points to
-Table_Read : Layers 'r ptr 'r -> String8 'r -> String8 'r -> u32 -> b32 -> unit
+Table_Read : Layers 'r ptr 'r -> String8 'a -> String8 'b -> u32 -> b32 -> unit
 Table_ByIndex : LayerDef 'r const ptr -> b32
 Table_Find : Layers 'r ptr 'r -> String8 'a -> LayerDef 'r ptr 'r option
 Table_Say : LayerDef 'r const ptr -> Index 'x ptr -> b32 -> unit

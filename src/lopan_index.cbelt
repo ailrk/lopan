@@ -1,10 +1,12 @@
 // cbelt's types for lopan_index.h
 
-// what a number is the number of: a node of the index, a mention, an edge, or a line of a file, from 1. (An id is known by
-// the number of its string, too: StrAt, base_intern.cbelt)
-kind thing = node | edge | ref | slot | line
+// what a number is the number of: a node of the index, a mention, an edge. (An id is known by the number of its string, too:
+// StrAt, base_intern.cbelt)
+kind thing = node | edge | ref | slot
 // NODE_NONE: there is none (`Ix node option`), and to use it as an index would be to read past the end
 newtype Ix ('t : thing) = u32 none 0xffffffff
+// a line of a file, from 1. 0: there is none, as for a node without text
+newtype Line = u32 none 0
 
 type Out ('r : region)
 Out.arena : own Arena 'r ptr 'r
@@ -23,6 +25,7 @@ Node.last_child : Ix node option
 Node.next_sibling : Ix node option
 
 type Edge ('r : region)
+// (of edges, mentions and attributes the node's number is right after Idx_Link, or Idx_LinkAttrs, and 0 until then)
 Edge.src : Ix node
 Edge.dst : Ix node
 Edge.src_id : StrAt
@@ -89,9 +92,9 @@ OutJson : clears Out 'r ptr -> String8 'a -> unit
 OutString : Out 'r ptr -> String8 'r
 Idx_Make : unit -> own Index 's ptr 's
 Idx_Release : own Index 'r ptr -> unit
-Idx_AddNode : Index 'r ptr -> String8 'a -> String8 'b -> String8 'c -> String8 'd -> String8 'e -> Ix line -> Ix line -> unit
+Idx_AddNode : Index 'r ptr -> String8 'a -> String8 'b -> String8 'c -> String8 'd -> String8 'e -> Line option -> Line option -> unit
 Idx_AddEdge : Index 'r ptr -> String8 'a -> String8 'b -> String8 'c -> u32 -> String8 'd -> unit
-Idx_AddRef : Index 'r ptr -> String8 'a -> String8 'b -> Ix line -> u32 -> String8 'c -> String8 'd -> b32 -> unit
+Idx_AddRef : Index 'r ptr -> String8 'a -> String8 'b -> Line option -> u32 -> String8 'c -> String8 'd -> b32 -> unit
 Idx_AddAttr : Index 'r ptr -> String8 'a -> String8 'b -> String8 'c -> unit
 Idx_AddLabel : Index 'r ptr -> String8 'a -> String8 'b -> String8 'c -> unit
 Idx_Parse : Index 'r ptr -> String8 'a -> String8 'b -> unit
@@ -108,9 +111,9 @@ Idx_Attr : Index 'r ptr -> Ix node -> String8 'a -> String8 'r
 Idx_Write : Index 'r ptr -> clears Out 's ptr -> u32 -> unit
 // a place for each node; those behind the last that the root reaches are none
 Idx_PreOrder : Index 'r ptr -> Arena 's ptr -> Ix node option ptr 's
-Node.line0 : Ix line
-Node.line1 : Ix line
-Ref.line : Ix line
+Node.line0 : Line option
+Node.line1 : Line option
+Ref.line : Line option
 Idx_Drop : Index 'r ptr -> String8 'a const ptr -> u32 -> unit
 Idx_Copy : Index 'r ptr -> Index 'a ptr -> unit
 Idx_Bare : Index 'a ptr -> own Index 's ptr 's
@@ -138,7 +141,7 @@ kind_of : String8 'a -> NodeKind
 type_of : String8 'a -> EdgeType
 idx_fail : Index 'r ptr -> char const ptr -> ... -> unit
 to_f64 : String8 'a -> f64
-to_line : String8 'a -> Ix line
+to_line : String8 'a -> Line option
 ids_marked : Index 'r ptr -> Arena 's ptr -> String8 'a const ptr -> u32 -> IdxMarks 's
 unsafe moved : String8 'a -> u8 const ptr option -> u8 ptr 'r option -> String8 'r
 unsafe copy_records : Arena 'r ptr -> Arena 'a ptr -> unit ptr 'r
@@ -162,8 +165,8 @@ node_of_row : IdxAt const ptr -> Ix node
 left_out : u8 const ptr option -> Ix node -> b32
 
 Settings_Load : unit -> unit
-Settings_Get : char const ptr static -> String8 static
-Settings_Set : char const ptr static -> String8 'a -> b32
+Settings_Get : char const ptr -> String8 static
+Settings_Set : char const ptr -> String8 'a -> b32
 Settings_Path : Arena 'r ptr -> String8 'r
 Settings_Edit : Arena 'r ptr -> String8 'a -> String8 'b -> String8 'c -> String8 'r
 Lopan_Home : Arena 'r ptr -> String8 'r

@@ -2,7 +2,7 @@
 #include "../third_party/cbelt/cbelt.h"
 
 #define CBELT_UNSAFE                                                                                                   \
-    "the strings are the arena `list` itself, which grows in place; no slice says how many there are, but count"
+    "the strings are the arena `list` itself, which grows in place; a hash is cut to the slots there are"
 String8 Intern_Str(Intern *t, u32 id) {
     return id < t->count ? ((String8 *)t->list->base)[id] : Str8(0, 0);
 }

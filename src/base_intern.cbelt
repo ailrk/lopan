@@ -8,6 +8,7 @@ type Intern ('r : region)
 Intern.text : own Arena 'r ptr 'r option
 Intern.list : own Arena 'r ptr 'r option
 Intern.slot_arena : own Arena 'r ptr 'r option
+// here 0 is a free slot: the empty string is never in one
 Intern.slots : StrAt ptr 'r
 
 Intern_Id : Intern 'r ptr -> String8 'a -> StrAt

@@ -11,7 +11,7 @@ u32 CodepointCells(u32 cp);
 /* the same for the character whose first byte is at s, n bytes from there to the end */
 u32 Utf8Cells(u8 const *s, usize n);
 
-/* the text of a literal that came through a parameter */
+/* the text of a literal that came through a parameter, or of another that ends in a 0 */
 static inline String8 Str8Literal(char const *s) {
     return Str8C(s);
 }

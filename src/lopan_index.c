@@ -301,8 +301,7 @@ void Idx_ClearError(Index *ix) {
 
 /* ---- reading ---- */
 
-#define CBELT_UNSAFE                                                                                                   \
-    "strtod wants a text that ends in a 0; and a number that is read is a line where the format says so"
+#define CBELT_UNSAFE "strtod wants a text that ends in a 0"
 internal f64 to_f64(String8 s) {
     char buf[64];
     usize n = Min(s.size, sizeof(buf) - 1);
@@ -310,6 +309,9 @@ internal f64 to_f64(String8 s) {
     buf[n] = 0;
     return strtod(buf, 0);
 }
+#undef CBELT_UNSAFE
+
+#define CBELT_UNSAFE "a number that is read is a line where the format says so"
 internal u32 to_line(String8 s) {
     return (u32)Str8ToU64(s, 10);
 }
