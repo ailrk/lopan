@@ -726,6 +726,13 @@ internal String8 sh_quoted(Arena *arena, String8 text) {
     return Str8(start, (usize)(arena->base + arena->pos - start));
 }
 
+String8 Proj_RemoteWay(Arena *arena, String8 name, b32 never_asks) {
+    String8 via = Proj_RemoteSetting(arena, name, 0);
+    if (via.size || !name.size || name.str[0] == '-')
+        return via;
+    return Str8F(arena, "ssh %s%.*s", never_asks ? "-o BatchMode=yes " : "", Str8Expand(sh_quoted(arena, name)));
+}
+
 /* hello N: the two ends say which protocol they speak, before anything is
  * opened. True if the source speaks this one; else *error says what is the
  * matter and what to do, in words for whoever typed the command. Who that
@@ -991,13 +998,11 @@ Project *Proj_OpenRemote(String8 with, String8 host, String8 dir, String8 grain,
          * (remote.HOST). The host is not: it is whatever stood before a
          * colon, perhaps the name of a folder from somewhere else. It
          * reaches ssh as one word, whatever is in it, and never as an option. */
-        via = Proj_RemoteSetting(arena, host, 0);
-        if (!via.size && host.str[0] == '-') {
+        via = Proj_RemoteWay(arena, host, b_false);
+        if (!via.size) {
             *error = Str8F(arena, "%.*s is no name for a machine: it starts with a dash", Str8Expand(host));
             return 0;
         }
-        if (!via.size)
-            via = Str8F(arena, "ssh %.*s", Str8Expand(sh_quoted(arena, host)));
         command = Str8F(arena, "exec %.*s %.*s serve", Str8Expand(via), Str8Expand(program));
     } else {
         command = Str8F(arena, "exec %.*s serve", Str8Expand(sh_quoted(arena, program)));

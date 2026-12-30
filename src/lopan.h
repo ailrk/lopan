@@ -62,6 +62,9 @@ b32 Proj_PlaceIsRemote(String8 place, String8 *with, String8 *host, String8 *dir
 /* the same place as people read it: `./program (mapper)`; whole: its path as given, else the last part */
 String8 Proj_PlaceSaid(Arena *arena, String8 place, b32 whole);
 String8 Proj_RemoteSetting(Arena *arena, String8 name, char const *what); /* remote.NAME[.WHAT] */
+/* the command that leads there, for the shell: remote.NAME, else ssh, which with never_asks asks for no password. Empty: that is no
+ * name for a machine */
+String8 Proj_RemoteWay(Arena *arena, String8 name, b32 never_asks);
 /* whether a source speaks this lopan's protocol (lopan sources) */
 typedef enum {
     Fit_Yes,
@@ -696,6 +699,92 @@ void Seen_Release(Seen *s);
 void Seen_Changes(Seen *s, Index *ix, u32 at, String8 grain, u32 source, u32 from, Arena *arena, Out *o);
 /* seen: what the one who asks has seen before; made here if it is their first question */
 AskPart Ask_Map(Project *p, Index *ix, MapAsk const *ask, Seen **seen, Arena *arena, Out *o);
+
+/* ---- the window's way to lopan-agent (lopan_agents.c, docs/agents-wire.md) ---- */
+
+/* the way to the lopan-agent of one machine, by which the window hears of the agents there and writes to them */
+typedef struct AgentWay AgentWay;
+typedef enum {
+    Way_Off, /* the settings want none, or no map is open yet */
+    Way_Starting,
+    Way_On,
+    Way_Gone,  /* there was a line, or almost: it is tried again */
+    Way_None,  /* no lopan-agent there */
+    Way_Older, /* one that doesn't speak this protocol yet */
+    Way_Newer, /* or no more */
+    Way_Login  /* ssh lets nobody in without asking */
+} WayState;
+
+/* the map it is open for */
+typedef struct {
+    String8 key;     /* its root, or for a map of something else a name that stays the same */
+    String8 folders; /* whose sessions stand first, a line each */
+    String8 desk;    /* empty: no agent has to ask for it; `new`; or the id of the desk it had */
+    b32 files;       /* it is of files on that machine */
+} WayMap;
+
+/* a message from this map that no session has been given yet */
+typedef struct {
+    String8 session, place, text;
+    u64 number, time;
+} WayWait;
+
+/* how it is with Claude Code there: the words of `here` */
+typedef struct {
+    String8 setup, runs, state_dir, claude_dir, word;
+    b32 copilot;
+} WayHere;
+
+typedef enum {
+    News_On,       /* there is a line now */
+    News_Off,      /* there is none: Way_State says why */
+    News_Cut,      /* messages were cut away before this window had them */
+    News_Msg,      /* msg */
+    News_Sessions, /* sessions, count, left_out: all there are */
+    News_Waiting,  /* waits, count: all there are */
+    News_Refused,  /* the message msg.number was not taken; text: ended, full */
+    News_Setup,    /* text: which agent; exit */
+    News_Here,     /* here */
+    News_Gone,     /* text: the asker that ended */
+    News_Ask       /* an agent's question: its number, and as it was written */
+} NewsKind;
+
+typedef struct AgentNews {
+    struct AgentNews *next;
+    NewsKind kind;
+    InboxMsg msg;
+    AgentSession *sessions;
+    WayWait *waits;
+    u32 count, left_out;
+    i32 exit;
+    WayHere here;
+    String8 question, text;
+} AgentNews;
+
+AgentWay *Way_Make(String8 host); /* a name in the settings (remote.NAME); empty: this computer */
+void Way_Close(AgentWay *w);
+void Way_Open(AgentWay *w, WayMap const *map); /* from now on for this map. It is started if it doesn't run */
+AgentNews *Way_Step(AgentWay *w,
+                    Arena *arena); /* what is new, in order; it never waits. To be called again and again */
+void Way_Again(AgentWay *w);       /* tried again now, by the settings as they are */
+/* kind: write, now, drop. Kept until it is there, also over a lost line. False: there is no map */
+b32 Way_Write(AgentWay *w, String8 session, u64 number, char const *kind, String8 place, String8 text, String8 pass);
+void Way_Answer(AgentWay *w, String8 question, char const *how, AskPart part, String8 text);
+void Way_Forget(AgentWay *w, String8 reader);
+void Way_Readers(AgentWay *w, String8 readers); /* the askers known here, a space between: told with the next line */
+void Way_AskHere(AgentWay *w);
+b32 Way_Setup(AgentWay *w, String8 agent, b32 dry); /* only by the user's click. False: there is no line */
+void Way_Older_Too(AgentWay *w, b32 older);         /* sessions of an older lopan are looked for */
+WayState Way_State(AgentWay const *w);
+String8 Way_Host(AgentWay const *w);
+String8 Way_Machine(AgentWay const *w); /* its own name, else as the settings call it */
+String8 Way_Id(AgentWay const *w);
+String8 Way_Version(AgentWay const *w);
+String8 Way_Desk(AgentWay const *w);
+b32 Way_Same(AgentWay const *a, AgentWay const *b); /* do both lead to the same machine? */
+i32 Way_Fd(AgentWay const *w);                      /* to be woken by; -1: there is none */
+u64 Way_NextMs(AgentWay const *w);                  /* when it tries again (OS_NowMs); 0: not by itself */
+String8 Way_Beside(Arena *arena, String8 lopan);
 
 /* ---- layers (lopan_layer.c, docs/layers.md) ---- */
 

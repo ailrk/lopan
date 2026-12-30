@@ -247,7 +247,7 @@
           pname = "lopan-tests";
           nativeCheckInputs = [ pkgs.git pkgs.python3 pkgs.ps ];
           doCheck = true;
-          checkPhase = "just cc=$CC one && sh tests/run.sh dist/lopan && sh tests/golden.sh dist/lopan && just cc=$CC props"
+          checkPhase = "just cc=$CC one && sh tests/run.sh dist/lopan && sh tests/golden.sh dist/lopan && just cc=$CC agent-way && just cc=$CC props"
             + pkgs.lib.optionalString pkgs.stdenv.hostPlatform.isLinux " && sh tests/opened-by-name.sh dist/lopan-app";
         };
       });

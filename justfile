@@ -26,6 +26,7 @@ core   := common + " src/lopan_remote.c \
            src/lopan_inbox.c \
            src/lopan_session.c \
            src/lopan_desk.c \
+           src/lopan_agents.c \
            src/lopan_ask.c \
            src/lopan_i18n.c \
            src/lopan_layout.c \
@@ -147,6 +148,7 @@ unit: viewer
 test: unit debug
     sh tests/run.sh dist/lopan
     just ask-map
+    just agent-way "-g -O1 -fsanitize=address,undefined -fno-omit-frame-pointer"
     just props-run "-g -O1 -fsanitize=address,undefined -fno-omit-frame-pointer"
     just build
     sh tests/mac/disk.sh sh tests/run.sh dist/lopan
@@ -166,6 +168,11 @@ test-alone:
 waits: viewer
     {{cc}} {{warn}} -O1 -g {{core}} tests/waits.c {{libs}} -o dist/waits{{exe}}
     ./dist/waits{{exe}}
+
+# the window's end of the line to lopan-agent, against a stand-in for that: lines that die, messages sent again (tests/agent-way.py)
+agent-way flags="-O1 -g": viewer
+    {{cc}} {{warn}} {{flags}} -DWAY_ANSWER_MS=2000 -DWAY_NEWS_MS=700 {{core}} tests/agent-way.c {{libs}} -o dist/agent-way{{exe}}
+    python3 -I tests/agent-way.py dist/agent-way{{exe}}
 
 # an agent asks for a map that a window shows, is allowed it and reads: tests/ask-map.sh, on what is built
 ask-map:
