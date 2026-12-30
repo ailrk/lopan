@@ -53,7 +53,8 @@ typedef struct {
     char *copied;      /* a script has no clipboard: what would have gone there */
     SDL_Rect caret_at; /* as the system was told last */
     int caret_in;
-    b32 dirty; /* the picture is not what is on the screen: draw */
+    b32 drew_at_work; /* a frame was drawn while a job ran: it may lack something */
+    b32 dirty;        /* the picture is not what is on the screen: draw */
     /* the inbox (docs/inbox.md): messages from other programs, watched like the files */
     String8 inbox_path;
     u64 inbox_at; /* read up to here */
@@ -564,7 +565,8 @@ internal void read_sessions(App *a, b32 look) {
                                           (unsigned long long)OS_NowMs())) %
                            CHAT_WINDOW_DIGITS;
     u64 ms = (OS_UnixTime() * 1000 + OS_NowMs() % 1000) % 10000000000ull;
-    View_SetSessions(a->view, all, n, left_out, OS_UnixTime(), ms * CHAT_WINDOW_DIGITS + a->window_number);
+    if (View_SetSessions(a->view, all, n, left_out, OS_UnixTime(), ms * CHAT_WINDOW_DIGITS + a->window_number))
+        a->dirty = b_true;
     ScratchRelease(t);
 }
 
@@ -1766,7 +1768,9 @@ internal b32 wait_event(App *a, SDL_Event *e) {
     u64 now = OS_NowMs();
     i64 wait = a->proj ? (i64)a->next_refresh - (i64)now : 1000;
     if (a->job)
-        wait = 1000; /* no look before it is done, and then it wakes this */
+        wait = 1000;                   /* no look before it is done, and then it wakes this */
+    if (a->proj && a->inbox_path.size) /* (or what a session does would be seen only with the look after that) */
+        wait = Min(wait, Max(0, (i64)a->next_sessions - (i64)now));
     f64 change = a->proj ? View_NextChange(a->view, app_now(a)) : -1;
     if (change >= 0 && change * 1000 < wait)
         wait = (i64)(change * 1000) + 1;
@@ -1831,6 +1835,7 @@ internal void app_frame(App *a) {
     /* nobody can see it: drawn when it is shown again */
     if (SDL_GetWindowFlags(a->window) & (SDL_WINDOW_MINIMIZED | SDL_WINDOW_OCCLUDED | SDL_WINDOW_HIDDEN))
         return;
+    a->drew_at_work = a->job != 0;
     draw(a);
     caret_follow(a);
     SDL_RenderPresent(a->renderer);

@@ -28,6 +28,7 @@ struct Job {
     void (*done)(App *a, Job *j);
     String8 label; /* said while it runs, after a moment; empty: nothing */
     b32 modal;
+    b32 quiet;    /* a look: it asks for a frame only if it found something */
     Arena *arena; /* the job's own strings */
     Project *proj;
     Layers *layers;
@@ -196,8 +197,11 @@ internal void job_finish(App *a) {
     a->job = 0;
     View_SetBusy(a->view, b_false);
     j->done(a, j);
+    /* (a frame drawn meanwhile did without the texts that are not here yet: file_text, fetch_wanted) */
+    if (!j->quiet || a->drew_at_work)
+        a->dirty = b_true;
+    a->drew_at_work = b_false;
     job_free(j);
-    a->dirty = b_true;
 }
 
 #define QUIT_EDIT_MS 10000
@@ -283,7 +287,8 @@ internal void job_start(App *a, Job *j) {
     SDL_UnlockMutex(a->worker_lock);
     if (j->modal)
         job_wait(a);
-    a->dirty = b_true;
+    if (!j->quiet) /* (else nothing is said of it) */
+        a->dirty = b_true;
 }
 
 internal void worker_stop(App *a) {
@@ -606,14 +611,16 @@ internal void look_done(App *a, Job *j) {
     }
     if (j->text.size)
         View_SetStats(a->view, from, j->text); /* its stats panel, when it sent one */
+    if (j->changed || j->read_changed || j->answer.size || j->text.size || a->no_box_new)
+        a->dirty = b_true;
     refresh_done(a, j);
     if (j->changed)
         layer_awaited_look(a);
     layout_given_up_notice(a);
     if (warning.size)
         source_warning(a, t.arena, warning, warning_arg);
-    if (!Proj_Gone(a->proj))
-        View_Looked(a->view, app_now(a));
+    if (!Proj_Gone(a->proj) && View_Looked(a->view, app_now(a)))
+        a->dirty = b_true;
     ScratchRelease(t);
 }
 
@@ -741,6 +748,7 @@ internal void refresh(App *a) {
     ProjView *v = &j->view;
     View_Viewport(a->view, &v->x0, &v->y0, &v->x1, &v->y1, &v->scale, &v->open_px);
     v->selection = Str8Copy(j->arena, View_Sought(a->view));
+    j->quiet = b_true;
     job_start(a, j);
 }
 

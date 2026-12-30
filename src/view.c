@@ -49,25 +49,26 @@
  *   view_input    the mouse and keys
  */
 
-#define NONE          NODE_NONE
-#define OPEN_PX       150.0 /* a container this big on screen shows its children */
-#define TEXT_PX       9.0   /* text is drawn when a line is this high */
-#define READ_PX       12.0  /* ... and read without leaning in when it is this high */
-#define MAX_HOT       512
-#define MAX_LINKS     900
-#define MAX_HITS      12
-#define FIND_MAX      8   /* of what a source has beside them (view_find.c) */
-#define MAX_REL       12  /* places listed on each side of the panel, until it is unfolded */
-#define MAX_SHOWN     400 /* and once it is */
-#define PANELS_BUTTON 30  /* the corner button that puts every panel away: big enough for a finger */
-#define LEFT_W        360 /* the search box, the follow log and the panel of the selection */
-#define LAYERS_W      196 /* the lines and layers, at the window's right edge */
-#define STATS_W       250 /* what a source counts, left of them */
-#define MAX_HISTORY   64
-#define MAX_STRONG    36  /* lines of a selection drawn in full, each side */
-#define MAX_FAINT     400 /* and faintly */
-#define FLY_SECONDS   0.42
-#define GLOW_SECONDS  14.0
+#define NONE           NODE_NONE
+#define OPEN_PX        150.0 /* a container this big on screen shows its children */
+#define TEXT_PX        9.0   /* text is drawn when a line is this high */
+#define READ_PX        12.0  /* ... and read without leaning in when it is this high */
+#define MAX_HOT        512
+#define MAX_LINKS      900
+#define MAX_HITS       12
+#define FIND_MAX       8   /* of what a source has beside them (view_find.c) */
+#define MAX_REL        12  /* places listed on each side of the panel, until it is unfolded */
+#define MAX_SHOWN      400 /* and once it is */
+#define PANELS_BUTTON  30  /* the corner button that puts every panel away: big enough for a finger */
+#define LEFT_W         360 /* the search box, the follow log and the panel of the selection */
+#define LAYERS_W       196 /* the lines and layers, at the window's right edge */
+#define STATS_W        250 /* what a source counts, left of them */
+#define MAX_HISTORY    64
+#define MAX_STRONG     36  /* lines of a selection drawn in full, each side */
+#define MAX_FAINT      400 /* and faintly */
+#define FLY_SECONDS    0.42
+#define GLOW_SECONDS   14.0
+#define LEGEND_SECONDS 60.0 /* a kind is in the legend while it lit something this recently */
 
 /* The kinds of change a source elsewhere can say a node had (docs/remote.md:
  * node ID KIND), each in a colour of its own and lit for a time of its own.
@@ -812,6 +813,7 @@ typedef struct {
     ChatMsg waits[LOG_WAITS];
     u32 wait_count;
     u64 unix_now, next_number, last_number;
+    u64 seen; /* what there was to see of the sessions (sessions_seen) */
     /* who writes here and can't be written to: other agents, a session without lopan's tools */
     struct {
         u8 name[64];
@@ -1244,6 +1246,7 @@ internal b32 chat_menu_under(View *v, f32 x, f32 y);
 internal void chat_menu_scroll(View *v, f32 px);
 /* view_log.c */
 internal u32 log_count(View *v);
+internal LogEntry *log_newest(View *v);
 internal void log_clear(View *v);
 internal void log_add_change(View *v, u32 at, b32 fresh, u8 change, f64 now);
 internal b32 spot(View *v, f32 x, f32 y, f32 w, f32 h, u32 kind, u32 arg, SpotLit lit);
@@ -3336,8 +3339,15 @@ f64 View_NextChange(View *v, f64 now) {
     SOONER(find_next(v, now));
     SOONER(panel_next(v, now));
     SOONER(reader_next(v, now));
-    if ((v->follow && log_count(v)) || v->chat.to.id_len)
+    if ((v->follow && (log_count(v) || v->chat.wait_count)) || v->chat.to.id_len) {
         SOONER(1.0 - fmod(now, 1.0)); /* "12s" becomes "13s" */
+        LogEntry *newest = log_newest(v);
+        if (newest && now - newest->at < GLOW_SECONDS)
+            SOONER(0.4); /* the glow at its edge fades */
+    }
+    for (u32 k = 0; k < Change_Count; k++) /* its row of the legend goes */
+        if (v->kind_seen[k] > 0 && now - v->kind_seen[k] < LEGEND_SECONDS)
+            SOONER(LEGEND_SECONDS - (now - v->kind_seen[k]));
 #undef SOONER
     return next;
 }

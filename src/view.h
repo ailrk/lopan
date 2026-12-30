@@ -167,7 +167,7 @@ void View_Message(View *v, String8 kind, String8 from, String8 session, u64 answ
  * more there are (Sessions_List); the time, seconds since 1970; and the least number the
  * next message may have, which no other window gives (its last CHAT_WINDOW_DIGITS are this window's own) */
 #define CHAT_WINDOW_DIGITS 100000
-void View_SetSessions(View *v, AgentSession const *all, u32 count, u32 left_out, u64 unix_now, u64 number);
+b32 View_SetSessions(View *v, AgentSession const *all, u32 count, u32 left_out, u64 unix_now, u64 number);
 /* what another program says of itself, to be shown: on one line, with nothing in it that turns or hides what stands beside it */
 String8 View_Said(Arena *arena, String8 s);
 void View_NotWritten(View *v, u64 number); /* VCmd_Write: the session has ended, or the disk is full */
@@ -263,8 +263,8 @@ void View_SetTrouble(View *v, String8 text);
 void View_SetFound(View *v, String8 words, FindAnswer const *answer);
 /* what the source is told is selected: the selection, or what a search found there and is still to come */
 String8 View_Sought(View *v);
-void View_Looked(View *v, f64 now); /* a look was answered (its index, if any, is set): has it come? */
-String8 View_Typed(View *v);        /* what is in the box being typed into; empty if none is open */
+b32 View_Looked(View *v, f64 now); /* a look was answered (its index, if any, is set): has it come? */
+String8 View_Typed(View *v);       /* what is in the box being typed into; empty if none is open */
 /* the next thing the application should do; VCmd_None when there is none */
 ViewCmd View_NextCommand(View *v);
 b32 View_TakeCommand(

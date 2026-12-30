@@ -233,10 +233,25 @@ internal void chat_give_next(View *v) {
     }
 }
 
-void View_SetSessions(View *v, AgentSession const *all, u32 count, u32 left_out, u64 unix_now, u64 number) {
+/* what is seen of them, as a number: another one, and a frame is due */
+internal u64 sessions_seen(AgentSession const *all, u32 count, u32 left_out, u64 unix_now) {
+    u64 seen = left_out;
+    for (u32 k = 0; k < count; k++) {
+        AgentSession const *a = &all[k];
+        String8 said[] = { a->id, a->session, a->name, a->from, a->state, a->folder, a->why_not };
+        for (u32 i = 0; i < ArrayCount(said); i++)
+            seen = seen * 1099511628211ull ^ Str8Hash(said[i]);
+        u64 minutes = unix_now > a->since ? (unix_now - a->since) / 60 : 0; /* "busy for 2 min" */
+        seen = ((seen * 1099511628211ull ^ a->since) * 1099511628211ull ^ minutes) + a->belongs;
+    }
+    return seen;
+}
+
+/* true: something of them is to be seen that was not */
+b32 View_SetSessions(View *v, AgentSession const *all, u32 count, u32 left_out, u64 unix_now, u64 number) {
     Chat *c = &v->chat;
     if (!v->ix)
-        return;
+        return b_false;
     c->unix_now = unix_now;
     c->next_number = number;
     c->left_out = left_out;
@@ -294,6 +309,10 @@ void View_SetSessions(View *v, AgentSession const *all, u32 count, u32 left_out,
             c->to = *to;
     }
     chat_give_next(v);
+    u64 seen = sessions_seen(all, count, left_out, unix_now);
+    b32 other = seen != c->seen;
+    c->seen = seen;
+    return other;
 }
 
 internal ChatMsg *chat_msg(View *v, u64 number) {

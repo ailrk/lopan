@@ -224,8 +224,7 @@ internal void draw_stats(View *v) {
 
 /* ---- the legend of change kinds: what the colours a change lights mean ---- */
 
-#define LEGEND_W       150
-#define LEGEND_SECONDS 60.0 /* a kind is in the legend while it lit something this recently */
+#define LEGEND_W 150
 
 internal String8 change_word(u32 k) {
     switch (k) {

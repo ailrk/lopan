@@ -163,18 +163,19 @@ String8 View_Sought(View *v) {
 }
 
 /* (had it come, the index that brought it would have ended the asking) */
-void View_Looked(View *v, f64 now) {
+b32 View_Looked(View *v, f64 now) {
     if (!v->asked_id_len || !v->ix || asked_waits(v) || ++v->asked_looks < SEEK_LOOKS)
-        return;
+        return b_false;
     b32 by_link = sought_by_link(v);
     u32 back_to = v->hist.to;
     View_AskedDrop(v);
     if (history_asked(v, back_to, b_false))
-        return;
+        return b_true;
     if (by_link)
         View_Toast(v, TR("not on the map now"), now);
     else
         seek_failed(v, now);
+    return b_true;
 }
 
 /* is what was asked for on the map already, having waited for a value being typed? */
