@@ -548,3 +548,5 @@ It was connected with a lopan that is gone now, or too old. Connect it again:	�
 It can show nothing on the map until it is started again: /exit, then `claude --continue`	重新启动之前，它无法在地图上显示任何内容：先 /exit，再运行 `claude --continue`
 `claude` was not found. Run this in the terminal you start it from:	找不到 `claude`。请在你启动它的终端里运行：
 Another server called lopan was there, and was left: it may show nothing on the map.	已经有另一个名为 lopan 的服务器，已保留原样：它可能不会在地图上显示任何内容。
+Agents on another machine: not yet	另一台机器上的智能体：暂不支持
+This window sees only the agents on this computer.	这个窗口只能看到这台电脑上的智能体。

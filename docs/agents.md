@@ -168,6 +168,8 @@ ring when lopan doesn't know.
 - `lopan` and `lopan-agent` have to be of the same kind of mailbox: after
   an update, start the session again.
 - On Windows this hasn't been tried with Claude Code itself.
+- On a map of a project on another machine, the window sees only the agents on
+  this computer. Those that run there it doesn't see yet.
 
 **GitHub Copilot CLI: written by its documentation, not tried yet.** Nobody
 has run this with Copilot itself, only with a program in its place. `setup

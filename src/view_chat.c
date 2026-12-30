@@ -1116,13 +1116,17 @@ internal u32 chat_rows(View *v, Arena *arena, f32 w, ChatRow *rows) {
         26);
     {
         String8 how[] = { TR("Claude Code needs this, once:"),
-                          TR("A session that was open before that, or before lopan was updated: start it again.") };
-        for (u32 i = 0; i < ArrayCount(how); i++) {
+                          TR("A session that was open before that, or before lopan was updated: start it again."),
+                          TR("Agents on another machine: not yet"),
+                          TR("This window sees only the agents on this computer.") };
+        /* a project on another machine: that says it all, but for those here that can't be written to */
+        b32 there = v->start.elsewhere;
+        for (u32 i = there && !c->pale_count ? 2 : 0; i < (there ? 4 : 2); i++) {
             String8 lines[6];
             u32 count =
                 wrap_text(v, Font_Sans, U(v, 11.5f), how[i], w - U(v, 24), w - U(v, 24), lines, ArrayCount(lines));
             for (u32 k = 0; k < count; k++)
-                ROW(ChatRow_Said, 0, lines[k], i ? 17 : 21);
+                ROW(ChatRow_Said, 0, lines[k], i % 2 ? 17 : 21);
             if (!i)
                 ROW(ChatRow_Command, StartDo_SetupClaude, Str8(0, 0), 28 + 9);
         }

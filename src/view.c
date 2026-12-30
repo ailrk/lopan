@@ -679,7 +679,8 @@ typedef enum {
     Start_Waiting,    /* done: its session is to come in */
     Start_Again,      /* it did not: it has to be started again */
     Start_Failed,
-    Start_NoAgent /* how to begin */
+    Start_NoAgent,  /* how to begin */
+    Start_Elsewhere /* the project is on another machine: none there is seen from here */
 } StartCard;
 
 /* what is clicked on it: one of these, or a command that is copied (start_commands) */
@@ -702,7 +703,8 @@ typedef struct {
     ClaudeThere claude; /* as the app sees it (View_SetAgentHere) */
     AgentThere here;
     b32 copilot, folder, history;
-    f64 since; /* that it is so, or that it was connected */
+    b32 elsewhere; /* View_SetElsewhere */
+    f64 since;     /* that it is so, or that it was connected */
     enum {
         Connect_No,
         Connect_Runs,

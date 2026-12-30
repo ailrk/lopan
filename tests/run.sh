@@ -1479,6 +1479,10 @@ X
     XDG_STATE_HOME="$t/state-export" "$app" "xp:$xp" --script "type x" > "$t/export-said" 2>&1 || true
     texts "$t"/state-export/lopan/remote/*/map.html > "$t/texts-there" 2>&1 || true
     check "remote: a page of a project elsewhere has the texts of its files ($(cat "$t/export-said"))" 'grep -q "int f70;" "$t/texts-here" && cmp -s "$t/texts-here" "$t/texts-there" && ! grep -q "changed since" "$t/export-said"'
+    # who works there is not seen from here: the window says so, and offers no command that would bring nobody; of a source's map it doesn't
+    begins() { XDG_STATE_HOME="$t/state-begins" "$app" "$@" --script "agent-here unset none; type f; type i; state" 2>/dev/null | grep '^start' | cut -d' ' -f1,2 | tr '\n' ' '; }
+    there=$(begins "xp:$xp") here_=$(begins "$xp") source_=$(begins "xp:$t/room.map" --with "$made")
+    check "remote: how to begin with an agent is not said of a project elsewhere (there: $there; here: $here_; a source there: $source_)" '[ "$there" = "start elsewhere start_at 7 " ] && [ "$here_" = "start no-agent start_at 7 start_at 0 " ] && [ "$source_" = "$here_" ]'
     # the same page when the index comes in parts of a few hundred bytes, before and after a change
     printf '#!/bin/sh\ntee -a "%s" | "%s" "$@"\n' "$t/parts-asked" "$lopan" > "$t/parts-lopan"; chmod +x "$t/parts-lopan"
     printf 'remote.xp env\nremote.xp.lopan %s\n' "$t/parts-lopan" > "$t/config/lopan/settings"

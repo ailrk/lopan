@@ -3723,6 +3723,37 @@ static void test_start_card(void) {
             CHECK(!v->chat.typing);
         }
 
+    /* a project on another machine: whatever runs here, i says that none there is seen, and offers nothing to do for it; so does the
+     * list, but for what those here need that can't be written to */
+    for (u32 c = 0; c < 4; c++)
+        for (u32 r = 0; r < 3; r++) {
+            View *v = start_view(claudes[c], runs[r]);
+            View_SetElsewhere(v, b_true);
+            View_Text(v, Str8Lit("f"));
+            CHECK(card_of(v, &g, 2) == Start_Nothing);
+            View_Text(v, Str8Lit("i"));
+            CHECK(card_of(v, &g, 3) == Start_Elsewhere);
+            for (u32 pale = 0; pale < 2; pale++) {
+                AgentSession one = { .id = Str8Lit("pale-1"),
+                                     .why_not = Str8Lit("not set up"),
+                                     .can = Session_NotSetUp };
+                if (pale) {
+                    View_SetSessions(v, &one, 1, 0, 1000, 1);
+                    v->chat.menu = b_true;
+                    card_of(v, &g, 4);
+                }
+                u32 offers = 0;
+                for (u32 i = 0; i < v->hot_count; i++)
+                    offers += v->hot[i].kind == Hot_Start && v->hot[i].arg != StartDo_Away;
+                CHECK(offers == pale);
+            }
+            View_SetSessions(v, 0, 0, 0, 1000, 1);
+            v->chat.menu = b_true;
+            card_of(v, &g, 5);
+            for (u32 i = 0; i < v->hot_count; i++)
+                CHECK(v->hot[i].kind != Hot_Start || v->hot[i].arg == StartDo_Away);
+        }
+
     /* its x: away for good while changes are followed; i brings it */
     View *v = start_view(Claude_NotSetUp, Agent_Runs);
     View_SetFollow(v, b_true);

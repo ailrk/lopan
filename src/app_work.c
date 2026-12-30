@@ -394,6 +394,7 @@ internal void open_done(App *a, Job *j) {
             if (place.str[i] == '\t')
                 place.str[i] = ' ';
         View_SetPlace(a->view, place, with);
+        View_SetElsewhere(a->view, Proj_RemoteHost(a->proj).size && !with.size);
         ScratchRelease(t);
     }
     a->layers = j->layers;

@@ -218,6 +218,8 @@ ChatRead View_ChatMayRead(View *v);
 void View_ReadersGone(View *v); /* another map, or another connection to its source */
 /* what the user opened, in their words, and the program that shows it (empty: lopan itself): the line names the map so */
 void View_SetPlace(View *v, String8 place, String8 program);
+/* the project's files are on another machine, and so are the agents that work on it: they are not seen from here */
+void View_SetElsewhere(View *v, b32 elsewhere);
 String8 View_Place(View *v);
 /* someone asks to show a place (a node id, path:line, path); false if there is no such place */
 b32 View_Show(View *v, String8 place, String8 from, String8 session, f64 now);

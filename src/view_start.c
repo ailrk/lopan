@@ -51,6 +51,8 @@ internal StartCard start_card(View *v, f64 now) {
         return Start_Nothing;
     if (!s->asked && !(v->follow && !s->away && runs))
         return Start_Nothing;
+    if (s->elsewhere) /* (nothing that is done here would bring one) */
+        return s->asked ? Start_Elsewhere : Start_Nothing;
     if (s->connect == Connect_Runs)
         return Start_Connecting;
     if (s->connect == Connect_Failed)
@@ -93,6 +95,10 @@ b32 View_SetAgentHere(View *v, AgentHere here, f64 now) {
     s->folder = here.folder;
     s->history = here.history;
     return other;
+}
+
+void View_SetElsewhere(View *v, b32 elsewhere) {
+    v->start.elsewhere = elsewhere;
 }
 
 void View_SetOtherServer(View *v, b32 other) {
@@ -332,6 +338,9 @@ internal void start_flow(StartFlow *f, StartCard card) {
             start_command(f, StartDo_SetupClaude);
         start_button(f, TR("Try again"));
         break;
+    case Start_Elsewhere:
+        start_words(f, 12.5f, ink, TR("This window sees only the agents on this computer."));
+        break;
     default:
         if (s->claude == Claude_None && s->copilot) {
             start_words(f, 12.5f, ink, TR("Connect Copilot, once:"));
@@ -357,6 +366,8 @@ internal String8 start_title(View *v, StartCard card) {
         return v->start.connect == Connect_Done ? TR("Connected") : TR("Claude Code is running here");
     case Start_Failed:
         return TR("Not connected");
+    case Start_Elsewhere:
+        return TR("Agents on another machine: not yet");
     default:
         return TR("No agent is running here");
     }
@@ -408,7 +419,7 @@ internal void draw_start_ideas(View *v, f32 x, f32 y, f32 w) {
 
 /* for a script: which card there is, and where to click */
 internal void start_state(View *v, Out *o) {
-    char const *cards[] = { "none", "connect", "connecting", "waiting", "again", "failed", "no-agent" };
+    char const *cards[] = { "none", "connect", "connecting", "waiting", "again", "failed", "no-agent", "elsewhere" };
     OutF(o, "start %s\n", cards[v->start.card]);
     for (u32 k = 0; k < v->hot_count; k++) {
         Hot *h = &v->hot[k];

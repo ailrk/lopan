@@ -548,3 +548,5 @@ It was connected with a lopan that is gone now, or too old. Connect it again:	Es
 It can show nothing on the map until it is started again: /exit, then `claude --continue`	No puede mostrar nada en el mapa hasta que se inicie de nuevo: /exit, y luego `claude --continue`
 `claude` was not found. Run this in the terminal you start it from:	No se encontró `claude`. Ejecuta esto en la terminal desde la que lo inicias:
 Another server called lopan was there, and was left: it may show nothing on the map.	Ya había otro servidor llamado lopan y se dejó: quizá no muestre nada en el mapa.
+Agents on another machine: not yet	Agentes en otro equipo: todavía no
+This window sees only the agents on this computer.	Esta ventana solo ve los agentes de este equipo.
