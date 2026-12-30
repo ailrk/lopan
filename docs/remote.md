@@ -142,6 +142,7 @@ stderr.
 | asked | answered |
 | --- | --- |
 | `hello N` | the protocol the source speaks, and (optional) who it is: the first question, before anything is opened |
+| `places MOST` | *not out yet:* what could be opened now, a line each (What could be opened, below). It comes in place of `open`: `quit` is next |
 | `open DIR GRAIN [ARG...]` | the real root, its name, and (optional) flags, grains, the grains that can't be had this time, and folders it belongs to |
 | `refresh [FLAGS VIEW]` | whether anything changed (`0` or `1`; `2`: not the map, but what is being read of it) and what it cost (`CHANGED MS PARSED`; asked with `halt`, whether the program stands still), then what the source has to say (`say`) and its stats (`stat`), a line each |
 | `index-delta HAVE [MOST]` | the index as it is now: whole (`full V`), or what changed since version HAVE (`delta HAVE V`). MOST: only to a source with the flag `index-parts` (below) |
@@ -955,6 +956,50 @@ Each argument is a field of `open` after DIR and GRAIN, whole, so one may
 hold a space. The window keeps them with the place: they go again when it
 opens the project again (from the list of recent ones, or at another
 grain). lopan's own server takes none, and ignores any.
+
+**What could be opened.** *Not out yet, and it may still change.* The page of a
+new tab shows, beside the projects opened last, what each program that draws maps
+could open now: a running program, a cluster, this machine. After `hello` it is
+asked `places`, in place of `open`:
+
+```
+places  20                                                   at most so many
+shop-server  up for 3 h, 412 MB  attaches  1234              a line each: NAME SAYS OPENS PLACE [ARG...]
+staging  9 namespaces    /  --context  staging
+```
+
+- There are tabs between the fields, and each is escaped as in the index. PLACE
+  and the ARGs are what one would type: `lopan PLACE --with PROGRAM -- ARG...`.
+- NAME and SAYS are up to 60 characters, in the source's words. SAYS may be empty.
+- OPENS is what comes of a click: `starts` a program, or `attaches` to one that
+  runs. Empty: it only reads. The row says so, in the reader's language. A line
+  with another word is left out.
+- What is most useful comes first. An empty answer: there is nothing now.
+- A source that doesn't know the word answers `no`, as to any question before
+  `open` that it can't answer. It needs no flag, and isn't asked again as long as
+  the window runs.
+
+Asking is only looking. A source that is asked changes nothing, starts nothing,
+attaches to nothing and asks no other machine, no cluster and no database: it
+names what this machine knows at once (its processes, the contexts in a
+settings file). Whoever sees the page sees the names, so there is no command line
+of a process in them and no password. An ARG that shows hidden values or allows
+changes is never among them: that is for the reader to type.
+
+What the window does:
+
+- It asks the programs that `lopan sources` lists, those on this machine that a
+  recent project was opened with and those the settings name, and no others. One
+  given by a relative path isn't asked: from here it might be another program.
+- It asks up to 8 at once, each in a process of its own, when the page comes up.
+  The page waits for none. One that hasn't answered within 2 seconds is ended;
+  late three times in a row, it isn't asked again.
+- A line is left out if NAME or PLACE begins with `-`, if PLACE could be read as
+  `HOST:path`, or if PLACE or an ARG has a character in it that can't be seen or
+  turns the writing. A local file with a colon in its name is given by its whole path.
+- Nothing is opened without a click, and then by the program that said the line,
+  on this machine, whatever the ARGs are.
+- The answer is kept nowhere: not on the disk, in no log, and no agent is told.
 
 **A source describes itself.** The other end doesn't have to be lopan.
 Anything that answers these questions is a project to the window: a

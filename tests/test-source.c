@@ -29,6 +29,8 @@
  *   --ANYTHING      nothing: it is there to be seen in MAP.asked
  *   push            a node's text comes with the index, not when it is asked for
  * The environment has what comes before `open`: TEST_SOURCE_HELLO is the answer to `hello`, its word, a space, its body.
+ * TEST_SOURCE_PLACES=FILE: what could be opened. FILE is the answer to `places`, just that; FILE.asked and FILE.answer are as
+ * MAP's below, until there is a map. Without it the word is not known, as to any source from before there was one.
  * TEST_SOURCE_LATE=MS: a slow machine. Each answer comes MS late, and its body MS after its first line.
  *
  * Beside the map:
@@ -719,6 +721,14 @@ static void note_question(char const *word, Text body) {
     asked.size = 0;
 }
 
+static void places(void) {
+    Text list = { 0 };
+    if (getenv("TEST_SOURCE_PLACES") && read_file(getenv("TEST_SOURCE_PLACES"), &list))
+        answer("ok", list);
+    else
+        answer_text("no", "not known to the test source");
+}
+
 static void hello(void) {
     char const *says = getenv("TEST_SOURCE_HELLO");
     char word[32];
@@ -737,6 +747,8 @@ int main(void) {
     _setmode(_fileno(stdout), _O_BINARY);
 #endif
     char head[200];
+    if (getenv("TEST_SOURCE_PLACES"))
+        snprintf(place, sizeof(place), "%s", getenv("TEST_SOURCE_PLACES"));
     while (fgets(head, sizeof(head), stdin)) {
         size_t n = strcspn(head, "\t");
         size_t size = head[n] ? (size_t)strtoull(head + n + 1, 0, 10) : 0;
@@ -756,6 +768,8 @@ int main(void) {
         }
         if (!strcmp(word, "hello")) {
             hello();
+        } else if (!strcmp(word, "places")) {
+            places();
         } else if (!strcmp(word, "open")) {
             open_map(asked);
         } else if (!strcmp(word, "refresh")) {

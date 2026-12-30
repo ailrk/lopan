@@ -33,6 +33,7 @@ core   := common + " src/lopan_remote.c \
            src/lopan_label.c \
            src/lopan_page.c \
            src/lopan_links.c \
+           src/lopan_places.c \
            src/lopan_trail.c \
            src/lopan_html.c"
 srcs   := core + " src/main.c"
@@ -154,6 +155,14 @@ links:
     {{cc}} {{warn}} -g -O1 -fsanitize=address,undefined -fno-omit-frame-pointer {{core}} tests/links.c {{libs}} -o dist/links{{exe}}
     {{cc}} -std=c11 -O1 tests/test-source.c -o dist/test-source{{exe}}
     ./dist/links
+    just places
+
+# what could be opened (tests/places.c): programs that are asked before anything is open
+places:
+    mkdir -p dist
+    {{cc}} {{warn}} -g -O1 -fsanitize=address,undefined -fno-omit-frame-pointer {{core}} tests/places.c {{libs}} -o dist/places{{exe}}
+    {{cc}} -std=c11 -O1 tests/test-source.c -o dist/test-source{{exe}}
+    ./dist/places
 
 # the types and the unit tests, then end to end and the properties on the sanitizer build
 # (lopan-code's, too), then end to end on the

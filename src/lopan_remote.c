@@ -963,7 +963,7 @@ void Proj_InterruptOpening(ProjOpening *o) {
 }
 
 /* the program a source is run by: its name's own setting (source.NAME), else as it was given */
-internal String8 source_program(Arena *arena, String8 with) {
+String8 Proj_SourceProgram(Arena *arena, String8 with) {
     String8 named = Settings_Get((char const *)Str8F(arena, "source.%.*s", Str8Expand(with)).str);
     return named.size ? named : with;
 }
@@ -981,46 +981,68 @@ internal OS_Proc source_start(Arena *arena, String8 program, b32 quiet) {
     return proc;
 }
 
-/* ---- which sources there are, and whether they fit (lopan sources) ---- */
+/* ---- which sources there are, and what each says before anything is opened ---- */
 
-/* Does the source speak this lopan's protocol? It is asked `hello` alone:
- * nothing is opened. One that says nothing in `ms` is ended */
-SourceFit Proj_SourceFit(String8 with, u32 ms, Arena *arena) {
-    SourceFit fit = { .state = Fit_NotRun };
-    fit.program = source_program(arena, with);
+/* A source started, asked and ended again, with nothing opened: `hello`, then `word`, if there is one and it speaks this lopan's
+ * protocol. All of it has `ms`; one that is late is ended. *fit: how it answered `hello` */
+internal AskResult source_ask(String8 program, char const *word, String8 body, u32 ms, Arena *arena, SourceFit *fit,
+                              String8 *answer) {
+    *fit = (SourceFit){ .state = Fit_NotRun, .program = program };
+    *answer = Str8(0, 0);
+    AskResult result = Asked_Gone;
     Remote *r = remote_make();
     r->kept = ArenaAlloc(MB(64));
-    r->proc = source_start(arena, fit.program, b_true);
+    r->proc = source_start(arena, program, b_true);
     r->wire.fd = r->proc.out;
     r->wire.until = OS_NowMs() + ms;
-    r->wire.most = KB(64); /* a name and a number: whatever says more is no source */
+    r->wire.most = KB(64); /* names, and a line for each: whatever says more is no source */
     if (r->proc.pid) {
-        String8 answer, f[2]; /* PROTOCOL [WHO] */
-        b32 yes = remote_ask(r, arena, "hello", Str8F(arena, "%u", REMOTE_PROTOCOL), &answer);
-        b32 late = r->dead && OS_NowMs() >= r->wire.until;
+        String8 said, f[2] = { 0 }; /* PROTOCOL [WHO] */
+        b32 yes = remote_ask(r, arena, "hello", Str8F(arena, "%u", REMOTE_PROTOCOL), &said);
+        b32 no = !yes && Str8Match(r->last_word, Str8Lit("no"));
         if (yes)
-            Wire_Fields(arena, answer, f, 2);
-        if (late)
+            Wire_Fields(arena, said, f, 2);
+        u32 protocol = (u32)Min(Str8ToU64(f[0], 10), (u64)0xffffffff);
+        b32 silent = r->dead && OS_NowMs() >= r->wire.until, gone = r->dead;
+        if (!r->dead)
+            result = yes && word && protocol == REMOTE_PROTOCOL && remote_ask(r, arena, word, body, answer) ? Asked_Yes
+                                                                                                            : Asked_No;
+        if (r->dead)
+            result = OS_NowMs() >= r->wire.until ? Asked_Late : Asked_Gone;
+        if (result == Asked_Late)
             OS_ProcKill(&r->proc);
+        else if (word && !r->dead)
+            Wire_Write(r->proc.in, Str8Lit("quit"), Str8(0, 0));
         i32 code = OS_ProcStop(&r->proc);
-        if (late)
-            fit.state = Fit_Silent;
-        else if (r->dead)
-            fit.state = code == 126 || code == 127 ? Fit_NotRun : Fit_NoSource; /* (the shell's own) */
+        if (silent)
+            fit->state = Fit_Silent;
+        else if (gone)
+            fit->state = code == 126 || code == 127 ? Fit_NotRun : Fit_NoSource; /* (the shell's own) */
         else if (!yes)
             /* `no` is what one from before there was a hello says; anything else is no answer */
-            fit.state = Str8Match(r->last_word, Str8Lit("no")) ? Fit_Older : Fit_NoSource;
+            fit->state = no ? Fit_Older : Fit_NoSource;
         else {
-            fit.protocol = (u32)Min(Str8ToU64(f[0], 10), (u64)0xffffffff);
-            fit.who = f[1];
-            fit.state = fit.protocol < REMOTE_PROTOCOL   ? Fit_Older
-                        : fit.protocol > REMOTE_PROTOCOL ? Fit_Newer
-                                                         : Fit_Yes;
+            fit->protocol = protocol;
+            fit->who = f[1];
+            fit->state = protocol < REMOTE_PROTOCOL ? Fit_Older : protocol > REMOTE_PROTOCOL ? Fit_Newer : Fit_Yes;
         }
     }
     ArenaRelease(r->kept);
     ArenaRelease(r->own);
+    return result;
+}
+
+/* Does the source speak this lopan's protocol? It is asked `hello` alone */
+SourceFit Proj_SourceFit(String8 with, u32 ms, Arena *arena) {
+    SourceFit fit;
+    String8 none;
+    source_ask(Proj_SourceProgram(arena, with), 0, Str8(0, 0), ms, arena, &fit, &none);
     return fit;
+}
+
+AskResult Proj_AskUnopened(String8 program, char const *word, String8 body, u32 ms, Arena *arena, String8 *answer) {
+    SourceFit fit;
+    return source_ask(program, word, body, ms, arena, &fit, answer);
 }
 
 /* The sources the reader has: those opened with --with on this machine (the
@@ -1048,10 +1070,10 @@ String8 *Proj_SourcesKnown(Arena *arena, u32 *count) {
                     end++;
                 with = Str8Skip(Str8Prefix(line, end), lead.size);
             }
-            String8 program = source_program(arena, with);
+            String8 program = Proj_SourceProgram(arena, with);
             b32 there = !with.size;
             for (u32 k = 0; k < *count && !there; k++)
-                there = Str8Match(source_program(arena, known[k]), program);
+                there = Str8Match(Proj_SourceProgram(arena, known[k]), program);
             if (!there)
                 known[(*count)++] = with;
         }
@@ -1139,7 +1161,7 @@ Project *Proj_OpenRemote(String8 with, String8 host, String8 dir, String8 grain,
     *error = Str8(0, 0);
     String8 program = with;
     if (with.size) {
-        program = source_program(arena, with);
+        program = Proj_SourceProgram(arena, with);
     } else {
         program = Proj_RemoteSetting(arena, host, "lopan");
         if (!program.size)

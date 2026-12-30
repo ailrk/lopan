@@ -120,3 +120,29 @@ b32 Wire_HidesOrTurns(u32 cp) {
            (cp >= 0x2028 && cp <= 0x202e) || (cp >= 0x2060 && cp <= 0x206f) || cp == 0xfeff ||
            (cp >= 0xe0000 && cp < 0xe0080);
 }
+
+u32 Wire_Letter(String8 text, usize at, usize *next) {
+    u8 first = text.str[at];
+    u32 letter = first < 0x80 ? first : first < 0xe0 ? first & 0x1f : first < 0xf0 ? first & 0x0f : first & 0x07;
+    for (*next = at + 1; *next < text.size && (text.str[*next] & 0xc0) == 0x80; (*next)++)
+        letter = letter << 6 | (text.str[*next] & 0x3f);
+    return letter;
+}
+
+b32 Wire_TextForPeople(String8 text, u32 most, Arena *arena, String8 *out) {
+    for (usize i = 0; i < text.size; i++)
+        if (text.str[i] < 0x20 || text.str[i] == 0x7f)
+            return b_false;
+    u8 *shown = PushArrayNoZero(arena, u8, text.size + 1);
+    usize size = 0, next;
+    u32 letters = 0;
+    for (usize at = 0; at < text.size && letters < most; at = next) {
+        if (Wire_HidesOrTurns(Wire_Letter(text, at, &next)))
+            continue;
+        MemCopy(shown + size, text.str + at, next - at);
+        size += next - at;
+        letters++;
+    }
+    *out = Str8(shown, size);
+    return size > 0;
+}

@@ -90,7 +90,9 @@ typedef struct {
 } SourceFit;
 SourceFit Proj_SourceFit(String8 with, u32 ms, Arena *arena);
 String8 *Proj_SourcesKnown(Arena *arena, u32 *count);
-b32 Proj_FilesHere(Project *p); /* its files are under Proj_Root on this machine, whoever answers for them */
+String8 Proj_SourceProgram(Arena *arena,
+                           String8 with); /* what is run for it: by the settings (source.NAME), else as it is */
+b32 Proj_FilesHere(Project *p);           /* its files are under Proj_Root on this machine, whoever answers for them */
 /* the folders of this machine that it belongs to, a line each: its own, or those its source names (docs/remote.md) */
 String8 Proj_Folders(Project *p);
 /* The map as it is known on the machine it is on, by its lopan-agent: its root there, or a name that stays the same (key); whose
@@ -186,6 +188,9 @@ typedef enum {
     Asked_Gone, /* the connection is */
 } AskResult;
 AskResult Proj_Ask(Project *p, Arena *arena, char const *word, String8 body, u32 ms, String8 *answer);
+/* A program that is no project's: started, asked this one thing after `hello`, and ended, all within `ms` and the moment it
+ * takes to end. Asked_No, too, if it speaks another protocol; Asked_Gone: it is no source. From any thread */
+AskResult Proj_AskUnopened(String8 program, char const *word, String8 body, u32 ms, Arena *arena, String8 *answer);
 void Proj_Close(Project *p); /* stops what it keeps running, frees it */
 void Proj_Touch(Project *p); /* the next refresh looks, whatever the watch says */
 /* look at the disk again; true if anything changed. Only changed files

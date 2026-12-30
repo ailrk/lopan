@@ -420,34 +420,6 @@ internal LinkState link_ask(LinkEnd *end, Arena *arena, char const *word, String
     return Link_Refused;
 }
 
-/* the letter that begins at text[at], and where the next one does */
-internal u32 letter_at(String8 text, usize at, usize *next) {
-    u8 first = text.str[at];
-    u32 letter = first < 0x80 ? first : first < 0xe0 ? first & 0x1f : first < 0xf0 ? first & 0x0f : first & 0x07;
-    for (*next = at + 1; *next < text.size && (text.str[*next] & 0xc0) == 0x80; (*next)++)
-        letter = letter << 6 | (text.str[*next] & 0x3f);
-    return letter;
-}
-
-/* What a source says for people: a line of so many letters at most, without those that would hide or turn what stands beside
- * it. False if it can't be shown */
-internal b32 text_for_people(String8 text, u32 most, Arena *arena, String8 *out) {
-    if (has_control(text))
-        return b_false;
-    u8 *shown = PushArrayNoZero(arena, u8, text.size + 1);
-    usize size = 0, next;
-    u32 letters = 0;
-    for (usize at = 0; at < text.size && letters < most; at = next) {
-        if (Wire_HidesOrTurns(letter_at(text, at, &next)))
-            continue;
-        MemCopy(shown + size, text.str + at, next - at);
-        size += next - at;
-        letters++;
-    }
-    *out = Str8(shown, size);
-    return size > 0;
-}
-
 LinkIs Link_AskIs(LinkEnd *end, LinkAsk const *ask, Arena *arena) {
     LinkIs is = { .state = Link_Not };
     if (!(Proj_Source(end->project) & Source_Is))
@@ -474,7 +446,7 @@ LinkIs Link_AskIs(LinkEnd *end, LinkAsk const *ask, Arena *arena) {
         if (!Address_Read(line, &address))
             continue;
         if (Str8Match(address.kind, Str8Lit("none")))
-            text_for_people(Str8Unescape(arena, Str8Eat(&address.fields, '\t')), LINK_TEXT, arena, &is.none);
+            Wire_TextForPeople(Str8Unescape(arena, Str8Eat(&address.fields, '\t')), LINK_TEXT, arena, &is.none);
         else
             is.addresses[is.count++] = address;
     }
@@ -557,7 +529,7 @@ LinkWhere Link_AskWhere(LinkEnd *end, Address const *addresses, u32 count, Arena
             LinkNone none;
             u32 of;
             if (!whole_number(field[1], &of) || of >= count || said_none[of] ||
-                !text_for_people(field[2], LINK_TEXT, arena, &none.text))
+                !Wire_TextForPeople(field[2], LINK_TEXT, arena, &none.text))
                 continue;
             none.address = of;
             said_none[of] = b_true;
@@ -623,7 +595,7 @@ internal b32 offer_read(String8 word, String8 value, Arena *arena, Offer *out) {
     Address none_of_it;
     if (!Address_Read(out->kind, &none_of_it))
         return b_false;
-    if (!text_for_people(Str8Unescape(arena, Str8Eat(&value, '\t')), OFFER_TEXT, arena, &out->text))
+    if (!Wire_TextForPeople(Str8Unescape(arena, Str8Eat(&value, '\t')), OFFER_TEXT, arena, &out->text))
         return b_false;
     String8 only = Str8Eat(&value, '\t');
     if (!only.size)
@@ -638,7 +610,7 @@ internal b32 mark_read(String8 name, String8 value, Arena *arena, Mark *out) {
     *out = (Mark){ .name = name, .sign = Str8Eat(&value, '\t') };
     if (!name.size || !is_word(out->sign, OFFER_WORD_MOST))
         return b_false;
-    return text_for_people(Str8Unescape(arena, Str8Eat(&value, '\t')), LINK_TEXT, arena, &out->text) &&
+    return Wire_TextForPeople(Str8Unescape(arena, Str8Eat(&value, '\t')), LINK_TEXT, arena, &out->text) &&
            Address_Read(value, &out->address);
 }
 
@@ -761,7 +733,7 @@ LinkDone Link_Do(LinkEnd *end, Offer const *offer, Address const *there, Arena *
         done.state = yes ? Do_Done : no ? Do_Not : Do_Unknown;
         answer = yes || no ? Str8Unescape(arena, Str8Eat(&answer, '\t')) : Str8(0, 0);
     }
-    if (!text_for_people(answer, LINK_DO_TEXT, arena, &done.says))
+    if (!Wire_TextForPeople(answer, LINK_DO_TEXT, arena, &done.says))
         done.says = Str8(0, 0);
     return done;
 }

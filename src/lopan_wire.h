@@ -31,6 +31,11 @@ void Wire_Put(Out *o, String8 const *fields, u32 count); /* and written */
 /* Of a text for people from another program: does this character change how others are shown, or not show at all? Controls,
  * marks of direction, of no width */
 b32 Wire_HidesOrTurns(u32 character);
+u32 Wire_Letter(String8 text, usize at,
+                usize *next); /* the letter that begins at text[at], and where the next one does */
+/* What another program says for people: a line of so many letters at most, without those that would hide or turn what stands
+ * beside it. False if it can't be shown */
+b32 Wire_TextForPeople(String8 text, u32 most, Arena *arena, String8 *out);
 u32 Wire_Lines(String8 text); /* its lines, and one more: room for as many records */
 /* ---- how a project is opened ---- */
 
