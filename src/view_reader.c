@@ -346,8 +346,11 @@ internal u32 reader_text(View *v, Arena *arena, View *of, Reader *r, f32 room, R
     f32 fs = U(v, 13);
     u32 n = 0;
     n = reader_wrap(v, out, n, max, Font_Sans,
-                    Str8F(arena, TRF("%.*s wants to read this map:"), Str8Expand(reader_name(arena, r))), room,
-                    v->pal.ink);
+                    Str8F(arena,
+                          of == v ? TRF("%.*s wants to read this map:")
+                                  : TRF("%.*s wants to read another map of this window, not the one you see:"),
+                          Str8Expand(reader_name(arena, r))),
+                    room, v->pal.ink);
     String8 place = middle_cut(v, arena, Font_Bold, fs, Str8(of->place, of->place_len), room * 2.5f);
     n = reader_wrap(v, out, n, max, Font_Bold, place, room, v->pal.ink);
     if (of->program_len) {

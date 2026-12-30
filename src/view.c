@@ -2534,6 +2534,22 @@ void View_SetFront(View *v) {
     v->talk->chat.menu = v->talk->chat.typing = b_false; /* (the words stay) */
 }
 
+b32 View_Dragged(View *v) {
+    return v->down || v->mid_pan;
+}
+
+b32 View_IsRead(View *v) {
+    b32 read = b_false;
+    for (u32 k = 0; k < v->reader_count; k++)
+        read |= v->readers[k].may == Read_Yes;
+    return read;
+}
+
+b32 View_Writes(View *v, b32 last) {
+    b32 named = v->searching && v->prompt != Prompt_Search && v->query_len;
+    return named || v->editor.cell.typing || (last && v->talk->chat.text_len);
+}
+
 /* the map of that number; 0: it is closed */
 internal View *map_of(View *v, MapNo no) {
     if (v->no == no)

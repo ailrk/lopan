@@ -213,6 +213,9 @@ label files	ラベルを生成
 export as HTML	HTML に書き出す
 settings	設定
 light / dark	ライト / ダーク
+one more map in this window, the next one	このウィンドウにマップを追加、次のマップへ
+What you are writing is not sent or saved. Close again to drop it.	入力中の内容は送信も保存もされていません。もう一度閉じると破棄されます。
+no more maps fit into one window	1 つのウィンドウにこれ以上マップを開けません
 close the project	プロジェクトを閉じる
 clear	選択を解除
 quit	終了
@@ -511,6 +514,7 @@ attached	接続中
 ▾  less	▾  折りたたむ
 ▸  more	▸  続き
 write to an agent's session	エージェントのセッションに書く
+%.*s wants to read another map of this window, not the one you see:	%.*s は表示中のものではなく、このウィンドウの別のマップを読もうとしています：
 %.*s wants to read this map:	%.*s がこのマップを読もうとしています：
 opened with %.*s	%.*s で開いたマップ
 It says: \"%.*s\"	エージェントの説明：\"%.*s\"

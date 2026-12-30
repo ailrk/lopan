@@ -1750,6 +1750,7 @@ internal char const *help_lines[] = {
     "x", "export as HTML",
     ",", "settings",
     "t", "light / dark",
+    "Ctrl+T   Ctrl+Tab", "one more map in this window, the next one",
     "Ctrl+W", "close the project",
     "\\", "hide panels",
     "o", "editor: more of the selection",

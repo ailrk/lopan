@@ -192,6 +192,12 @@ map lies flat again; zoom out and it tilts back.
 
 ![the 3D view: blocks as tall as their level; view.c opened, its definitions at their own heights, and its lines arching to what it uses](web/img/3d.webp)
 
+### Several maps in one window
+
+`Ctrl+T` opens one more map, in a tab of its own: another project, a program's heap, a cluster. Each keeps its place, its
+search, its editor and its history. The chat and the settings belong to the window. A map you don't see goes on as if you did: its program
+runs, changes come in, agents are answered. `Ctrl+Tab` goes to the next, `Ctrl+W` closes one.
+
 ### Projects on another machine
 
 `lopan NAME:path` opens a project that lives elsewhere: over ssh or tssh,

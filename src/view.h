@@ -106,6 +106,10 @@ View *View_MakeBeside(View *other); /* one more in the same window: with the log
 void View_TalkClear(View *v);
 /* That one is in front from now on. What is said of any of them, and what an agent asks about any, is shown there */
 void View_SetFront(View *v);
+b32 View_Dragged(View *v); /* a button is held that went down on it: the pointer is its own, wherever that goes */
+b32 View_IsRead(View *v);  /* does an agent read this map, by the user's yes? */
+/* Is something being written that is lost if this map is closed? `last`: with it the chat goes, too */
+b32 View_Writes(View *v, b32 last);
 /* whom the chat's line writes to; empty: nobody. `elsewhere`: not to be reached from the map in front, but from another one */
 String8 View_ChatTo(View *v);
 void View_SetElsewhere(View *v, b32 elsewhere);

@@ -100,15 +100,22 @@ internal void tabs_closing(App *a) {
 /* The last one leaves its place to the start screen; another goes, and the one beside it comes in front */
 internal void tab_close(MapTab *tab) {
     App *a = tab->app;
-    if (a->tab_count == 1) {
+    if (a->tab_count == 1 && !tab->job) {
         close_project(tab);
         return;
+    }
+    if (a->tab_count == 1) {
+        tab_show(tab_add(a)); /* (nobody waits for what is under way: it ends out of sight) */
+        View_TalkClear(tab->view);
+        recent_load(a);
     }
     u32 at = 0;
     while (a->tabs[at] != tab)
         at++;
     if (a->tab == tab)
         tab_show(a->tabs[at + 1 < a->tab_count ? at + 1 : at - 1]);
+    if (a->row.held == tab)
+        a->row.held = 0;
     a->tab_count--;
     MemMove(a->tabs + at, a->tabs + at + 1, sizeof(a->tabs[0]) * (a->tab_count - at));
     tab->closing = b_true;

@@ -213,6 +213,9 @@ label files	générer les étiquettes
 export as HTML	exporter en HTML
 settings	paramètres
 light / dark	clair / sombre
+one more map in this window, the next one	une carte de plus dans cette fenêtre, la suivante
+What you are writing is not sent or saved. Close again to drop it.	Ce que vous écrivez n'est ni envoyé ni enregistré. Fermez encore une fois pour l'abandonner.
+no more maps fit into one window	une fenêtre ne peut pas contenir plus de cartes
 close the project	fermer le projet
 clear	annuler la sélection
 quit	quitter
@@ -511,6 +514,7 @@ attached	reliée
 ▾  less	▾  moins
 ▸  more	▸  plus
 write to an agent's session	écrire à la session d'un agent
+%.*s wants to read another map of this window, not the one you see:	%.*s veut lire une autre carte de cette fenêtre, pas celle que vous voyez :
 %.*s wants to read this map:	%.*s veut lire cette carte :
 opened with %.*s	ouverte avec %.*s
 It says: \"%.*s\"	Il dit : \"%.*s\"

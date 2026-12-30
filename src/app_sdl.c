@@ -158,6 +158,16 @@ typedef struct {
     b32 worker_has, worker_quit;
 } MapTab;
 
+/* the row of tabs, as it was drawn last (app_row.c) */
+typedef struct {
+    u32 first, shown; /* those there is room for */
+    f32 tab_w, plus_x;
+    f32 mx, my;     /* the pointer in the window; App.mx, my are in the map */
+    MapTab *held;   /* the button is down on that one, */
+    f32 from, grab; /* since there, so far from its left edge; */
+    b32 moved;      /* and it has been moved */
+} Row;
+
 /* the window, and what there is once whatever it shows */
 struct App {
     Arena *arena;
@@ -181,6 +191,7 @@ struct App {
     String8 recent[12];
     u32 recent_count;
     f32 density; /* pixels per window unit */
+    f32 ui;      /* and how large all is drawn, by the settings, too */
     b32 scripted, quit, dark, fullscreen;
     SDL_Keymod mods;   /* Shift, Ctrl and the like, as they were at the event being handled (mods_follow) */
     f64 clock;         /* scripted: the time we pretend it is */
@@ -189,11 +200,15 @@ struct App {
     AgentWake wakes[TABS_MOST][2]; /* (the threads stay: they serve the next map in that slot) */
     Arena *news_arena;             /* what came last */
     b32 older_too;                 /* a script wants the sessions of an older lopan in the list */
-    MapNo dialog_for;              /* the map the folder dialog was opened from */
-    char *pending_dir;             /* picked in the folder dialog, to open on the main thread; 0: there was no dialog */
+    Row row;
+    MapNo close_asked; /* closing that one was asked for, and said what would be lost (tab_close_asked) */
+    f64 close_asked_at;
+    MapNo dialog_for;  /* the map the folder dialog was opened from */
+    char *pending_dir; /* picked in the folder dialog, to open on the main thread; 0: there was no dialog */
     SDL_AtomicInt has_pending;
     SDL_AtomicInt closing; /* projects that are being closed, each on a thread of its own (proj_let_go) */
-    f32 mx, my;
+    f32 mx, my;            /* the pointer, in the map in front */
+    f32 pane_w, pane_h;    /* what that has of the window */
     /* touch: one finger is the mouse (SDL makes it so); two pinch and pan */
     struct {
         SDL_FingerID id;
@@ -530,6 +545,9 @@ internal void agents_open(MapTab *tab); /* app_agents.c */
 internal void agents_again(MapTab *tab);
 internal void agents_step(MapTab *tab);
 internal void agents_front(MapTab *tab);
+internal f32 row_h(App *a); /* app_row.c */
+internal void draw_row(App *a);
+internal void tab_close_asked(MapTab *tab);
 internal b32 agent_shows(MapTab *tab, InboxMsg const *m);
 internal String8 side_session(MapTab *tab, Arena *arena, u32 side, String8 session);
 internal void halts_apply(MapTab *tab);
@@ -635,8 +653,9 @@ internal void settings_apply(App *a, b32 theme_too) {
     f64 k = scale.size ? strtod((char *)Str8CStr(a->arena, scale), 0) : 1;
     if (k < 0.5 || k > 4)
         k = 1;
+    a->ui = base_scale(a) * (f32)k;
     for (u32 i = 0; i < a->tab_count; i++)
-        settings_to(a->tabs[i], base_scale(a) * (f32)k);
+        settings_to(a->tabs[i], a->ui);
     Arena *arena = a->arena;
     /* the language by its own name; none set: the system's, and which that is */
     String8 language = { 0 };
@@ -1102,7 +1121,7 @@ internal void run_commands(MapTab *tab) {
             tab->app->quit = b_true;
             break;
         case VCmd_CloseProject:
-            tab_close(tab);
+            tab_close_asked(tab);
             return; /* nothing after it has a project to act on, and the map itself may be gone */
         case VCmd_Edit:
             open_editor(tab, c.path, c.line);
@@ -1331,10 +1350,9 @@ internal void draw_start(MapTab *tab) {
 internal i32 start_hit(MapTab *tab, f32 mx, f32 my) {
     if (tab->refused_why_len && my >= tab->refused_y)
         return -1;
-    Gfx *g = tab->app->gfx;
     f32 ui = tab->app->density;
-    f32 x = g->w * 0.5f - 260 * ui,
-        y = g->h * 0.5f - (120 + tab->app->recent_count * 14) * ui + 84 * ui + 44 * ui + 12 * ui;
+    f32 x = tab->app->pane_w * 0.5f - 260 * ui,
+        y = tab->app->pane_h * 0.5f - (120 + tab->app->recent_count * 14) * ui + 84 * ui + 44 * ui + 12 * ui;
     for (u32 i = 0; i < tab->app->recent_count; i++) {
         f32 rh = 28 * ui;
         if (mx >= x - 10 * ui && mx < x + 520 * ui && my >= y && my < y + rh)
@@ -1370,6 +1388,11 @@ internal void show_cursor(App *a) {
 internal void draw(App *a) {
     b32 card = card_due(a->tab);
     GfxSdl_Begin(a->gfx, map_background(a->tab));
+    f32 row = row_h(a);
+    if (row > 0)
+        GfxSdl_Pane(a->gfx, 0, (int)row, (int)a->gfx->w, (int)(a->gfx->h - row));
+    a->pane_w = a->gfx->w;
+    a->pane_h = a->gfx->h;
     if (a->tab->proj) {
         View_Draw(a->tab->view, a->gfx, app_now(a));
         draw_working(a->tab);
@@ -1378,6 +1401,10 @@ internal void draw(App *a) {
     if (card)
         draw_card(a->tab);
     show_cursor(a);
+    if (row > 0) {
+        GfxSdl_WholeWindow(a->gfx);
+        draw_row(a);
+    }
     GfxSdl_End(a->gfx);
 }
 
@@ -1393,6 +1420,7 @@ internal void view_step(MapTab *tab) {
 
 internal void app_work(App *a);
 
+#include "app_row.c"
 #include "app_script.c"
 
 /* ---- events ---- */
@@ -1421,7 +1449,7 @@ internal void finger_pair(App *a, f32 *mx, f32 *my, f32 *dist) {
 internal void handle_finger(App *a, SDL_TouchFingerEvent *f, u32 type) {
     if (!a->tab->proj)
         return;
-    f32 x = f->x * a->gfx->w, y = f->y * a->gfx->h; /* given from 0 to 1 across the window */
+    f32 x = f->x * a->gfx->w, y = pane_y(a, f->y * a->gfx->h); /* given from 0 to 1 across the window */
     u64 now = OS_NowMs();
     i32 at = -1;
     for (u32 i = 0; i < a->finger_count; i++)
@@ -1588,13 +1616,13 @@ internal void handle_mouse_down(App *a, SDL_MouseButtonEvent *b) {
     f32 d = a->density;
     u32 button = view_button(b->button);
     if (a->tab->proj) {
-        View_MouseDown(a->tab->view, button, b->x * d, b->y * d, b->clicks, mods_held(a));
+        View_MouseDown(a->tab->view, button, b->x * d, pane_y(a, b->y * d), b->clicks, mods_held(a));
         return;
     }
     /* the start screen: a recent project, clicked */
     if (button != VButton_Left)
         return;
-    i32 hit = start_hit(a->tab, b->x * d, b->y * d);
+    i32 hit = start_hit(a->tab, b->x * d, pane_y(a, b->y * d));
     if (hit >= 0)
         open_project(a->tab, a->recent[hit]);
 }
@@ -1612,10 +1640,31 @@ internal b32 handle_window(App *a, SDL_Event *e) {
     return b_true;
 }
 
+/* what is the row's, or a key of the window: also under the card, and over every map */
+internal b32 handle_row(App *a, SDL_Event *e) {
+    f32 d = a->density;
+    switch (e->type) {
+    case SDL_EVENT_KEY_DOWN: {
+        u32 mods = mods_held(a), key = view_key(e->key.key, mods);
+        if (key == VKey_Tab && !(a->mods & SDL_KMOD_CTRL))
+            return b_false; /* (on a Mac the system has Cmd+Tab) */
+        return window_key(a, key, mods);
+    }
+    case SDL_EVENT_MOUSE_MOTION:
+        return row_move(a, e->motion.x * d, e->motion.y * d) && !View_Dragged(a->tab->view);
+    case SDL_EVENT_MOUSE_BUTTON_DOWN:
+        return row_press(a, view_button(e->button.button), e->button.x * d, e->button.y * d);
+    case SDL_EVENT_MOUSE_BUTTON_UP:
+        return row_release(a);
+    default:
+        return b_false;
+    }
+}
+
 internal void handle(App *a, SDL_Event *e) {
     f32 d = a->density;
     mods_follow(a, e);
-    if (handle_window(a, e))
+    if (handle_window(a, e) || handle_row(a, e))
         return;
     if (job_modal(a->tab)) {
         /* under the card nothing is typed or clicked; and a finger that was down is not waited for */
@@ -1646,7 +1695,7 @@ internal void handle(App *a, SDL_Event *e) {
 #endif
     case SDL_EVENT_MOUSE_MOTION:
         a->mx = e->motion.x * d;
-        a->my = e->motion.y * d;
+        a->my = pane_y(a, e->motion.y * d);
         if (a->tab->proj)
             View_MouseMove(a->tab->view, a->mx, a->my);
         break;
@@ -1656,19 +1705,20 @@ internal void handle(App *a, SDL_Event *e) {
     case SDL_EVENT_MOUSE_BUTTON_UP: {
         u32 button = view_button(e->button.button);
         if (a->tab->proj && (button == VButton_Left || button == VButton_Middle))
-            View_MouseUp(a->tab->view, button, e->button.x * d, e->button.y * d);
+            View_MouseUp(a->tab->view, button, e->button.x * d, pane_y(a, e->button.y * d));
     } break;
     case SDL_EVENT_MOUSE_WHEEL:
-        if (a->tab->proj) {
+        if (a->tab->proj && e->wheel.mouse_y * d >= row_h(a)) {
+            f32 wy = pane_y(a, e->wheel.mouse_y * d);
             b32 on_pad =
                 View_WheelIsPad(&a->wheel, e->wheel.which, e->wheel.x, e->wheel.y, (f64)e->wheel.timestamp / 1e9);
-            if (e->wheel.y != 0 && !(on_pad && View_WheelFinger(a->tab->view, e->wheel.mouse_x * d,
-                                                                e->wheel.mouse_y * d, e->wheel.y * 10 * d)))
+            if (e->wheel.y != 0 &&
+                !(on_pad && View_WheelFinger(a->tab->view, e->wheel.mouse_x * d, wy, e->wheel.y * 10 * d)))
                 /* (as it was turned, and not as it is heard: a slow frame between two turns is no pause of the wheel) */
-                View_Wheel(a->tab->view, e->wheel.mouse_x * d, e->wheel.mouse_y * d, e->wheel.y, mods_held(a),
+                View_Wheel(a->tab->view, e->wheel.mouse_x * d, wy, e->wheel.y, mods_held(a),
                            (f64)e->wheel.timestamp / 1e9);
             if (e->wheel.x != 0)
-                View_WheelAcross(a->tab->view, e->wheel.mouse_x * d, e->wheel.mouse_y * d, e->wheel.x);
+                View_WheelAcross(a->tab->view, e->wheel.mouse_x * d, wy, e->wheel.x);
         }
         break;
     case SDL_EVENT_TEXT_INPUT:
@@ -1801,6 +1851,7 @@ internal b32 window_open(App *a, int width, int height) {
     }
     GfxSdl_SetFallbackFinder(a->gfx, find_fallbacks);
     a->tab = tab_add(a);
+    a->row.my = -1; /* (nobody has moved the pointer yet) */
     a->density = a->scripted ? 1 : SDL_GetWindowPixelDensity(a->window);
     if (a->density <= 0)
         a->density = 1;
@@ -1881,7 +1932,7 @@ internal void caret_follow(App *a) {
     f32 x, y, w, h, cursor, d = a->density;
     if (!a->tab->proj || !View_CaretAt(a->tab->view, &x, &y, &w, &h, &cursor))
         return;
-    SDL_Rect at = { (int)(x / d), (int)(y / d), (int)(w / d), (int)(h / d) };
+    SDL_Rect at = { (int)(x / d), (int)((y + row_h(a)) / d), (int)(w / d), (int)(h / d) };
     int in = (int)(cursor / d);
     if (in == a->caret_in && !memcmp(&at, &a->caret_at, sizeof(at)))
         return;

@@ -200,10 +200,15 @@ internal b32 sc_key(ScriptArgs *s) {
             mods |= held[i].mod;
             i = ~0u; /* another may follow, in any order */
         }
+    u32 key = r.size == 1 && (mods & VMod_Ctrl) ? r.str[0] : key_named(r);
+    if (window_key(s->a, key, mods))
+        return b_true;
+    if (!s->a->tab->proj)
+        return sc_fail("no map for it:", s->rest);
     if (Str8Match(r, Str8Lit("space")))
         View_Text(s->a->tab->view, Str8Lit(" "));
     else
-        View_Key(s->a->tab->view, r.size == 1 && (mods & VMod_Ctrl) ? r.str[0] : key_named(r), mods);
+        View_Key(s->a->tab->view, key, mods);
     return b_true;
 }
 internal b32 sc_type(ScriptArgs *s) {
@@ -552,6 +557,40 @@ internal b32 sc_tabs(ScriptArgs *s) {
     }
     return b_true;
 }
+/* the row of tabs: where the middle of each is, then `+`; and the pointer on it, as a hand would have it (all other places of a
+ * script are in the map in front) */
+internal b32 sc_row(ScriptArgs *s) {
+    App *a = s->a;
+    if (row_h(a) <= 0) {
+        printf("no row\n");
+        return b_true;
+    }
+    row_lay(a);
+    for (u32 i = 0; i < a->row.shown; i++) {
+        ArenaTemp t = ScratchGet(0, 0);
+        MapTab *tab = a->tabs[a->row.first + i];
+        printf("%s%.*s %d %d\n", tab == a->tab ? "* " : "", Str8Expand(tab_name(t.arena, tab)),
+               (int)(a->row.tab_w * ((f32)i + 0.5f)), (int)(row_h(a) / 2));
+        ScratchRelease(t);
+    }
+    printf("+ %d %d\n", (int)(a->row.plus_x + ROW_PLUS_W * a->ui / 2), (int)(row_h(a) / 2));
+    return b_true;
+}
+internal b32 sc_row_click(ScriptArgs *s) {
+    row_move(s->a, s->n[0], s->n[1]);
+    row_press(s->a, Str8Match(Str8Suffix(s->rest, 6), Str8Lit("middle")) ? VButton_Middle : VButton_Left, s->n[0],
+              s->n[1]);
+    row_release(s->a);
+    return b_true;
+}
+internal b32 sc_row_drag(ScriptArgs *s) {
+    row_move(s->a, s->n[0], s->n[1]);
+    row_press(s->a, VButton_Left, s->n[0], s->n[1]);
+    row_move(s->a, s->n[2], s->n[3]);
+    draw(s->a);
+    row_release(s->a);
+    return b_true;
+}
 internal b32 sc_open(ScriptArgs *s) {
     open_project(s->a->tab, s->rest);
     return s->a->tab->proj || job_modal(s->a->tab);
@@ -580,6 +619,7 @@ enum {
  *   worker         slow work from here on on a thread of its own; `worker window`: and the script goes on beside it
  *   tab PLACE      opened as one more map, in front; tab N: the Nth comes in front; tab close: the one in front goes
  *   tabs           the maps, a line each, * before the one in front
+ *   row            where each tab stands in the row, and `+`      row-click X Y [middle], row-drag X Y X Y   on it
  *   turns SECONDS  the window's own loop, that long              card   what the card over the map says, - without one
  *   unfold         the selection's pages           page next|prev|K|close
  *   step ID        the selection's link to ID, taken (a step of the trail)
@@ -611,7 +651,7 @@ internal struct {
     { "zoom", sc_zoom, 0 },
     { "search", sc_search, 0 },
     { "menu", sc_menu, 0 },
-    { "key", sc_key, 0 },
+    { "key", sc_key, Sc_NoProject },
     { "type", sc_type, 0 },
     { "click", sc_click, 0 },
     { "sclick", sc_sclick, 0 },
@@ -663,6 +703,9 @@ internal struct {
     { "turns", sc_turns, Sc_NoProject | Sc_OwnClock },
     { "tab", sc_tab, Sc_NoProject },
     { "tabs", sc_tabs, Sc_NoProject },
+    { "row", sc_row, Sc_NoProject },
+    { "row-click", sc_row_click, Sc_NoProject },
+    { "row-drag", sc_row_drag, Sc_NoProject },
     { "card", sc_card, Sc_NoProject },
 };
 

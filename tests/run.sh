@@ -1815,6 +1815,20 @@ X
         check "tabs: ... and the program ends with it still behind (got: $out)" '[ "$out" = "two|" ]'
         rm -f "$t/late.map.answer"
     done
+    # the row of tabs: there from the second map on; clicked, dragged, closed on it, and by the window's keys
+    mkdir -p "$t/one/shop" "$t/two/shop"; cp "$t/book.map" "$t/one/shop/a.c"; cp "$t/book.map" "$t/two/shop/a.c"
+    out=$(TEST_SOURCE_LATE='' beside "$t/book.map" "row; tab $t/one/shop; row; tab $t/two/shop; row") || true
+    check "row: none with one map; equal names say where they are (got: $out)" '[ "$out" = "no row|book.map (test-source) 105 17|* shop 315 17|+ 437 17|book.map (test-source) 105 17|one/shop 315 17|* two/shop 525 17|+ 647 17|" ]'
+    three="tab $t/one/shop; tab $t/two/shop; turns 2"
+    out=$(TEST_SOURCE_LATE='' beside "$t/book.map" "$three; row-click 105 17; tabs; row-drag 105 17 525 17; tabs; row-click 105 17 middle; tabs; row-click 400 17; tabs") || true
+    check "row: a click shows a map, a drag moves it, the middle button and the x close it (got: $out)" \
+        '[ "$out" = "* book.map|shop|shop|shop|shop|* book.map|shop|* book.map|* shop|" ]'
+    out=$(TEST_SOURCE_LATE='' beside "$t/book.map" "$three; key ctrl+tab; tabs; key ctrl+shift+tab; tabs; key ctrl+t; tabs; key ctrl+w; key ctrl+w; key ctrl+w; tabs; key ctrl+w; tabs") || true
+    check "row: Ctrl+Tab, Ctrl+T, Ctrl+W (got: $out)" '[ "$out" = "* book.map|shop|shop|book.map|shop|* shop|book.map|shop|shop|* -|* book.map|* -|" ]'
+    # what is being written there is not lost by one press
+    out=$(TEST_SOURCE_LATE='' beside "$t/book.map" "tab $t/one/shop; turns 2; goto a.c; key f2; type new.c; key ctrl+w; tabs; state; key ctrl+w; tabs" | tr '|' '\n' | grep "^toast\|book\|shop") || true
+    check "row: closing says first that something is being written (got: $out)" \
+        '[ "$(echo "$out" | grep -v "^toast" | tr "\n" "|")" = "book.map|* shop|* book.map|" ] && echo "$out" | grep -q "^toast.*Close again"'
     # silence isn't "none": the card of what nothing leads to says so in words, and the search says what it didn't
     # look in. On code, names were matched ("none found"); on another program's map no line was sent, no more is known
     np=$t/nonep; mkdir -p "$np"

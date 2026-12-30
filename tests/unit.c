@@ -5329,7 +5329,16 @@ static void test_yes_for_one_map(void) {
     View_Draw(a, &g, 12);
     CHECK(click_reader(a, Hot_ReaderAnswer, Read_Yes));
     CHECK(View_ReaderMay(a, 7) == Read_Yes && View_ReaderMay(b, 7) == Read_Asked);
-    /* (with the first in front, too: what is asked about the other is not hidden) */
+    /* (with the first in front, too: what is asked about the other is not hidden, and says that it is another) */
+    g_read.size = 0;
+    g.ctx = &g;
+    g.text = read_text;
+    View_Draw(a, &g, 12.05);
+    CHECK(strstr(g_read.said, "another map of this window") && strstr(g_read.said, "prod:bank") &&
+          !strstr(g_read.said, "prod:shop"));
+    g_read.size = 0;
+    View_Draw(b, &g, 12.06);
+    CHECK(strstr(g_read.said, "wants to read this map") && !strstr(g_read.said, "another map"));
     View_Draw(a, &g, 12.1);
     CHECK(click_reader(a, Hot_ReaderAnswer, Read_Yes) && View_ReaderMay(b, 7) == Read_Asked);
     View_Draw(a, &g, 14);

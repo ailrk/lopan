@@ -213,6 +213,9 @@ label files	生成标签
 export as HTML	导出为网页
 settings	设置
 light / dark	浅色 / 深色
+one more map in this window, the next one	在此窗口中再打开一张地图、下一张
+What you are writing is not sent or saved. Close again to drop it.	正在写的内容尚未发送或保存。再次关闭即放弃。
+no more maps fit into one window	一个窗口放不下更多地图
 close the project	关闭项目
 clear	取消选择
 quit	退出
@@ -511,6 +514,7 @@ attached	已连接
 ▾  less	▾  收起
 ▸  more	▸  更多
 write to an agent's session	写给智能体会话
+%.*s wants to read another map of this window, not the one you see:	%.*s 想读取此窗口中的另一张地图，不是你正在看的这张：
 %.*s wants to read this map:	%.*s 想读取此地图：
 opened with %.*s	用 %.*s 打开
 It says: \"%.*s\"	它说：\"%.*s\"
