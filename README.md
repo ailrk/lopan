@@ -1,31 +1,40 @@
 # lopan
 
-<img src="docs/img/logo.png" align="left" width="64" height="64" alt="lopan's logo: a luopan, the Chinese compass, with a spoon for a needle">lopan draws your code base as a map you can pan and zoom. Zoomed out you
-see the whole project; as you zoom in, directories open into files, files
-into functions, and functions into their code. Click something and lines
-show what it depends on and what depends on it. When a file changes on
-disk, the map updates in place.
+<img src="docs/img/logo.png" align="left" width="64" height="64" alt="lopan's logo: a luopan, the Chinese compass, with a spoon for a needle">A map you can pan and zoom.
+
+A program tells lopan what there is, and lopan draws it: boxes that hold
+boxes, and lines between what depends on what.
+
+Source code comes with it. Point lopan at a project and you see the whole of
+it; as you zoom in, directories open into files, files into functions, and
+functions into their code.
 
 | the whole project | one function selected |
 |---|---|
 | ![a project from far away](web/img/overview.webp) | ![a function and its connections](web/img/focus.webp) |
 
-Blue lines end at the exact line that uses the selection, and that line
-is marked in the code. Press `j` and `k` to step through every use in the
-project. Hover a name to see its definition:
+Everything else it shows is listed on [its web page](https://ailrk.github.io/lopan/#supports).
+
+## What you can do with a map
+
+Click something and lines show what it depends on and what depends on it.
+Blue lines end at the exact line that uses the selection, and `j` and `k`
+step through every use. Hover a name to see its definition:
 
 ![use 2 of 161: the line that calls ScratchGet, marked, with its definition on a card](web/img/uses.webp)
 
-What you haven't committed shows in the code as a diff: new and changed
-lines in green, a red line where lines were taken out. Hover the margin
-beside them to see the old lines against the new:
+What is new or changed lights up where it is. In code, what you haven't
+committed shows as a diff:
 
 ![Pack_Stats with uncommitted changes in green, and a card with the old lines in red against the new in green](web/img/diff.webp)
 
-Select two places and press `w` to see how one reaches the other. Here,
-`Cmd_Pull` ends up calling `Pack_Put`, through three functions in between:
+Select two places and press `w` to see how one reaches the other:
 
 ![the path from Cmd_Pull to Pack_Put, each step numbered and named](web/img/way.webp)
+
+`/` searches, `o` opens what more there is to read of a box in an editor beside the map,
+[layers](#layers) colour it, a [coding agent](docs/agents.md) can ask it and
+talk on it, and over ssh it shows [another machine](#projects-on-another-machine).
 
 ## Install
 
@@ -291,7 +300,7 @@ program).
 
 ```sh
 nix develop            # needs flakes turned on; or: direnv allow
-just build             # -> dist/lopan, dist/lopan-app, dist/lopan-code, dist/lopan-ts
+just build             # -> dist/lopan, dist/lopan-app, dist/lopan-agent, dist/lopan-code, dist/lopan-ts
 just test
 just all               # everything: the programs and the web app
 nix flake check        # the tests, as CI runs them; `nix build` runs none

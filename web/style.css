@@ -116,3 +116,18 @@ dialog.whole img { display: block; max-width: 96vw; max-height: 94vh; width: aut
   .docs h2 { font-size: 25px; }
   .docs section { margin-top: 64px; }
 }
+
+/* ---- sketch: what a map does, and what there are maps of ---- */
+.jump { display: flex; flex-wrap: wrap; gap: 8px 22px; margin: 0; font-size: 15px; }
+.does { display: grid; grid-template-columns: 1fr 1fr; gap: 26px 22px; }
+.does figure, .list figure { margin: 0 0 8px; }
+.does img, .list img { display: block; width: 100%; height: auto; aspect-ratio: 8 / 5; object-fit: cover; border: 1px solid var(--line); background: var(--panel); cursor: zoom-in; }
+.does h3, .list h3 { margin: 0 0 4px; font-size: 16px; }
+.does p, .list p { margin: 0 0 6px; }
+.list { list-style: none; margin: 0; padding: 0; }
+.docs .list li { display: grid; grid-template-columns: 260px 1fr; gap: 20px; padding: 20px 0; border-top: 1px solid var(--line); }
+.list .langs, .list .needs { color: var(--dim); }
+.list pre { margin: 6px 0 0; white-space: pre-wrap; }
+@media (max-width: 640px) { .does { grid-template-columns: 1fr; } .docs .list li { grid-template-columns: 1fr; gap: 6px; } }
+.docs .list li::before { content: none; }
+.list .tag { font-size: 11px; font-weight: 500; color: var(--dim); border: 1px solid var(--line); padding: 1px 6px; margin-left: 8px; vertical-align: 2px; }

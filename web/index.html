@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>lopan: an interactive map of your code</title>
-<meta name="description" content="An interactive map of your code.">
+<title>lopan</title>
+<meta name="description" content="A map you can pan and zoom.">
 <link rel="stylesheet" href="style.css">
 <link rel="icon" href="logo-32.png" type="image/png" sizes="32x32">
 <link rel="icon" href="logo.png" type="image/png" sizes="256x256">
@@ -14,9 +14,85 @@
 <main id="home">
   <div class="hero">
     <h1><img src="logo.png" alt="" width="96" height="96">lopan</h1>
-    <p class="lead">An interactive map of your code.</p>
+    <p class="lead">A map you can pan and zoom.</p>
+    <p class="jump"><a href="#supports">What it shows</a> <a href="#demo">Try it in your browser</a> <a href="#install">Install</a></p>
+    <figure class="first">
+      <picture><source srcset="img/focus-dark.webp" media="(prefers-color-scheme: dark)"><img src="img/focus.webp" width="1400" height="860" alt="A map of boxes, one of them selected with its lines"></picture>
+    </figure>
+  </div>
+
+  <article class="docs">
+    <section>
+      <h2>What you can do with a map</h2>
+      <p>A program tells lopan what there is, and lopan draws it. These work the same in every map.</p>
+      <div class="does">
+        <div class="do"><figure><img src="img/list/nix.webp" width="640" height="400" loading="lazy" alt="Boxes inside boxes"></figure><h3>Zoom</h3><p>Boxes hold boxes. Scroll to go in, drag to move, <kbd>0</kbd> for all of it.</p></div>
+        <div class="do"><figure><img src="img/focus.webp" width="640" height="400" loading="lazy" alt="One box selected, with its lines"></figure><h3>See what connects</h3><p>Click a box for lines to what it depends on and what depends on it.</p></div>
+        <div class="do"><figure><img src="img/trail.webp" width="640" height="400" loading="lazy" alt="Four numbered steps on the map"></figure><h3>Keep your way</h3><p>Click a line to follow it. Your steps stay numbered; <kbd>Backspace</kbd> goes back.</p></div>
+        <div class="do"><figure><img src="img/editor.webp" width="640" height="400" loading="lazy" alt="The editor beside the map"></figure><h3>Read a box</h3><p><kbd>o</kbd> opens what more there is, in an editor beside the map.</p></div>
+        <div class="do"><figure><img src="img/list/kubernetes.webp" width="640" height="400" loading="lazy" alt="New boxes green, removed ones red"></figure><h3>Watch it change</h3><p>What is new or changed lights up; the rest stays put.</p></div>
+        <div class="do"><figure><img src="img/3d.webp" width="640" height="400" loading="lazy" alt="The map at a slant, boxes of different heights"></figure><h3>Colour it</h3><p>A layer tints the boxes by one question. In 3D that is their height.</p></div>
+        <div class="do"><h3>Search</h3><p><kbd>/</kbd>, type a name, and the map goes there.</p></div>
+        <div class="do"><h3>Work with an agent</h3><p>A coding agent can ask the map and say on it what it is doing. You can write to Claude Code from there.</p></div>
+        <div class="do"><h3>Another machine</h3><p>Over ssh: the map is here, what it shows is there. So are the agents you write to.</p></div>
+      </div>
+    </section>
+
+    <section id="supports">
+      <h2>What it shows</h2>
+      <ul class="list">
+      <li>
+        <figure><img src="img/list/code.webp" width="640" height="400" loading="lazy" alt="Source code as a map"></figure>
+        <div><h3>Source code</h3><p>Files, what is defined in them, and what uses what. It comes with lopan.<br><span class="langs">C, C++, C#, Go, Rust, Zig, Java, Kotlin, Scala, Swift, JavaScript, TypeScript, Python, Ruby, PHP, Lua, Elixir, shell, Nix, Haskell, OCaml, Standard ML, Scheme, Racket, Common Lisp, Clojure, Lean, Rocq, Agda, WebAssembly text, assembly (NASM, GNU). C, JavaScript, TypeScript and Haskell are used on real projects; the others are tried on small examples.</span></p>
+        <p class="needs"><b>Needs</b> nothing more. Linux, macOS, Windows; or your browser.</p>
+        <pre><code>lopan ~/code/project</code></pre></div>
+      </li>
+      <li>
+        <figure><img src="img/list/heap.webp" width="640" height="400" loading="lazy" alt="A program's heap as a map"></figure>
+        <div><h3><a href="https://github.com/ailrk/heappopotamus">A program's heap</a></h3><p>What a running program has in memory, by type or by the function that allocated it, down to the bytes.<br><span class="langs">C, C++, Rust, Haskell, OCaml, Java, .NET, Go, Python, Node.js, Erlang and Elixir, PHP. Allocators: glibc, jemalloc, mimalloc, Python's.</span></p>
+        <p class="needs"><b>Needs</b> Linux, and heappopotamus 0.5.0 or newer.</p>
+        <pre><code>lopan ./program --with heappopotamus</code></pre></div>
+      </li>
+      <li>
+        <figure><img src="img/list/linux.webp" width="640" height="400" loading="lazy" alt="A Linux machine as a map"></figure>
+        <div><h3>A Linux machine <span class="tag">not out yet</span></h3><p>Its groups, processes, threads, open files and memory, and who talks to whom. It only reads.</p>
+        <p class="needs"><b>Needs</b> Linux.</p>
+        <pre><code>lopan / --with lopan-linux-monitor</code></pre></div>
+      </li>
+      <li>
+        <figure><img src="img/list/nix.webp" width="640" height="400" loading="lazy" alt="Nix as a map"></figure>
+        <div><h3>Nix <span class="tag">not out yet</span></h3><p>What a package keeps on disk, how it is built, and a NixOS configuration's options. It only reads.</p>
+        <p class="needs"><b>Needs</b> nix, on Linux.</p>
+        <pre><code>lopan ./result --with lopan-nix</code></pre></div>
+      </li>
+      <li>
+        <figure><img src="img/list/opentofu.webp" width="640" height="400" loading="lazy" alt="OpenTofu as a map"></figure>
+        <div><h3>OpenTofu <span class="tag">not out yet</span></h3><p>A state or a saved plan: modules, resources, what depends on what, and what the plan would change. It only reads.</p>
+        <p class="needs"><b>Needs</b> OpenTofu 1.13. Terraform itself is not tried yet.</p>
+        <pre><code>lopan tfplan --with lopan-terraform</code></pre></div>
+      </li>
+      <li>
+        <figure><img src="img/list/kubernetes.webp" width="640" height="400" loading="lazy" alt="Kubernetes as a map"></figure>
+        <div><h3>Kubernetes <span class="tag">not out yet</span></h3><p>Namespaces, workloads and pods, who leads to them, and what is in trouble, live. It only reads.</p>
+        <p class="needs"><b>Needs</b> kubectl, on Linux. Tried with Kubernetes 1.37.</p>
+        <pre><code>lopan / --with lopan-kubernetes</code></pre></div>
+      </li>
+      <li>
+        <figure><img src="img/list/database.webp" width="640" height="400" loading="lazy" alt="Databases as a map"></figure>
+        <div><h3>Databases <span class="tag">not out yet</span></h3><p>Tables by their size, their keys and views, and their rows.<br><span class="langs">PostgreSQL 15 to 19, SQLite, MySQL 8.4, MariaDB 11.4 and 11.8.</span></p>
+        <p class="needs"><b>Needs</b> the database's client library.</p>
+        <pre><code>lopan shop.db --with lopan-database</code></pre></div>
+      </li>
+      </ul>
+      <p><b>Something else?</b> A program of yours, in any language, can draw its map by
+        <a href="https://github.com/ailrk/lopan/blob/master/docs/remote.md">the protocol</a>.</p>
+    </section>
+
+    <section id="demo">
+      <h2>One to try here: a map of code</h2>
+      <p>A GitHub repository or a folder. It all runs in your browser.</p>
     <form id="open">
-      <input id="repo" type="text" placeholder="owner/repo  or a GitHub link" autocomplete="off" spellcheck="false" autofocus>
+      <input id="repo" type="text" placeholder="owner/repo  or a GitHub link" autocomplete="off" spellcheck="false">
       <button type="submit">Map it</button>
     </form>
     <p id="error" role="alert" hidden></p>
@@ -37,131 +113,14 @@
       <p>Everything runs in your browser. To open a private repository, add a GitHub token:
         <input id="token" type="password" placeholder="GitHub token" aria-label="GitHub token" autocomplete="off"></p>
     </details>
-    <figure class="first">
-      <picture><source srcset="img/focus-dark.webp" media="(prefers-color-scheme: dark)"><img src="img/focus.webp" width="1400" height="860" alt="A selected function with its dependencies and the lines that use it"></picture>
-    </figure>
-  </div>
-
-  <article class="docs">
-    <p class="next">The desktop version also follows file changes, reads git history and opens
-      projects on other machines. <a href="#install">Install it</a>.</p>
-
-    <section>
-      <h2><svg class="gua" viewBox="0 0 18 18" width="18" height="18" aria-hidden="true"><rect x="1" y="14" width="16" height="2.6"/><rect x="1" y="8.5" width="16" height="2.6"/><rect x="1" y="3" width="16" height="2.6"/></svg>The map</h2>
-      <p>Directories and files are boxes, as big as the code they hold. Scroll to zoom, drag to
-        pan, and press <kbd>0</kbd> to see all of it. This is a small C project:</p>
-      <figure>
-        <picture><source srcset="img/overview-dark.webp" media="(prefers-color-scheme: dark)"><img src="img/overview.webp" width="1400" height="860" loading="lazy" alt="A whole project: directories and files as boxes"></picture>
-      </figure>
-      <p>Zoom in and a file opens into its functions and types, then into its source. Click a
-        name to go to its definition, or press <kbd>/</kbd> and search for one.</p>
-      <figure>
-        <picture><source srcset="img/file-dark.webp" media="(prefers-color-scheme: dark)"><img src="img/file.webp" width="1400" height="860" loading="lazy" alt="A file opened into its functions"></picture>
-      </figure>
-      <p class="langs">lopan reads C, C++, JavaScript, TypeScript, Python, Go, Rust, Java, Kotlin, Scala, C#, Swift, Zig,
-        Haskell, OCaml, Standard ML, Ruby, PHP, Lua, Elixir, shell, Nix, Scheme, Racket, Common Lisp,
-        Clojure, Lean, Rocq, Agda, WebAssembly text, assembly. Other files show as plain text.</p>
-    </section>
-
-    <section>
-      <h2><svg class="gua" viewBox="0 0 18 18" width="18" height="18" aria-hidden="true"><rect x="1" y="14" width="16" height="2.6"/><rect x="1" y="8.5" width="16" height="2.6"/><rect x="1" y="3" width="6.6" height="2.6"/><rect x="10.4" y="3" width="6.6" height="2.6"/></svg>What depends on what</h2>
-      <p>Click anything. Orange lines go to what it uses, blue lines come from what uses it. Press
-        <kbd>a</kbd> to follow them all the way.</p>
-      <p><kbd>j</kbd> and <kbd>k</kbd> step through every line that uses it. Hover over a name to see
-        its definition.</p>
-      <figure>
-        <picture><source srcset="img/uses-dark.webp" media="(prefers-color-scheme: dark)"><img src="img/uses.webp" width="1400" height="860" loading="lazy" alt="Use 2 of 161, with the definition shown on a card"></picture>
-      </figure>
-      <p>Click a line to go to its other end. Every step stays on the map with its number, so you can
-        see how you got there. <kbd>Backspace</kbd> goes back a step.</p>
-      <figure>
-        <picture><source srcset="img/trail-dark.webp" media="(prefers-color-scheme: dark)"><img src="img/trail.webp" width="1400" height="860" loading="lazy" alt="Four numbered steps: Cmd_Pull, Cmd_Merge, Cmd_Commit and Index_Save, with the lines taken between them"></picture>
-      </figure>
-      <p>Click one place, Shift+click another and press <kbd>w</kbd> to see how one reaches the
-        other.</p>
-      <figure>
-        <picture><source srcset="img/way-dark.webp" media="(prefers-color-scheme: dark)"><img src="img/way.webp" width="1400" height="860" loading="lazy" alt="A numbered path of calls from Cmd_Pull to Pack_Put"></picture>
-      </figure>
-      <p>Press <kbd>L</kbd> to see every link at once.</p>
-      <figure>
-        <picture><source srcset="img/all-dark.webp" media="(prefers-color-scheme: dark)"><img src="img/all.webp" width="1400" height="860" loading="lazy" alt="The whole project with the links between all its files"></picture>
-      </figure>
-    </section>
-
-    <section>
-      <h2><svg class="gua" viewBox="0 0 18 18" width="18" height="18" aria-hidden="true"><rect x="1" y="14" width="16" height="2.6"/><rect x="1" y="8.5" width="6.6" height="2.6"/><rect x="10.4" y="8.5" width="6.6" height="2.6"/><rect x="1" y="3" width="16" height="2.6"/></svg>Changes <span class="tag">desktop</span></h2>
-      <p>What you haven't committed shows in the code: new lines are green, and a red mark shows where
-        lines were removed. Hover over the margin to see the old lines.</p>
-      <figure>
-        <picture><source srcset="img/diff-dark.webp" media="(prefers-color-scheme: dark)"><img src="img/diff.webp" width="1400" height="860" loading="lazy" alt="Uncommitted changes in green, with the old lines on a card"></picture>
-      </figure>
-      <p>Press <kbd>f</kbd> and the map goes to each file as it's saved. Coding agents and scripts can
-        write to the same log with <code>lopan tell</code>. <kbd>Space</kbd> pauses the map while you
-        read.</p>
-      <figure>
-        <picture><source srcset="img/follow-dark.webp" media="(prefers-color-scheme: dark)"><img src="img/follow.webp" width="1400" height="860" loading="lazy" alt="The follow log with a question, an agent's steps and a test result"></picture>
-      </figure>
-    </section>
-
-    <section>
-      <h2><svg class="gua" viewBox="0 0 18 18" width="18" height="18" aria-hidden="true"><rect x="1" y="14" width="16" height="2.6"/><rect x="1" y="8.5" width="6.6" height="2.6"/><rect x="10.4" y="8.5" width="6.6" height="2.6"/><rect x="1" y="3" width="6.6" height="2.6"/><rect x="10.4" y="3" width="6.6" height="2.6"/></svg>Layers</h2>
-      <p>Colour the files by churn, age, owner, cycles, or how far they are from the entry
-        points. Any command that prints a value per file can be a layer.</p>
-      <figure>
-        <picture><source srcset="img/level-dark.webp" media="(prefers-color-scheme: dark)"><img src="img/level.webp" width="1400" height="860" loading="lazy" alt="The level layer: foundations blue, entry points red"></picture>
-      </figure>
-      <p>The cube button at the bottom right shows the map in 3D, with each block as tall as the
-        layer's value.</p>
-      <figure>
-        <picture><source srcset="img/3d-dark.webp" media="(prefers-color-scheme: dark)"><img src="img/3d.webp" width="1400" height="860" loading="lazy" alt="The 3D view: blocks as tall as their level; view.c opened, its definitions at their own heights, and its lines arching to what it uses"></picture>
-      </figure>
-    </section>
-
-    <section>
-      <h2><svg class="gua" viewBox="0 0 18 18" width="18" height="18" aria-hidden="true"><rect x="1" y="14" width="6.6" height="2.6"/><rect x="10.4" y="14" width="6.6" height="2.6"/><rect x="1" y="8.5" width="16" height="2.6"/><rect x="1" y="3" width="16" height="2.6"/></svg>Interfaces</h2>
-      <p>Press <kbd>g</kbd> then <kbd>i</kbd> to see only doc comments and signatures. What other files
-        can use comes first, and the rest is faded. It helps with a code base you don't know.</p>
-      <figure>
-        <picture><source srcset="img/interface-dark.webp" media="(prefers-color-scheme: dark)"><img src="img/interface.webp" width="1400" height="860" loading="lazy" alt="gfx.c as interfaces: public functions with a bar, private ones pale, each with its doc comment and signature"></picture>
-      </figure>
-    </section>
-
-    <section>
-      <h2><svg class="gua" viewBox="0 0 18 18" width="18" height="18" aria-hidden="true"><rect x="1" y="14" width="6.6" height="2.6"/><rect x="10.4" y="14" width="6.6" height="2.6"/><rect x="1" y="8.5" width="6.6" height="2.6"/><rect x="10.4" y="8.5" width="6.6" height="2.6"/><rect x="1" y="3" width="6.6" height="2.6"/><rect x="10.4" y="3" width="6.6" height="2.6"/></svg>Maps of other things <span class="tag">desktop</span></h2>
-      <p>lopan can also show a map that another program draws.
-        <a href="https://github.com/ailrk/heappopotamus">heappopotamus</a> shows the heap of a running
-        program, live. This is a tree in its memory:</p>
-      <figure>
-        <picture><source srcset="img/with-dark.webp" media="(prefers-color-scheme: dark)"><img src="img/with.webp" width="1400" height="860" loading="lazy" alt="A binary tree in the heap of a running program, drawn as a tree"></picture>
-      </figure>
-      <pre><code>lopan ./program --with heappopotamus</code></pre>
-      <p>Select a box and press <kbd>o</kbd> to read what the program knows about it, in an editor
-        beside the map. Here it shows a bank's accounts as bytes, coloured by field. The panel under
-        them has the values, and one account's last payment folded open. <kbd>e</kbd> changes a
-        value, and <kbd>u</kbd> undoes it.</p>
-      <figure>
-        <picture><source srcset="img/editor-dark.webp" media="(prefers-color-scheme: dark)"><img src="img/editor.webp" width="1400" height="860" loading="lazy" alt="The heap of a small bank program, and beside it the editor: the bytes of its accounts, and the fields of one of them with their values"></picture>
-      </figure>
-      <p>You can write a program like this yourself. lopan talks to it the way it talks to a lopan on
-        another machine, and <a href="https://github.com/ailrk/lopan/blob/master/docs/remote.md#what-crosses-the-network">remote.md</a>
-        describes how.</p>
-    </section>
-    <section>
-      <h2><svg class="gua" viewBox="0 0 18 18" width="18" height="18" aria-hidden="true"><rect x="1" y="14" width="6.6" height="2.6"/><rect x="10.4" y="14" width="6.6" height="2.6"/><rect x="1" y="8.5" width="16" height="2.6"/><rect x="1" y="3" width="6.6" height="2.6"/><rect x="10.4" y="3" width="6.6" height="2.6"/></svg>Also</h2>
-      <ul>
-        <li>Move a function to another file, rename something everywhere, move directories. <kbd>u</kbd> undoes it.</li>
-        <li><code>lopan host:path</code> opens a project on another machine, over ssh.</li>
-        <li><code>lopan export</code> writes the map as one HTML file.</li>
-        <li>On a touch screen: drag, pinch, and hold for the menu.</li>
-        <li>Settings <kbd>,</kbd> &nbsp;Shortcuts <kbd>?</kbd></li>
-      </ul>
     </section>
 
     <section id="install">
       <h2><svg class="gua" viewBox="0 0 18 18" width="18" height="18" aria-hidden="true"><rect x="1" y="14" width="6.6" height="2.6"/><rect x="10.4" y="14" width="6.6" height="2.6"/><rect x="1" y="8.5" width="6.6" height="2.6"/><rect x="10.4" y="8.5" width="6.6" height="2.6"/><rect x="1" y="3" width="16" height="2.6"/></svg>Install</h2>
       <p>Download the archive for your system from the
         <a href="https://github.com/ailrk/lopan/releases/latest">newest release</a>, unpack it, run <code>lopan</code>.
-        Linux x86_64, macOS on Apple silicon, Windows.</p>
+        Linux x86_64, macOS on Apple silicon, Windows. Keep the folder together: <code>lopan-code</code> and <code>lopan-agent</code>
+        lie beside <code>lopan</code>, and it needs them.</p>
       <pre><code>tar xzf lopan-*-linux-x86_64.tar.gz
 lopan-*-linux-x86_64/lopan ~/code/project</code></pre>
       <p>With Nix, if flakes are turned on:</p>

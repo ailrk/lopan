@@ -217,6 +217,16 @@ try {
   await send('Page.navigate', { url: pageUrl });
   await sleep(1500);
 
+  // the links to the page's own sections lead there, and are not taken for a repository
+  const sections = await evaluate("[...document.querySelectorAll('a[href^=\"#\"]')].map(a => a.getAttribute('href')).filter(h => h.length > 1 && !h.includes('/'))");
+  if (!sections.length) await fail('the page has no links to its sections');
+  for (const to of sections) {
+    await evaluate(`document.querySelector('a[href="${to}"]').click()`);
+    await sleep(200);
+    const wrong = await evaluate(`document.querySelector('${to}') ? document.getElementById('error').textContent : 'there is no such section'`);
+    if (wrong) await fail(`the link to ${to}: ${wrong}`);
+  }
+
   // the folder, as if picked: the files go into the page's own field for it. A field for folders takes none
   // from a debugger, so for the length of the test it is one for files; the page reads them the same way.
   await evaluate("document.getElementById('folder').removeAttribute('webkitdirectory')");

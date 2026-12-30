@@ -23,7 +23,7 @@ function showHome(error) {
   $('map').hidden = true; $('progress').hidden = true; $('home').hidden = false;
   $('error').hidden = !error; $('error').textContent = error || '';
   showRecents();
-  document.title = 'lopan: a map of a code base';
+  document.title = 'lopan';
 }
 function recents() { try { return JSON.parse(localStorage.getItem('lopan-web-recent') || '[]'); } catch { return []; } }
 function remember(route) {
@@ -210,7 +210,7 @@ let opened = false;
 function route() {
   const r = decodeURIComponent(location.hash.slice(1));
   if (opened) { location.reload(); return; }        // lopan runs once in a page
-  if (!r) { showHome(); return; }
+  if (!r || $(r)?.tagName === 'SECTION') { showHome(); return; }   // (a link to a part of the page itself)
   if (r === 'folder') { history.replaceState(null, '', location.pathname); showHome(); return; }
   const spec = parseRepo(r);
   if (!spec) { showHome(`"${r}" does not look like a repository. Write it as owner/repo, or paste its GitHub link.`); return; }
