@@ -24,28 +24,29 @@
 #define CHAT_READS_LINES  12  /* the sentence that it may read the map: more than it ever has */
 
 internal b32 chat_on(View *v) {
-    return v->chat.to.id_len != 0;
+    return v->talk->chat.to.id_len != 0;
 }
 
 /* is there somebody who would get what is written? */
 internal b32 chat_writes(View *v) {
-    return chat_on(v) && !v->chat.ended;
+    return chat_on(v) && !v->talk->chat.ended;
 }
 
 /* is there anything of it to be seen: a session to write to, or one that could be? */
 internal b32 chat_any(View *v) {
-    return chat_on(v) || v->chat.count || v->chat.pale_count || v->chat.wait_count || v->chat.menu;
+    return chat_on(v) || v->talk->chat.count || v->talk->chat.pale_count || v->talk->chat.wait_count ||
+           v->talk->chat.menu;
 }
 
 internal b32 log_shown(View *v) {
-    return v->follow || chat_on(v) || v->chat.menu;
+    return v->follow || chat_on(v) || v->talk->chat.menu;
 }
 
 internal void chat_clear(View *v) {
-    b32 asked = v->chat.asked; /* (said before the map's index comes) */
-    box_free(&v->chat.caret);
-    MemZero(&v->chat, sizeof(v->chat));
-    v->chat.asked = asked;
+    b32 asked = v->talk->chat.asked; /* (said before the map's index comes) */
+    box_free(&v->talk->chat.caret);
+    MemZero(&v->talk->chat, sizeof(v->talk->chat));
+    v->talk->chat.asked = asked;
 }
 
 /* a session's number without its machine */
@@ -63,9 +64,9 @@ internal b32 chat_is(ChatSession const *s, u8 const *id, u32 len) {
 }
 
 internal ChatSession *chat_find(View *v, u8 const *id, u32 len) {
-    for (u32 k = 0; k < v->chat.count; k++)
-        if (chat_is(&v->chat.all[k], id, len))
-            return &v->chat.all[k];
+    for (u32 k = 0; k < v->talk->chat.count; k++)
+        if (chat_is(&v->talk->chat.all[k], id, len))
+            return &v->talk->chat.all[k];
     return 0;
 }
 
@@ -77,19 +78,19 @@ internal b32 chat_wait_shown(View *v, u32 k);
 internal b32 chat_hides(View *v, LogEntry const *e) {
     if (log_waits(e->no) && chat_wait_of(v, e) != NONE)
         return chat_on(v) && !chat_wait_shown(v, chat_wait_of(v, e));
-    return chat_on(v) && e->kind != Log_Change && e->session && e->session != v->chat.to.hash;
+    return chat_on(v) && e->kind != Log_Change && e->session && e->session != v->talk->chat.to.hash;
 }
 
 /* the session's own name for what it says, when it is the one written to */
 internal String8 chat_says(View *v, LogEntry *e) {
-    b32 its = chat_on(v) && (e->kind == Log_Say || e->kind == Log_Act) && e->session == v->chat.to.hash;
-    return its ? chat_name(&v->chat.to) : e->who;
+    b32 its = chat_on(v) && (e->kind == Log_Say || e->kind == Log_Act) && e->session == v->talk->chat.to.hash;
+    return its ? chat_name(&v->talk->chat.to) : e->who;
 }
 
 /* ---- what comes from the sessions ---- */
 
 internal void chat_wait_drop(View *v, u32 k) {
-    Chat *c = &v->chat;
+    Chat *c = &v->talk->chat;
     c->done[c->done_count++ % ArrayCount(c->done)] = c->waits[k].number;
     c->wait_count--;
     log_wait_drop(v, c->waits[k].entry);
@@ -99,7 +100,7 @@ internal void chat_wait_drop(View *v, u32 k) {
 
 /* The session has it: from here on it waits for nothing, and what the session says comes under it */
 internal b32 chat_taken(View *v, u64 number, u64 session) {
-    Chat *c = &v->chat;
+    Chat *c = &v->talk->chat;
     for (u32 k = 0; number && k < c->wait_count; k++)
         if (c->waits[k].number == number) {
             log_settle(v, c->waits[k].entry, session);
@@ -135,7 +136,7 @@ internal u64 chat_unwrap(String8 *text) {
 /* The words a session ends its turn with, when it has answered in that turn
  * already: they mostly say the same again. Kept with the answer, a click away */
 internal b32 chat_same_turn(View *v, u64 session, String8 text) {
-    for (LogNo no = v->log.next; session && no-- > v->log.first;) {
+    for (LogNo no = v->talk->log.next; session && no-- > v->talk->log.first;) {
         LogEntry *e = log_entry(v, no);
         if (e->session != session || e->kind == Log_Act || e->kind == Log_Change)
             continue;
@@ -148,7 +149,7 @@ internal b32 chat_same_turn(View *v, u64 session, String8 text) {
         log_text_add(v, e, text);
         String8 more = Str8Trim(Str8Skip(e->text, Min(e->text.size, was + 2)));
         if (Str8Match(more, Str8Trim(Str8Prefix(e->text, was)))) {
-            v->log.live -= 2 * (e->text.size - was);
+            v->talk->log.live -= 2 * (e->text.size - was);
             e->text.size = was; /* the same words */
             return b_true;
         }
@@ -162,7 +163,7 @@ internal b32 chat_same_turn(View *v, u64 session, String8 text) {
 
 /* who said something: for the number of the others, and the list */
 internal void chat_heard(View *v, String8 from, u64 session, String8 text) {
-    Chat *c = &v->chat;
+    Chat *c = &v->talk->chat;
     if (!session)
         return;
     for (u32 k = 0; k < c->count; k++)
@@ -225,7 +226,7 @@ internal void chat_give(View *v, ChatMsg *m, u32 line) {
 
 /* is there one before it for the same session? */
 internal b32 chat_after(View *v, u32 k) {
-    ChatMsg const *all = v->chat.waits;
+    ChatMsg const *all = v->talk->chat.waits;
     for (u32 j = 0; j < k; j++)
         if (all[j].box_len == all[k].box_len && MemMatch(all[j].box, all[k].box, all[k].box_len))
             return b_true;
@@ -234,7 +235,7 @@ internal b32 chat_after(View *v, u32 k) {
 
 /* whose turn it is, and since when: no sign of one counts from there on, not from when it was written */
 internal void chat_look(View *v) {
-    Chat *c = &v->chat;
+    Chat *c = &v->talk->chat;
     for (u32 k = 0; k < c->wait_count; k++) {
         ChatMsg *m = &c->waits[k];
         ChatSession *s = chat_find(v, m->box, m->box_len);
@@ -269,8 +270,8 @@ internal b32 chat_handed(View *v, ChatMsg const *m) {
 /* seconds until something else is said of one that waits; < 0: nothing is to come */
 internal f64 chat_next(View *v, f64 now) {
     f64 next = -1;
-    for (u32 k = 0; k < v->chat.wait_count; k++) {
-        ChatMsg const *m = &v->chat.waits[k];
+    for (u32 k = 0; k < v->talk->chat.wait_count; k++) {
+        ChatMsg const *m = &v->talk->chat.waits[k];
         if (!m->got && !m->free && !m->began)
             continue;
         f64 since = m->got    ? m->got_at
@@ -303,7 +304,7 @@ internal u64 sessions_seen(AgentSession const *all, u32 count, u32 left_out, u64
 
 /* true: something of them is to be seen that was not */
 b32 View_SetSessions(View *v, AgentSession const *all, u32 count, u32 left_out, u64 unix_now, u64 number) {
-    Chat *c = &v->chat;
+    Chat *c = &v->talk->chat;
     if (!v->ix)
         return b_false;
     c->unix_now = unix_now;
@@ -375,9 +376,9 @@ b32 View_SetSessions(View *v, AgentSession const *all, u32 count, u32 left_out, 
 }
 
 internal ChatMsg *chat_msg(View *v, u64 number) {
-    for (u32 k = 0; number && k < v->chat.wait_count; k++)
-        if (v->chat.waits[k].number == number)
-            return &v->chat.waits[k];
+    for (u32 k = 0; number && k < v->talk->chat.wait_count; k++)
+        if (v->talk->chat.waits[k].number == number)
+            return &v->talk->chat.waits[k];
     return 0;
 }
 
@@ -392,7 +393,7 @@ void View_NotWritten(View *v, u64 number) {
 
 /* one that lies in a mailbox, and this window knows nothing of */
 internal b32 chat_keep(View *v, WayWait const *w, f64 now) {
-    Chat *c = &v->chat;
+    Chat *c = &v->talk->chat;
     b32 done = b_false;
     for (u32 k = 0; k < Min(c->done_count, (u32)ArrayCount(c->done)); k++)
         done |= c->done[k] == w->number; /* (the list was made before it was handed on) */
@@ -416,7 +417,7 @@ internal b32 chat_keep(View *v, WayWait const *w, f64 now) {
 }
 
 b32 View_SetWaiting(View *v, String8 machine, WayWait const *waits, u32 count, f64 now) {
-    Chat *c = &v->chat;
+    Chat *c = &v->talk->chat;
     b32 other = b_false;
     if (!v->ix)
         return b_false;
@@ -441,7 +442,7 @@ b32 View_SetWaiting(View *v, String8 machine, WayWait const *waits, u32 count, f
 
 /* its words into the line again, before what stands there */
 internal b32 chat_words_back(View *v, ChatMsg const *m) {
-    Chat *c = &v->chat;
+    Chat *c = &v->talk->chat;
     u32 more = m->text_len + (c->text_len ? 1 : 0);
     if (c->text_len + more > sizeof(c->text))
         return b_false;
@@ -477,13 +478,13 @@ internal void chat_mail_said(View *v, u64 number, b32 dropped, f64 now) {
         m->back = Back_No;
         return;
     }
-    chat_wait_drop(v, (u32)(m - v->chat.waits));
+    chat_wait_drop(v, (u32)(m - v->talk->chat.waits));
 }
 
 /* The user takes one back. What lies in the mailbox may be handed on at any
  * moment: it is taken back when the session's program says so */
 internal void chat_take_back(View *v, u32 k, b32 into_line) {
-    ChatMsg *m = &v->chat.waits[k];
+    ChatMsg *m = &v->talk->chat.waits[k];
     if (m->sent && !m->got && chat_find(v, m->box, m->box_len)) {
         m->back = into_line ? Back_Line : Back_Away;
         chat_give(v, m, 2);
@@ -500,11 +501,11 @@ internal void chat_take_back(View *v, u32 k, b32 into_line) {
 }
 
 b32 View_ChatChooses(View *v) {
-    return v->chat.menu && !v->panels_hidden;
+    return v->talk->chat.menu && !v->panels_hidden;
 }
 
 b32 View_ChatWaits(View *v) {
-    return v->ix && v->chat.wait_count != 0;
+    return v->ix && v->talk->chat.wait_count != 0;
 }
 
 /* ---- the line ---- */
@@ -513,7 +514,7 @@ b32 View_ChatWaits(View *v) {
  * after that only what the user selects. The selection moves by itself, too
  * (follow mode, an agent's `show`), and may go; the words are of what it was */
 internal String8 chat_about(View *v) {
-    Chat *c = &v->chat;
+    Chat *c = &v->talk->chat;
     String8 id = { 0 };
     if (c->text_len)
         id = Str8(c->place, c->place_len);
@@ -524,39 +525,39 @@ internal String8 chat_about(View *v) {
 
 /* the selection is what the line is about, now that its first letter is written or the user selected something */
 internal void chat_place_settle(View *v) {
-    Chat *c = &v->chat;
+    Chat *c = &v->talk->chat;
     String8 id = v->sel.at != NONE && N(v, v->sel.at)->parent != NONE ? N(v, v->sel.at)->id : Str8(0, 0);
     c->place_len = id.size <= sizeof(c->place) ? (u32)id.size : 0;
     MemCopy(c->place, id.str, c->place_len);
 }
 
 internal void chat_line_leave(View *v) {
-    v->chat.typing = b_false;
+    v->talk->chat.typing = b_false;
 }
 
 internal void chat_line_take(View *v) {
     v->searching = b_false;
     v->editor.focused = b_false;
-    v->chat.menu = b_false;
-    v->chat.typing = b_true;
+    v->talk->chat.menu = b_false;
+    v->talk->chat.typing = b_true;
 }
 
 /* i, or a click on the line: to write; first of all, to whom */
 internal void chat_begin(View *v) {
-    Chat *c = &v->chat;
+    Chat *c = &v->talk->chat;
     if (v->panels_hidden)
         panels_toggle(v);
-    v->log.folded = b_false;
+    v->talk->log.folded = b_false;
     if (chat_on(v) && !c->ended) {
         chat_line_take(v);
         return;
     }
-    b32 asked = v->start.asked;
-    v->start.asked = b_true;
+    b32 asked = v->talk->start.asked;
+    v->talk->start.asked = b_true;
     start_choose(v);
     if (chat_on(v) && !c->ended)
         return; /* there is but one here */
-    v->start.asked = asked;
+    v->talk->start.asked = asked;
     if (start_ask(v))
         return;
     c->menu = b_true;
@@ -565,7 +566,7 @@ internal void chat_begin(View *v) {
 }
 
 internal void chat_attach(View *v, u32 k) {
-    Chat *c = &v->chat;
+    Chat *c = &v->talk->chat;
     c->menu = b_false;
     c->ended = b_false;
     log_reads(v, c->to.hash, k < c->count ? c->all[k].hash : 0);
@@ -580,7 +581,7 @@ internal void chat_attach(View *v, u32 k) {
 }
 
 internal void chat_send(View *v) {
-    Chat *c = &v->chat;
+    Chat *c = &v->talk->chat;
     String8 text = Str8Trim(Str8(c->text, c->text_len));
     if (!text.size)
         return;
@@ -610,7 +611,7 @@ internal void chat_send(View *v) {
     }
     m->entry = log_wait(v, c->to.hash, m->number, Str8(m->place, m->place_len), Str8(m->text, m->text_len), v->now);
     c->text_len = 0;
-    v->start.said = b_false;
+    v->talk->start.said = b_false;
     TextBox line = chat_box(v);
     box_anew(&line);
     log_to_newest(v);
@@ -619,13 +620,13 @@ internal void chat_send(View *v) {
 }
 
 internal void chat_menu_key(View *v, u32 key) {
-    Chat *c = &v->chat;
+    Chat *c = &v->talk->chat;
     u32 rows = c->count + (chat_on(v) ? 1 : 0);
     c->menu_keyed = b_true;
     if (key == VKey_Escape)
         c->menu = b_false;
     else if (key == VKey_Enter && c->menu_at < rows) {
-        v->start.chose = b_true;
+        v->talk->start.chose = b_true;
         chat_attach(v, c->menu_at);
     } else if ((key == VKey_Down || key == VKey_Tab) && rows)
         c->menu_at = c->menu_at < rows ? (c->menu_at + 1) % rows : 0;
@@ -637,7 +638,7 @@ internal b32 chat_text(View *v, String8 s, b32 typed);
 
 /* a key, while the line is written in or the list is open; false: neither is */
 internal b32 chat_key(View *v, u32 key, u32 mods) {
-    Chat *c = &v->chat;
+    Chat *c = &v->talk->chat;
     if (c->menu) {
         chat_menu_key(v, key);
         return b_true;
@@ -670,7 +671,7 @@ internal b32 chat_key(View *v, u32 key, u32 mods) {
 
 /* typed, or pasted at once: its lines and tabs stay. All of it or, when there is no room, nothing: never a part without a word */
 internal b32 chat_text(View *v, String8 s, b32 typed) {
-    Chat *c = &v->chat;
+    Chat *c = &v->talk->chat;
     if (c->menu)
         return b_true;
     if (!c->typing)
@@ -690,7 +691,7 @@ internal b32 chat_text(View *v, String8 s, b32 typed) {
 }
 
 internal b32 chat_click(View *v, Hot *h) {
-    Chat *c = &v->chat;
+    Chat *c = &v->talk->chat;
     if (start_click(v, h))
         return b_true;
     switch (h->kind) {
@@ -700,7 +701,7 @@ internal b32 chat_click(View *v, Hot *h) {
         c->menu_at = NONE; /* a row is lit once the pointer or the arrows are on it */
         return b_true;
     case Hot_ChatPick:
-        v->start.chose = b_true;
+        v->talk->start.chose = b_true;
         chat_attach(v, h->arg);
         return b_true;
     case Hot_ChatLine:
@@ -740,7 +741,7 @@ internal void chat_dot(View *v, f32 x, f32 cy, ChatDoes does, b32 ended) {
     f32 d = U(v, 9);
     Color c = ended || does == Chat_Unknown ? v->pal.dim : does == Chat_Asks ? v->pal.out : v->pal.turn;
     if (!ended && does == Chat_Works) {
-        v->chat.blinks = b_true;
+        v->talk->chat.blinks = b_true;
         if (!blink_on(v))
             c = Fade(c, 0.2f);
     }
@@ -751,7 +752,7 @@ internal void chat_dot(View *v, f32 x, f32 cy, ChatDoes does, b32 ended) {
 
 /* what it does, in words: busy for 2 min; in a narrow row (`since` false) without the time */
 internal String8 chat_does_said(View *v, Arena *arena, ChatSession const *s, b32 ended, b32 since) {
-    u64 min = since && v->chat.unix_now > s->since ? (v->chat.unix_now - s->since) / 60 : 0;
+    u64 min = since && v->talk->chat.unix_now > s->since ? (v->talk->chat.unix_now - s->since) / 60 : 0;
     if (ended)
         return TR("ended");
     if (s->away)
@@ -766,7 +767,7 @@ internal String8 chat_does_said(View *v, Arena *arena, ChatSession const *s, b32
 /* over the log: the session's name, what it does, and the others as a number; all of it opens the list of them */
 internal void chat_draw_head(View *v, f32 x, f32 y, f32 right) {
     Gfx *g = v->g;
-    Chat *c = &v->chat;
+    Chat *c = &v->talk->chat;
     ArenaTemp t = ScratchGet(0, 0);
     f32 fs = U(v, 12.5f), ss = U(v, 11.5f), base = y + U(v, 19), tx = x + U(v, 12);
     u8 buf[160];
@@ -826,8 +827,8 @@ internal void chat_draw_head(View *v, f32 x, f32 y, f32 right) {
 
 /* those of the session written to; and any whose session has ended, wherever one is now: their words are not lost */
 internal b32 chat_wait_shown(View *v, u32 k) {
-    ChatMsg *m = &v->chat.waits[k];
-    return chat_is(&v->chat.to, m->box, m->box_len) || !chat_find(v, m->box, m->box_len);
+    ChatMsg *m = &v->talk->chat.waits[k];
+    return chat_is(&v->talk->chat.to, m->box, m->box_len) || !chat_find(v, m->box, m->box_len);
 }
 
 /* how wide its words may be, and in how many lines they are shown: more are a turn of the arrows away */
@@ -845,7 +846,7 @@ internal u32 chat_line_rows(View *v, f32 w) {
  * as it is a yes; only a very long name is cut in its middle */
 internal u32 chat_reads_wrap(View *v, Arena *arena, ChatRead may, f32 w, String8 *lines, u32 most) {
     f32 ss = U(v, 11.5f), room = w - U(v, 24 + 15);
-    String8 name = middle_cut(v, arena, Font_Sans, ss, chat_name(&v->chat.to), room);
+    String8 name = middle_cut(v, arena, Font_Sans, ss, chat_name(&v->talk->chat.to), room);
     String8 says =
         Str8F(arena,
               may == ChatRead_May ? TRF("%.*s may then read this map. What it reads may be sent to its maker.")
@@ -869,7 +870,7 @@ internal u32 chat_reads_rows(View *v, f32 w) {
 /* The session was open before lopan was set up: what it can't do yet, and what helps */
 internal u32 chat_tools_wrap(View *v, f32 w, String8 *lines, u32 most) {
     /* (with another's server in the place of ours a new start brings none) */
-    if (!chat_on(v) || v->chat.ended || !v->chat.to.no_tools || v->start.other_server)
+    if (!chat_on(v) || v->talk->chat.ended || !v->talk->chat.to.no_tools || v->talk->start.other_server)
         return 0;
     return wrap_text(v, Font_Sans, U(v, 11.5f),
                      TR("It can show nothing on the map until it is started again: /exit, then `claude --continue`"),
@@ -904,7 +905,7 @@ internal ChatFoot chat_foot(View *v, f32 w, f32 room) {
 
 /* why a message isn't with the session yet; `may`: it can be sent all the same; `bad`: something is wrong */
 internal String8 chat_wait_said(View *v, Arena *arena, u32 k, b32 *may, b32 *bad) {
-    Chat *c = &v->chat;
+    Chat *c = &v->talk->chat;
     ChatMsg *m = &c->waits[k];
     ChatSession *s = chat_find(v, m->box, m->box_len);
     *may = *bad = b_false;
@@ -958,14 +959,14 @@ internal void chat_cross(View *v, f32 x, f32 y, f32 s, u32 kind, u32 arg) {
 
 /* ... of those that are told so in the log: nothing while it is just being handed on */
 internal String8 chat_note(View *v, Arena *arena, u32 k, b32 *may, b32 *bad) {
-    ChatMsg *m = &v->chat.waits[k];
+    ChatMsg *m = &v->talk->chat.waits[k];
     String8 why = chat_wait_said(v, arena, k, may, bad);
     return chat_handed(v, m) && !*bad ? Str8(0, 0) : why;
 }
 
 internal u32 chat_wait_of(View *v, LogEntry const *e) {
-    for (u32 k = 0; k < v->chat.wait_count; k++)
-        if (v->chat.waits[k].entry == e->no)
+    for (u32 k = 0; k < v->talk->chat.wait_count; k++)
+        if (v->talk->chat.waits[k].entry == e->no)
             return k;
     return NONE;
 }
@@ -975,7 +976,7 @@ internal b32 chat_can_back(View *v, u32 k) {
     ArenaTemp t = ScratchGet(0, 0);
     b32 may, bad, said = chat_note(v, t.arena, k, &may, &bad).size != 0;
     ScratchRelease(t);
-    ChatMsg *m = &v->chat.waits[k];
+    ChatMsg *m = &v->talk->chat.waits[k];
     return said && !m->back && (!m->got || bad);
 }
 
@@ -1021,7 +1022,7 @@ internal f32 chat_draw_reads(View *v, f32 x, f32 y, f32 w) {
     if (!rows)
         return 0;
     Gfx *g = v->g;
-    Chat *c = &v->chat;
+    Chat *c = &v->talk->chat;
     ArenaTemp t = ScratchGet(0, 0);
     String8 lines[CHAT_READS_LINES];
     ChatRead may = View_ChatMayRead(v);
@@ -1048,10 +1049,10 @@ internal f32 chat_draw_reads(View *v, f32 x, f32 y, f32 w) {
 
 /* When all is drawn: does the sentence stand there whole, with nothing over it? Else it is as if it had not been said */
 internal void chat_reads_look(View *v) {
-    Chat *c = &v->chat;
+    Chat *c = &v->talk->chat;
     f32 x = c->reads_x, y = c->reads_y, w = c->reads_w, h = c->reads_h;
-    f32 top = v->log.y + U(v, 30); /* in its panel, under the session's name */
-    b32 seen = h > 0 && x >= 0 && y >= top && x + w <= v->W && y + h <= Min(v->H, v->log.y + v->log.h) &&
+    f32 top = v->talk->log.y + U(v, 30); /* in its panel, under the session's name */
+    b32 seen = h > 0 && x >= 0 && y >= top && x + w <= v->W && y + h <= Min(v->H, v->talk->log.y + v->talk->log.h) &&
                v->hot_count < MAX_HOT;
     for (u32 k = c->reads_hot; seen && k < v->hot_count; k++) {
         Hot *over = &v->hot[k];
@@ -1068,7 +1069,7 @@ internal void chat_reads_look(View *v) {
 /* under the log: what goes along, whether it may read the map, and the line */
 internal void chat_draw_foot(View *v, ChatFoot const *f, f32 x, f32 y, f32 w) {
     Gfx *g = v->g;
-    Chat *c = &v->chat;
+    Chat *c = &v->talk->chat;
     u8 buf[400];
     String8 cut;
     f32 lh = U(v, 17), fs = U(v, 13), tx = x + U(v, 12);
@@ -1170,7 +1171,7 @@ internal void chat_rows_words(View *v, String8 text, f32 w, f32 h, ChatRow *rows
 }
 
 internal u32 chat_rows(View *v, Arena *arena, f32 w, ChatRow *rows) {
-    Chat *c = &v->chat;
+    Chat *c = &v->talk->chat;
     u32 n = 0;
 #define ROW(kind_, at_, text_, h_)                                                                                     \
     rows[n++] = (ChatRow) {                                                                                            \
@@ -1186,7 +1187,7 @@ internal u32 chat_rows(View *v, Arena *arena, f32 w, ChatRow *rows) {
     if (chat_on(v))
         ROW(ChatRow_None, c->count, Str8(0, 0), 26);
     /* why no session of the map's machine is there, and what helps */
-    if (v->start.no_line && v->start.name_len) {
+    if (v->talk->start.no_line && v->talk->start.name_len) {
         ROW(ChatRow_Heading, 0, start_title(v, arena, Start_Line), 26);
         chat_rows_words(v, start_line_said(v, arena), w, 17, rows, &n);
         if (start_line_helps(v) != NONE)
@@ -1235,13 +1236,13 @@ internal u32 chat_rows(View *v, Arena *arena, f32 w, ChatRow *rows) {
         ROW(ChatRow_Said, 0, Str8F(arena, TRF("%u more run, too many for this list"), c->left_out), 20);
     /* what to do, then; or where one looks for a session that isn't here. (Without a line to the map's machine nothing that is
      * set up there would bring one: that was said) */
-    if (v->start.no_line && v->start.name_len)
+    if (v->talk->start.no_line && v->talk->start.name_len)
         return n;
     ROW(ChatRow_Heading, 0,
         c->count || c->pale_count || c->other_count ? TR("Is one missing?")
                                                     : TR("No agent's session runs that lopan knows of"),
         26);
-    if (v->start.no_line) {
+    if (v->talk->start.no_line) {
         chat_rows_words(v, start_line_said(v, arena), w, 17, rows, &n);
         return n;
     }
@@ -1260,7 +1261,7 @@ internal u32 chat_rows(View *v, Arena *arena, f32 w, ChatRow *rows) {
 /* what stands in a session's row: who it is and what it does; under that where it works, or what it said last */
 internal void chat_draw_session(View *v, Arena *arena, ChatSession *s, f32 x, f32 y, f32 w) {
     Gfx *g = v->g;
-    Chat *c = &v->chat;
+    Chat *c = &v->talk->chat;
     b32 pale = s->why_len != 0, here = chat_is(&c->to, s->id, s->id_len);
     f32 ss = U(v, 11.5f), fs = U(v, 12.5f), tx = x + U(v, 28), right = x + w - U(v, 12);
     u8 buf[400];
@@ -1298,7 +1299,7 @@ internal void chat_draw_session(View *v, Arena *arena, ChatSession *s, f32 x, f3
 
 internal void chat_draw_menu(View *v, f32 x, f32 y, f32 w, f32 room) {
     Gfx *g = v->g;
-    Chat *c = &v->chat;
+    Chat *c = &v->talk->chat;
     if (!c->menu)
         return;
     if (c->menu_at >= c->count + (chat_on(v) ? 1 : 0))
@@ -1360,16 +1361,16 @@ internal void chat_draw_menu(View *v, f32 x, f32 y, f32 w, f32 room) {
 
 /* is it what lies uppermost there? */
 internal b32 chat_menu_under(View *v, f32 x, f32 y) {
-    return v->chat.menu && surface_at(v, x, y) == v->chat.menu_surface;
+    return v->talk->chat.menu && surface_at(v, x, y) == v->talk->chat.menu_surface;
 }
 
 internal void chat_menu_scroll(View *v, f32 px) {
-    v->chat.menu_top = Clamp(0, v->chat.menu_top + px, v->chat.menu_over);
+    v->talk->chat.menu_top = Clamp(0, v->talk->chat.menu_top + px, v->talk->chat.menu_over);
 }
 
 /* for a script: what there is of it, and where to click */
 internal void chat_state(View *v, Out *o) {
-    Chat *c = &v->chat;
+    Chat *c = &v->talk->chat;
     char const *does[] = { "unknown", "rests", "works", "asks" };
     OutF(o, "sessions %u\nchat_others %u\n", c->count, c->other_count);
     start_state(v, o);
@@ -1396,9 +1397,9 @@ internal void chat_state(View *v, Out *o) {
     for (u32 k = 0; k < v->hot_count; k++) /* what takes one back */
         if (v->hot[k].kind == Hot_ChatDrop && v->hot[k].h > 0)
             OutF(o, "chat_drop_at %d %d\n", (int)(v->hot[k].x + v->hot[k].w / 2), (int)(v->hot[k].y + v->hot[k].h / 2));
-    if (v->log.w > 0 && !v->log.folded && chat_any(v))
-        OutF(o, "chat_at %d %d %d %d %d\n", (int)(v->log.x + U(v, 40)), (int)c->head_y, (int)c->line_y, (int)c->about_y,
-             (int)(c->menu ? c->menu_y : 0));
+    if (v->talk->log.w > 0 && !v->talk->log.folded && chat_any(v))
+        OutF(o, "chat_at %d %d %d %d %d\n", (int)(v->talk->log.x + U(v, 40)), (int)c->head_y, (int)c->line_y,
+             (int)c->about_y, (int)(c->menu ? c->menu_y : 0));
     if (c->reads_h > 0)
         OutF(o, "reads_at %d %d\n", (int)(c->reads_x + c->reads_w / 2), (int)(c->reads_y + c->reads_h / 2));
 }

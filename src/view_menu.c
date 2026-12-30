@@ -659,11 +659,11 @@ internal void draw_all(View *v) {
     v->hot_count = v->surface.now = 0;
     v->surface.reached = b_false;
     v->link_count = 0;
-    v->chat.reads_h = 0;
-    v->chat.blinks = b_false;
+    v->talk->chat.reads_h = 0;
+    v->talk->chat.blinks = b_false;
     v->caret.shown = b_false;
-    v->start.h = 0;
-    v->start.card = Start_Nothing;
+    v->talk->start.h = 0;
+    v->talk->start.card = Start_Nothing;
     v->turn_count = 0;
 
     /* the map, at a slant if asked: its floor, then the blocks on it, then the lines over them */
@@ -697,7 +697,7 @@ internal void draw_all(View *v) {
             draw_arrows(v); /* over the panels: they say where to go */
     } else {
         /* put away: nothing of them answers the wheel or a click either */
-        v->log.w = 0;
+        v->talk->log.w = 0;
         v->info_over = 0;
         v->arrow_count = 0;
     }

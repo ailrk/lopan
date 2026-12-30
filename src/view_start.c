@@ -19,23 +19,24 @@
 #define START_WAIT 15.0 /* an agent that was open before comes in by itself within that, or not at all */
 
 void View_SetAgentWord(View *v, String8 word) {
-    v->start.word_len = word.size <= sizeof(v->start.word) ? (u32)word.size : 0;
-    MemCopy(v->start.word, word.str, v->start.word_len);
+    v->talk->start.word_len = word.size <= sizeof(v->talk->start.word) ? (u32)word.size : 0;
+    MemCopy(v->talk->start.word, word.str, v->talk->start.word_len);
 }
 
 /* a text that names a command of lopan-agent, with what calls it here */
 internal String8 with_agent_word(View *v, Arena *arena, String8 text) {
     String8 name = Str8Lit("lopan-agent");
     usize at = Str8FindSubstr(text, name);
-    if (!v->start.word_len || at == STR8_NOT_FOUND)
+    if (!v->talk->start.word_len || at == STR8_NOT_FOUND)
         return text;
     return Str8F(arena, "%.*s%.*s%.*s", Str8Expand(Str8Prefix(text, at)),
-                 Str8Expand(Str8(v->start.word, v->start.word_len)), Str8Expand(Str8Skip(text, at + name.size)));
+                 Str8Expand(Str8(v->talk->start.word, v->talk->start.word_len)),
+                 Str8Expand(Str8Skip(text, at + name.size)));
 }
 
 /* a command that is shown, and copied by a click */
 internal String8 start_command_text(View *v, Arena *arena, u32 which) {
-    String8 host = Str8(v->start.host, v->start.host_len);
+    String8 host = Str8(v->talk->start.host, v->talk->start.host_len);
     if (which == StartDo_AgentLine)
         return Str8F(arena, "remote.%.*s.agent /path/to/lopan-agent", Str8Expand(host));
     if (which == StartDo_ShareLogin)
@@ -46,12 +47,12 @@ internal String8 start_command_text(View *v, Arena *arena, u32 which) {
 
 /* the machine it is about; empty: this one */
 internal String8 start_machine(View *v) {
-    return Str8(v->start.name, v->start.name_len);
+    return Str8(v->talk->start.name, v->talk->start.name_len);
 }
 
 /* why there is no line to the lopan-agent of that machine */
 internal String8 start_line_said(View *v, Arena *arena) {
-    Start *s = &v->start;
+    Start *s = &v->talk->start;
     String8 at = start_machine(v), more = Str8(0, 0);
     char const *said;
     if (!at.size && s->line == Way_None)
@@ -101,14 +102,16 @@ internal String8 start_line_said(View *v, Arena *arena) {
 
 /* the command that helps then; NONE: there is none */
 internal u32 start_line_helps(View *v) {
-    if (!v->start.name_len)
+    if (!v->talk->start.name_len)
         return NONE;
-    return v->start.line == Way_None ? StartDo_AgentLine : v->start.line == Way_Login ? StartDo_ShareLogin : NONE;
+    return v->talk->start.line == Way_None    ? StartDo_AgentLine
+           : v->talk->start.line == Way_Login ? StartDo_ShareLogin
+                                              : NONE;
 }
 
 /* the sessions of this map's folder; can: only those that can be written to. *at: the last of them */
 internal u32 start_sessions(View *v, b32 can, u32 *at) {
-    Chat *c = &v->chat;
+    Chat *c = &v->talk->chat;
     u32 n = 0;
     for (u32 k = 0; k < c->count + (can ? 0 : c->pale_count); k++)
         if (c->all[k].belongs) {
@@ -120,7 +123,7 @@ internal u32 start_sessions(View *v, b32 can, u32 *at) {
 
 /* what is to be said now */
 internal StartCard start_card(View *v, f64 now) {
-    Start *s = &v->start;
+    Start *s = &v->talk->start;
     u32 at;
     b32 runs = s->here == Agent_Runs;
     if (!v->ix || chat_on(v) || start_sessions(v, b_true, &at))
@@ -147,22 +150,22 @@ internal StartCard start_card(View *v, f64 now) {
 
 /* seconds until it says something else by itself; < 0: it doesn't */
 internal f64 start_next(View *v, f64 now) {
-    f64 left = START_WAIT - (now - v->start.since);
-    return left > 0 && (v->follow || v->start.asked) ? left : -1;
+    f64 left = START_WAIT - (now - v->talk->start.since);
+    return left > 0 && (v->follow || v->talk->start.asked) ? left : -1;
 }
 
 /* could the card be shown, if an agent ran here? */
 b32 View_StartAsks(View *v) {
-    return v->ix && !chat_on(v) && !v->panels_hidden && (v->start.asked || (v->follow && !v->start.away));
+    return v->ix && !chat_on(v) && !v->panels_hidden && (v->talk->start.asked || (v->follow && !v->talk->start.away));
 }
 
 void View_SetStartAway(View *v, b32 away) {
-    v->start.away = away;
+    v->talk->start.away = away;
 }
 
 /* true: a frame is due */
 b32 View_SetAgentHere(View *v, AgentHere here, f64 now) {
-    Start *s = &v->start;
+    Start *s = &v->talk->start;
     b32 other = here.claude != s->claude || here.runs != s->here || here.copilot != s->copilot ||
                 here.folder != s->folder || here.history != s->history;
     s->state_dir_len = here.state_dir.size <= sizeof(s->state_dir) ? (u32)here.state_dir.size : 0;
@@ -180,7 +183,7 @@ b32 View_SetAgentHere(View *v, AgentHere here, f64 now) {
 }
 
 b32 View_SetMachine(View *v, ViewMachine const *at) {
-    Start *s = &v->start;
+    Start *s = &v->talk->start;
     b32 no_line = at->state != Way_On;
     if (s->no_line == no_line && s->line == at->state && s->never == at->never &&
         Str8Match(Str8(s->line_why, s->line_why_len), Str8Prefix(at->why, text_cut(at->why, sizeof(s->line_why)))) &&
@@ -199,12 +202,12 @@ b32 View_SetMachine(View *v, ViewMachine const *at) {
 }
 
 void View_SetOtherServer(View *v, b32 other) {
-    v->start.other_server = other;
+    v->talk->start.other_server = other;
 }
 
 /* lopan-agent setup has ended; why not: empty, and it is done. by_hand: the command stands under that, for a terminal */
 void View_Connected(View *v, String8 why_not, b32 by_hand, f64 now) {
-    Start *s = &v->start;
+    Start *s = &v->talk->start;
     s->connect = why_not.size ? Connect_Failed : Connect_Done;
     s->since = now;
     s->by_hand = by_hand;
@@ -222,8 +225,8 @@ void View_Connected(View *v, String8 why_not, b32 by_hand, f64 now) {
 /* The only session that works in this map's folder is the one to write to, without being chosen; but not once the user has
  * chosen, nor in place of one with words on their way */
 internal void start_choose(View *v) {
-    Start *s = &v->start;
-    Chat *c = &v->chat;
+    Start *s = &v->talk->start;
+    Chat *c = &v->talk->chat;
     u32 at = 0;
     b32 free = !chat_on(v) || (c->ended && !c->wait_count && !c->text_len);
     if (!free || s->chose || c->menu || !(v->follow || s->asked))
@@ -239,18 +242,18 @@ internal void start_choose(View *v) {
 
 /* i, and nobody to write to: true, the card has the word */
 internal b32 start_ask(View *v) {
-    if (v->chat.count ||
-        v->start.card != Start_Nothing) { /* (i once more: the list, with those that can't be written to) */
-        v->start.asked = b_false;
+    if (v->talk->chat.count ||
+        v->talk->start.card != Start_Nothing) { /* (i once more: the list, with those that can't be written to) */
+        v->talk->start.asked = b_false;
         return b_false;
     }
-    v->start.asked = b_true;
-    v->start.since = v->now;
+    v->talk->start.asked = b_true;
+    v->talk->start.since = v->now;
     return b_true;
 }
 
 internal void start_put_away(View *v) {
-    Start *s = &v->start;
+    Start *s = &v->talk->start;
     b32 unasked = !s->asked;
     s->asked = b_false;
     if (s->connect == Connect_Failed)
@@ -264,15 +267,15 @@ internal void start_put_away(View *v) {
 /* ---- what one could ask ---- */
 
 internal u32 start_ideas(View *v, String8 *ideas) {
-    b32 code = v->start.history || can_here(v, Source_Files);
+    b32 code = v->talk->start.history || can_here(v, Source_Files);
     ideas[0] = code ? TR("Give me a tour of this project") : TR("Give me a tour of this map");
     ideas[1] = TR("What changed here last, and why?");
-    return code && v->start.history ? 2 : 1;
+    return code && v->talk->start.history ? 2 : 1;
 }
 
 /* they stand in the empty chat, while nothing else is in the line */
 internal b32 start_ideas_shown(View *v) {
-    String8 ideas[2], line = Str8(v->chat.text, v->chat.text_len);
+    String8 ideas[2], line = Str8(v->talk->chat.text, v->talk->chat.text_len);
     u32 n = start_ideas(v, ideas);
     b32 one = !line.size;
     for (u32 k = 0; k < n; k++)
@@ -281,13 +284,13 @@ internal b32 start_ideas_shown(View *v) {
 }
 
 internal b32 start_click(View *v, Hot const *h) {
-    Start *s = &v->start;
+    Start *s = &v->talk->start;
     if (h->kind == Hot_StartIdea) {
         String8 ideas[2];
         if (h->arg >= start_ideas(v, ideas) || !start_ideas_shown(v))
             return b_true;
         chat_begin(v);
-        v->chat.text_len = 0;
+        v->talk->chat.text_len = 0;
         chat_text(v, ideas[h->arg], b_false);
         return b_true;
     }
@@ -411,14 +414,14 @@ internal void start_said_changed(StartFlow *f) {
                         : TR("Changed: ~/.claude/settings.json and ~/.claude.json. This undoes it:"));
     ScratchRelease(t);
     start_command(f, StartDo_Remove);
-    if (f->v->start.other_server)
+    if (f->v->talk->start.other_server)
         start_words(f, 11.5f, dim,
                     TR("Another server called lopan was there, and was left: it may show nothing on the map."));
 }
 
 internal void start_flow(StartFlow *f, StartCard card) {
     View *v = f->v;
-    Start *s = &v->start;
+    Start *s = &v->talk->start;
     Color ink = v->pal.ink, dim = v->pal.dim;
     String8 at = start_machine(v);
     ArenaTemp t = ScratchGet(0, 0);
@@ -500,7 +503,7 @@ internal String8 start_title(View *v, Arena *arena, StartCard card) {
     char const *there;
     switch (card) {
     case Start_Connect:
-        if (v->start.here == Agent_Runs) {
+        if (v->talk->start.here == Agent_Runs) {
             here = TR("Claude Code is running here");
             there = TRF("Claude Code is running on %.*s");
         } else {
@@ -514,7 +517,7 @@ internal String8 start_title(View *v, Arena *arena, StartCard card) {
         break;
     case Start_Waiting:
     case Start_Again:
-        if (v->start.connect == Connect_Done) {
+        if (v->talk->start.connect == Connect_Done) {
             here = TR("Connected");
             there = TRF("Connected on %.*s");
         } else {
@@ -537,13 +540,13 @@ internal String8 start_title(View *v, Arena *arena, StartCard card) {
     return at.size ? Str8F(arena, there, Str8Expand(at)) : here;
 }
 
-/* over the log, as tall as its words; how much of the left side it takes is v->start.h */
+/* over the log, as tall as its words; how much of the left side it takes is v->talk->start.h */
 internal void draw_start(View *v) {
-    v->start.h = 0;
-    v->start.card = v->searching ? Start_Nothing : start_card(v, v->now);
-    if (v->start.card == Start_Nothing)
+    v->talk->start.h = 0;
+    v->talk->start.card = v->searching ? Start_Nothing : start_card(v, v->now);
+    if (v->talk->start.card == Start_Nothing)
         return;
-    StartCard card = v->start.card;
+    StartCard card = v->talk->start.card;
     f32 w = left_w(v), x = U(v, 12), y = U(v, LEFT_TOP), bs = U(v, 22);
     StartFlow f = { v, x, w, y, b_false };
     start_flow(&f, card);
@@ -558,7 +561,7 @@ internal void draw_start(View *v) {
     chat_cross(v, x + w - bs - U(v, 4), y + U(v, 4), bs, Hot_Start, StartDo_Away);
     f = (StartFlow){ v, x, w, y, b_true };
     start_flow(&f, card);
-    v->start.h = h + U(v, LEFT_GAP);
+    v->talk->start.h = h + U(v, LEFT_GAP);
 }
 
 /* in the empty chat, from y on: what was changed to have it, and what one could ask */
@@ -567,7 +570,7 @@ internal void draw_start_ideas(View *v, f32 x, f32 y, f32 w) {
     String8 ideas[2];
     u32 n = start_ideas(v, ideas);
     StartFlow f = { v, x, w, y + U(v, 6), b_true };
-    if (v->start.said) {
+    if (v->talk->start.said) {
         start_said_changed(&f);
     }
     start_words(&f, 12.5f, v->pal.ink, TR("Ask it something, for example:"));
@@ -586,13 +589,13 @@ internal void draw_start_ideas(View *v, f32 x, f32 y, f32 w) {
 /* for a script: which card there is, and where to click */
 internal void start_state(View *v, Out *o) {
     char const *cards[] = { "none", "connect", "connecting", "waiting", "again", "failed", "no-agent", "no-line" };
-    OutF(o, "start %s\n", cards[v->start.card]);
-    if (v->start.card == Start_Line) {
+    OutF(o, "start %s\n", cards[v->talk->start.card]);
+    if (v->talk->start.card == Start_Line) {
         ArenaTemp t = ScratchGet(&o->arena, 1);
         OutF(o, "start_line %.*s\n", Str8Expand(start_line_said(v, t.arena)));
         ScratchRelease(t);
-    } else if (v->start.card != Start_Nothing && v->start.name_len) {
-        OutF(o, "start_there %.*s\n", (int)v->start.name_len, (char *)v->start.name);
+    } else if (v->talk->start.card != Start_Nothing && v->talk->start.name_len) {
+        OutF(o, "start_there %.*s\n", (int)v->talk->start.name_len, (char *)v->talk->start.name);
     }
     for (u32 k = 0; k < v->hot_count; k++) {
         Hot *h = &v->hot[k];

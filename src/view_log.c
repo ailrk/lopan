@@ -247,26 +247,27 @@ internal u32 log_slot(LogNo no) {
 }
 
 internal u32 log_count(View *v) {
-    return (u32)(v->log.next - v->log.first);
+    return (u32)(v->talk->log.next - v->talk->log.first);
 }
 
 /* the entry of a number; 0 if it has gone */
 internal LogEntry *log_entry(View *v, LogNo no) {
-    b32 there = log_waits(no) ? v->log.all[log_slot(no)].no == no : no >= v->log.first && no < v->log.next;
-    return there ? &v->log.all[log_slot(no)] : 0;
+    b32 there =
+        log_waits(no) ? v->talk->log.all[log_slot(no)].no == no : no >= v->talk->log.first && no < v->talk->log.next;
+    return there ? &v->talk->log.all[log_slot(no)] : 0;
 }
 
 /* ... of a click: what it was on says the slot, which is its own as long as it is there */
 internal LogEntry *log_clicked(View *v, u32 slot) {
-    return slot < LOG_ROOM + LOG_WAITS ? log_entry(v, v->log.all[slot].no) : 0;
+    return slot < LOG_ROOM + LOG_WAITS ? log_entry(v, v->talk->log.all[slot].no) : 0;
 }
 
 internal LogEntry *log_newest(View *v) {
-    return log_count(v) ? log_entry(v, v->log.next - 1) : 0;
+    return log_count(v) ? log_entry(v, v->talk->log.next - 1) : 0;
 }
 
 internal b32 log_open(View *v, LogNo no) {
-    return v->log.opened[log_slot(no)] == no;
+    return v->talk->log.opened[log_slot(no)] == no;
 }
 
 internal usize log_bytes(LogEntry const *e) {
@@ -281,7 +282,7 @@ internal void log_empty(Log *l, u32 slot) {
 }
 
 internal void log_drop_oldest(View *v) {
-    Log *l = &v->log;
+    Log *l = &v->talk->log;
     u32 slot = log_slot(l->first);
     if (l->place.at == l->first && l->laid[slot].no == l->first) {
         l->place.off += l->laid[slot].h; /* the next takes over, from where it stands */
@@ -293,7 +294,7 @@ internal void log_drop_oldest(View *v) {
 
 /* the arena has what is there, and what was: when that is the more, what is there moves to a new one */
 internal void log_tidy(View *v) {
-    Log *l = &v->log;
+    Log *l = &v->talk->log;
     if (l->arena && ArenaPos(l->arena) < 2 * l->live + MB(1))
         return;
     Arena *next = ArenaAlloc(GB(1));
@@ -314,7 +315,7 @@ internal void log_tidy(View *v) {
 }
 
 internal void log_clear(View *v) {
-    Log *l = &v->log;
+    Log *l = &v->talk->log;
     while (log_count(v))
         log_drop_oldest(v);
     for (u32 k = 0; k < LOG_WAITS; k++)
@@ -327,7 +328,7 @@ internal void log_clear(View *v) {
 
 /* a text of an agent's, without its markdown; after what the entry has already, if there is something */
 internal void log_text_add(View *v, LogEntry *e, String8 md) {
-    Log *l = &v->log;
+    Log *l = &v->talk->log;
     ArenaTemp t = ScratchGet(&l->arena, 1);
     usize most =
         6 * md.size + 16; /* (a list's sign, and what parts a table's cells, is longer than what is written for it) */
@@ -364,7 +365,7 @@ internal void log_links(View *v, LogEntry *e, usize from) {
 
 /* a number for one more; so much text is to come */
 internal LogNo log_number(View *v, usize more) {
-    Log *l = &v->log;
+    Log *l = &v->talk->log;
     if (!l->next)
         l->first = l->next = 1; /* (0 is no entry) */
     while (log_count(v) == LOG_ROOM || (log_count(v) && l->live + more > LOG_TEXT_MOST))
@@ -375,7 +376,7 @@ internal LogNo log_number(View *v, usize more) {
 /* places: where it leads, a line each */
 internal LogEntry *log_put(View *v, LogNo no, u32 kind, String8 who, u64 session, String8 places, String8 text,
                            f64 now) {
-    Log *l = &v->log;
+    Log *l = &v->talk->log;
     log_tidy(v);
     LogEntry *e = &l->all[log_slot(no)];
     MemZero(e, sizeof(*e));
@@ -403,8 +404,8 @@ internal LogEntry *log_push(View *v, u32 kind, String8 who, u64 session, String8
 internal LogNo log_wait(View *v, u64 session, u64 number, String8 place, String8 text, f64 now) {
     LogNo no;
     do
-        no = LOG_WAITS_NO + v->log.wait_next++;
-    while (v->log.all[log_slot(no)].no);
+        no = LOG_WAITS_NO + v->talk->log.wait_next++;
+    while (v->talk->log.all[log_slot(no)].no);
     log_put(v, no, Log_Prompt, Str8Lit("you"), session, place, text, now)->number = number;
     return no;
 }
@@ -412,13 +413,13 @@ internal LogNo log_wait(View *v, u64 session, u64 number, String8 place, String8
 /* taken back */
 internal void log_wait_drop(View *v, LogNo no) {
     if (log_entry(v, no))
-        log_empty(&v->log, log_slot(no));
+        log_empty(&v->talk->log, log_slot(no));
 }
 
 /* The session has them: it is one entry with the others from here on, where it stands, and what follows comes under it.
  * To the reader it is the same one, opened if it was */
 internal void log_settle(View *v, LogNo was, u64 session) {
-    Log *l = &v->log;
+    Log *l = &v->talk->log;
     if (!log_entry(v, was))
         return;
     LogNo no = log_number(v, 0);
@@ -440,7 +441,7 @@ internal void log_settle(View *v, LogNo was, u64 session) {
 
 /* one step more of what an agent does: its words and its place, a line each */
 internal void log_step(View *v, LogEntry *e, String8 text, String8 place, f64 now) {
-    Log *l = &v->log;
+    Log *l = &v->talk->log;
     log_tidy(v);
     l->live -= log_bytes(e);
     usize line = Str8FindByte(text, '\n');
@@ -479,15 +480,15 @@ internal void log_add_change(View *v, u32 at, b32 fresh, u8 change, f64 now) {
     if (Str8Match(where, Str8Lit(".")))
         where.size = 0; /* in the project's own folder: that says nothing */
     LogEntry *e = log_push(v, Log_Change, display_name(v, at), 0, nd->id, Str8(0, 0), now);
-    e->where = Str8Copy(v->log.arena, where);
-    v->log.live += where.size;
+    e->where = Str8Copy(v->talk->log.arena, where);
+    v->talk->log.live += where.size;
     e->fresh = fresh;
     e->change = change;
 }
 
 /* does it stand there already? (the answer came before the hook said what was asked) */
 internal b32 log_has_asked(View *v, u64 number) {
-    for (LogNo no = v->log.next; no-- > v->log.first;)
+    for (LogNo no = v->talk->log.next; no-- > v->talk->log.first;)
         if (log_entry(v, no)->kind == Log_Prompt && log_entry(v, no)->number == number)
             return b_true;
     return b_false;
@@ -569,7 +570,7 @@ b32 View_Show(View *v, String8 place, String8 from, String8 session, f64 now) {
     }
     /* whose it is; but one that isn't written to moved the map as well, and that is not hidden with its words (chat_hides) */
     u64 of = session.size ? Str8Hash(session) : 0;
-    log_push(v, Log_Say, from, chat_on(v) && of != v->chat.to.hash ? 0 : of, place, Str8(t, n), now);
+    log_push(v, Log_Say, from, chat_on(v) && of != v->talk->chat.to.hash ? 0 : of, place, Str8(t, n), now);
     return b_true;
 }
 
@@ -745,7 +746,7 @@ internal u32 md_fold_end(LogLine const *lines, u32 n, u8 const *style) {
 
 /* its lines and its height, made anew only if something of what they were made of is another; `note`: so many lines more */
 internal LogLaid *log_lay(View *v, LogEntry *e, f32 w, u32 note) {
-    Log *l = &v->log;
+    Log *l = &v->talk->log;
     LogLaid *laid = &l->laid[log_slot(e->no)];
     b32 message = e->kind == Log_Say || e->kind == Log_Prompt, open = log_open(v, e->no);
     LogLaid is = { .no = e->no, .w = w, .fs = U(v, 12.5f), .size = e->text.size, .open = open, .note = note };
@@ -787,24 +788,24 @@ internal LogLaid *log_lay(View *v, LogEntry *e, f32 w, u32 note) {
 
 internal LogRow *log_row_of(View *v, LogNo no) {
     /* (their numbers go up) */
-    u32 lo = 0, hi = v->log.count;
+    u32 lo = 0, hi = v->talk->log.count;
     while (lo < hi) {
         u32 mid = (lo + hi) / 2;
-        if (v->log.rows[mid].no < no)
+        if (v->talk->log.rows[mid].no < no)
             lo = mid + 1;
         else
             hi = mid;
     }
-    return lo < v->log.count ? &v->log.rows[lo] : 0; /* that one, or the next there is */
+    return lo < v->talk->log.count ? &v->talk->log.rows[lo] : 0; /* that one, or the next there is */
 }
 
 internal f32 log_over(View *v) {
-    return Max(0, v->log.total - v->log.room);
+    return Max(0, v->talk->log.total - v->talk->log.room);
 }
 
 /* The entry that holds the place: the first whose beginning is in sight, or the one that fills all of it */
 internal void log_hold(View *v) {
-    Log *l = &v->log;
+    Log *l = &v->talk->log;
     LogRow *by = 0;
     for (u32 k = 0; k < l->count && l->rows[k].y < l->top + l->room; k++)
         if (l->rows[k].y + l->rows[k].h > l->top) {
@@ -823,7 +824,7 @@ internal void log_hold(View *v) {
 
 /* one more that is shown, `note` lines taller */
 internal void log_row_add(View *v, LogEntry *e, u32 note) {
-    Log *l = &v->log;
+    Log *l = &v->talk->log;
     f32 h = log_lay(v, e, l->lay_w, note)->h;
     l->rows[l->count++] = (LogRow){ e->no, l->total, h };
     l->total += h;
@@ -831,7 +832,7 @@ internal void log_row_add(View *v, LogEntry *e, u32 note) {
 
 /* those that are shown, and where: all, but for other sessions' words while one is written to */
 internal void log_layout(View *v, f32 w, f32 room) {
-    Log *l = &v->log;
+    Log *l = &v->talk->log;
     if (!l->lines)
         l->lines = ArenaAlloc(GB(1));
     if (ArenaPos(l->lines) > MB(8)) { /* mostly of what is no more: all is laid out anew, once */
@@ -854,8 +855,8 @@ internal void log_layout(View *v, f32 w, f32 room) {
     }
     if (before) /* what it waited for is no more; its lines go when something follows, so that it stays where it is */
         log_row_add(v, before, before->noted);
-    for (u32 k = 0; k < v->chat.wait_count; k++) {
-        LogEntry *e = log_entry(v, v->chat.waits[k].entry);
+    for (u32 k = 0; k < v->talk->chat.wait_count; k++) {
+        LogEntry *e = log_entry(v, v->talk->chat.waits[k].entry);
         if (!e || chat_hides(v, e))
             continue;
         ArenaTemp t = ScratchGet(&l->lines, 1);
@@ -891,7 +892,7 @@ internal void log_layout(View *v, f32 w, f32 room) {
 
 /* the reader goes to another place: `top` is what stands at the upper edge, in pixels from the oldest */
 internal void log_go(View *v, f32 top) {
-    Log *l = &v->log;
+    Log *l = &v->talk->log;
     l->top = Clamp(0, top, log_over(v));
     l->place.away = l->top < log_over(v) - 0.5f;
     l->place.holds = b_false;
@@ -899,13 +900,13 @@ internal void log_go(View *v, f32 top) {
 }
 
 internal void log_scroll_by(View *v, f32 px) {
-    v->log.glide = 0;
-    log_go(v, v->log.top + px);
+    v->talk->log.glide = 0;
+    log_go(v, v->talk->log.top + px);
 }
 
 /* the same, but gliding there; more of it adds up, and the other way ends it */
 internal void log_glide_by(View *v, f32 px) {
-    Log *l = &v->log;
+    Log *l = &v->talk->log;
     if (l->glide * px <= 0)
         l->glide = 0;
     l->glide_began = l->glide == 0;
@@ -913,13 +914,13 @@ internal void log_glide_by(View *v, f32 px) {
 }
 
 internal void log_to_newest(View *v) {
-    v->log.glide = 0;
-    v->log.place.away = v->log.place.holds = b_false;
+    v->talk->log.glide = 0;
+    v->talk->log.place.away = v->talk->log.place.holds = b_false;
 }
 
 /* a frame of the glide, dt after the last one */
 internal void log_glide_step(View *v, f64 dt) {
-    Log *l = &v->log;
+    Log *l = &v->talk->log;
     if (l->glide == 0)
         return;
     f32 left = l->glide * (1 - (f32)glide_part(l->glide_began ? 1.0 / 60 : dt));
@@ -933,7 +934,7 @@ internal void log_glide_step(View *v, f64 dt) {
 /* Opened, its first line stays where it is, and it is held there: what an agent says meanwhile must not take it away.
  * Folded from its end, its first line comes back into sight */
 internal void log_fold(View *v, LogNo no) {
-    Log *l = &v->log;
+    Log *l = &v->talk->log;
     LogRow *row = log_row_of(v, no);
     if (!log_entry(v, no))
         return;
@@ -948,7 +949,7 @@ internal void log_fold(View *v, LogNo no) {
 
 /* which session's words are read: each has its own place, and that is there again when one comes back to it */
 internal void log_reads(View *v, u64 was, u64 now) {
-    Log *l = &v->log;
+    Log *l = &v->talk->log;
     if (was == now)
         return;
     u32 k = 0;
@@ -969,20 +970,20 @@ internal void log_reads(View *v, u64 was, u64 now) {
 
 /* a session has another number, and is the same to the user */
 internal void log_session_is(View *v, u64 was, u64 now) {
-    for (LogNo no = v->log.first; no < v->log.next; no++)
+    for (LogNo no = v->talk->log.first; no < v->talk->log.next; no++)
         if (log_entry(v, no)->session == was)
             log_entry(v, no)->session = now;
     for (u32 slot = LOG_ROOM; slot < LOG_ROOM + LOG_WAITS; slot++)
-        if (v->log.all[slot].no && v->log.all[slot].session == was)
-            v->log.all[slot].session = now;
-    for (u32 k = 0; k < ArrayCount(v->log.kept); k++)
-        if (v->log.kept[k].of == was)
-            v->log.kept[k].of = now;
+        if (v->talk->log.all[slot].no && v->talk->log.all[slot].session == was)
+            v->talk->log.all[slot].session = now;
+    for (u32 k = 0; k < ArrayCount(v->talk->log.kept); k++)
+        if (v->talk->log.kept[k].of == was)
+            v->talk->log.kept[k].of = now;
 }
 
 /* the bar, held: at the top the oldest, at the foot the newest */
 internal void log_bar_to(View *v, f32 y) {
-    Log *l = &v->log;
+    Log *l = &v->talk->log;
     f32 room = l->bar_track - l->bar_h;
     if (room > 0)
         log_scroll_by(v, Clamp(0, (y - l->bar_grab - l->bar_top) / room, 1) * log_over(v) - l->top);
@@ -1150,10 +1151,10 @@ internal void log_draw_act(View *v, LogEntry *e, LogLaid *laid, f32 x, f32 tx, f
     char count[32];
     int n = snprintf(count, sizeof(count), "\xe2\x96\xbe  %u", e->steps);
     g->text(g->ctx, Font_Sans, afs, at, baseline, Str8(count, n), v->pal.dim, 0);
-    f32 step_x = tx + U(v, 12), top = v->log.view_y;
+    f32 step_x = tx + U(v, 12), top = v->talk->log.view_y;
     for (u32 k = 0; k < laid->count; k++) {
         f32 sy = ry + rh + lh * (f32)k;
-        if (sy + lh <= top || sy >= top + v->log.room)
+        if (sy + lh <= top || sy >= top + v->talk->log.room)
             continue;
         if (log_place(e, k).size)
             spot(v, x + U(v, 4), sy, right - x, lh, Hot_LogStep, log_slot(e->no) << 20 | Min(k, 0xfffffu),
@@ -1168,7 +1169,7 @@ internal void log_draw_act(View *v, LogEntry *e, LogLaid *laid, f32 x, f32 tx, f
  * then the text, wrapped; under it `more` or `less` */
 internal void log_draw_message(View *v, LogEntry *e, LogLaid *laid, f32 tx, f32 right, f32 ry) {
     Gfx *g = v->g;
-    f32 lh = log_line_h(v), fs = U(v, 12.5f), first_y = ry + log_pad(v) + lh * 0.78f, top = v->log.view_y;
+    f32 lh = log_line_h(v), fs = U(v, 12.5f), first_y = ry + log_pad(v) + lh * 0.78f, top = v->talk->log.view_y;
     u8 buf[160];
     String8 cut, who = chat_says(v, e);
     text_fit(v, Font_Bold, fs, who.size ? who : Str8Lit("?"), U(v, 120), &cut, buf, sizeof(buf));
@@ -1176,7 +1177,7 @@ internal void log_draw_message(View *v, LogEntry *e, LogLaid *laid, f32 tx, f32 
     for (u32 k = 0; k < laid->count; k++) {
         LogLine line = laid->lines[k];
         f32 y = ry + log_pad(v) + line.y;
-        if (y + lh <= top || y >= top + v->log.room)
+        if (y + lh <= top || y >= top + v->talk->log.room)
             continue; /* (a long one has thousands) */
         /* code on lines of its own has one ground, as wide as the text */
         if (line.at < e->text.size && e->style[line.at] == Md_Block && line.x == 0)
@@ -1249,7 +1250,7 @@ internal void split_gap(View *v, f32 x, f32 gy, f32 w) {
 
 /* as long, in its track, as what is in sight is of all there is; held, it is dragged, or its track clicked */
 internal void log_draw_bar(View *v, f32 x, f32 y, f32 w) {
-    Log *l = &v->log;
+    Log *l = &v->talk->log;
     f32 over = log_over(v), hx = x + w - U(v, 12);
     l->bar_h = 0;
     if (over <= 0)
@@ -1268,7 +1269,7 @@ internal void log_draw_bar(View *v, f32 x, f32 y, f32 w) {
 
 /* how many messages begin below what is in sight; what agents only did is not counted */
 internal u32 log_newer(View *v) {
-    Log *l = &v->log;
+    Log *l = &v->talk->log;
     u32 n = 0;
     for (u32 k = l->count; k-- > 0 && l->rows[k].y >= l->top + l->room;)
         n += log_entry(v, l->rows[k].no)->kind != Log_Act;
@@ -1277,7 +1278,7 @@ internal u32 log_newer(View *v) {
 
 /* over the lower edge, while the newest is not in sight: the way there */
 internal void log_draw_newer(View *v, f32 x, f32 y, f32 w) {
-    Log *l = &v->log;
+    Log *l = &v->talk->log;
     Gfx *g = v->g;
     if (l->top >= log_over(v) - log_line_h(v))
         return;
@@ -1305,7 +1306,7 @@ internal void hots_within(View *v, u32 from, f32 y, f32 h) {
 
 /* what is in sight of it, whole or in part, in w by the room there is at y */
 internal void log_draw_entries(View *v, f32 x, f32 y, f32 w) {
-    Log *l = &v->log;
+    Log *l = &v->talk->log;
     Gfx *g = v->g;
     l->view_y = y;
     /* what sticks out above and below neither lights up nor takes a click there */
@@ -1336,7 +1337,7 @@ internal void log_draw_entries(View *v, f32 x, f32 y, f32 w) {
 
 internal void draw_log(View *v) {
     Gfx *g = v->g;
-    Log *l = &v->log;
+    Log *l = &v->talk->log;
     l->w = 0;
     if (!log_shown(v) || (v->searching && !chat_on(v)))
         return;
@@ -1439,14 +1440,14 @@ internal void log_click_more(View *v, u32 slot) {
 
 /* the way to the newest, gliding, but never through all of a long log */
 internal void log_click_newest(View *v) {
-    Log *l = &v->log;
+    Log *l = &v->talk->log;
     if (log_over(v) - l->top > 2 * l->room)
         log_go(v, log_over(v) - 2 * l->room);
     log_glide_by(v, log_over(v));
 }
 
 internal void log_grab_bar(View *v, f32 y) {
-    Log *l = &v->log;
+    Log *l = &v->talk->log;
     f32 over = log_over(v), at = l->bar_top + (over > 0 ? (l->bar_track - l->bar_h) * l->top / over : 0);
     l->bar_grab = bar_grab_at(y, at, l->bar_h);
     l->bar_drag = v->down = b_true;
@@ -1455,7 +1456,7 @@ internal void log_grab_bar(View *v, f32 y) {
 
 /* is it what lies uppermost there? */
 internal b32 log_under(View *v, f32 x, f32 y) {
-    Log *l = &v->log;
+    Log *l = &v->talk->log;
     return l->w > 0 && !l->folded && x >= l->x && x < l->x + l->w && y >= l->y && y < l->y + l->h &&
            surface_at(v, x, y) == v->surface.log;
 }
@@ -1467,12 +1468,12 @@ internal void log_wheel(View *v, f32 dy) {
 
 /* a page back or on, a line of the last one kept */
 internal void log_page(View *v, i32 way) {
-    log_glide_by(v, (f32)way * Max(log_line_h(v), v->log.room - log_line_h(v)));
+    log_glide_by(v, (f32)way * Max(log_line_h(v), v->talk->log.room - log_line_h(v)));
 }
 
 /* for a script: what there is of it, and where to click */
 internal void log_state(View *v, Out *o) {
-    Log *l = &v->log;
+    Log *l = &v->talk->log;
     b32 drawn = l->w > 0 && !l->folded;
     OutF(o, "feed %u\nfeed_folded %d\nfeed_up %d\nfeed_newer %u\nsplit %.2f\n", log_count(v), l->folded,
          drawn ? (int)(log_over(v) - l->top + 0.5f) : 0, drawn ? log_newer(v) : 0, v->split);

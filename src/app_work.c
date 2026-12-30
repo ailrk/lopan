@@ -519,6 +519,8 @@ internal void open_done(MapTab *tab, Job *j) {
         ScratchRelease(t);
     }
     String8 chosen = same ? Str8Copy(j->arena, View_Selection(tab->view)) : Str8(0, 0);
+    if (!same)
+        View_TalkClear(tab->view);
     View_SetIndex(tab->view, tab->proj, j->ix, app_now(tab->app)); /* lets go of the old index */
     if (chosen.size)
         View_Select(tab->view, chosen); /* what was selected before its source ended still is */

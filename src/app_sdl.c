@@ -522,6 +522,7 @@ internal void close_project(MapTab *tab) {
     if (!tab->proj)
         return;
     View_Clear(tab->view);
+    View_TalkClear(tab->view);
     proj_let_go(tab->app, tab->proj);
     tab->proj = 0;
     if (tab->layers)

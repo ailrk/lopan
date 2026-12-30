@@ -113,9 +113,9 @@ void View_ReaderGone(View *v, u64 word) {
 void View_ReadersGone(View *v) {
     v->reader_count = 0;
     v->reader_line = 0;
-    v->chat.reads_of = 0; /* nor does what was written on that map let anybody read this one */
-    for (u32 k = 0; k < v->chat.wait_count; k++)
-        v->chat.waits[k].reads = b_false;
+    v->talk->chat.reads_of = 0; /* nor does what was written on that map let anybody read this one */
+    for (u32 k = 0; k < v->talk->chat.wait_count; k++)
+        v->talk->chat.waits[k].reads = b_false;
 }
 
 ReadMay View_ReaderMay(View *v, u64 word) {
@@ -131,8 +131,8 @@ internal b32 reads_refused(View *v, u64 session) {
         if (v->readers[k].of == session &&
             (v->readers[k].may == Read_No || (v->readers[k].may == Read_Asked && v->readers[k].again)))
             return b_true;
-    for (u32 k = 0; k < v->chat.count; k++)
-        if (v->chat.all[k].no_read && v->chat.all[k].hash == session)
+    for (u32 k = 0; k < v->talk->chat.count; k++)
+        if (v->talk->chat.all[k].no_read && v->talk->chat.all[k].hash == session)
             return b_true;
     return b_false;
 }
@@ -141,8 +141,8 @@ internal b32 reads_refused(View *v, u64 session) {
  * handed on, whatever the user allows later, and also when the session is cleared meanwhile. 0: which one nobody
  * knows, so to all */
 internal void reads_end(View *v, u64 session) {
-    for (u32 k = 0; k < v->chat.wait_count; k++) {
-        ChatMsg *m = &v->chat.waits[k];
+    for (u32 k = 0; k < v->talk->chat.wait_count; k++) {
+        ChatMsg *m = &v->talk->chat.waits[k];
         ChatSession *s = chat_find(v, m->box, m->box_len);
         if (!session || m->of == session || (s && s->hash == session))
             m->reads = b_false;
@@ -160,7 +160,7 @@ internal void reader_again(Reader *r) {
 /* the question about the one written to is up again: that is where it is answered */
 internal b32 chat_reads_asked(View *v) {
     for (u32 k = 0; k < v->reader_count; k++)
-        if (v->readers[k].may == Read_Asked && v->readers[k].again && v->readers[k].of == v->chat.to.hash)
+        if (v->readers[k].may == Read_Asked && v->readers[k].again && v->readers[k].of == v->talk->chat.to.hash)
             return b_true;
     return b_false;
 }
@@ -168,7 +168,7 @@ internal b32 chat_reads_asked(View *v) {
 /* the user said No to the one written to */
 internal b32 chat_reads_no(View *v) {
     for (u32 k = 0; k < v->reader_count; k++)
-        if (v->readers[k].may == Read_No && v->readers[k].of == v->chat.to.hash)
+        if (v->readers[k].may == Read_No && v->readers[k].of == v->talk->chat.to.hash)
             return b_true;
     return b_false;
 }
@@ -182,12 +182,12 @@ b32 View_ReaderGiven(View *v, u64 word) {
 }
 
 void View_SetAsked(View *v, b32 can) {
-    v->chat.asked = can;
+    v->talk->chat.asked = can;
 }
 
 ChatRead View_ChatMayRead(View *v) {
-    ChatSession const *to = &v->chat.to;
-    if (!v->chat.asked || to->has_files || !chat_writes(v))
+    ChatSession const *to = &v->talk->chat.to;
+    if (!v->talk->chat.asked || to->has_files || !chat_writes(v))
         return ChatRead_Nothing;
     for (u32 k = 0; k < v->reader_count; k++)
         if (v->readers[k].may == Read_Yes && v->readers[k].of == to->hash)
@@ -197,13 +197,13 @@ ChatRead View_ChatMayRead(View *v) {
 
 /* the one written to: cleared, it is another, and the sentence has to stand anew */
 internal u64 chat_reads_whose(View *v) {
-    return (Str8Hash(Str8(v->chat.to.id, v->chat.to.id_len)) ^ v->chat.to.hash) | 1;
+    return (Str8Hash(Str8(v->talk->chat.to.id, v->talk->chat.to.id_len)) ^ v->talk->chat.to.hash) | 1;
 }
 
 /* Whoever draws the sentence says so with each frame: a leave that nobody could read is none. While it says that it may
  * not, no time runs for the other one */
 internal void chat_reads_shown(View *v) {
-    Chat *c = &v->chat;
+    Chat *c = &v->talk->chat;
     u64 of = View_ChatMayRead(v) == ChatRead_May ? chat_reads_whose(v) : 0;
     if (c->reads_of == of)
         return;
@@ -213,14 +213,14 @@ internal void chat_reads_shown(View *v) {
 
 /* the message sent now lets its session read: the sentence stands, and has long enough */
 internal b32 chat_reads_said(View *v) {
-    Chat *c = &v->chat;
+    Chat *c = &v->talk->chat;
     return View_ChatMayRead(v) == ChatRead_May && c->reads_of == chat_reads_whose(v) &&
            v->now - c->reads_since >= READER_STILL;
 }
 
 /* a click on the sentence: out, or in again; after a No, the question comes up again */
 internal void chat_reads_click(View *v) {
-    ChatSession *s = chat_find(v, v->chat.to.id, v->chat.to.id_len);
+    ChatSession *s = chat_find(v, v->talk->chat.to.id, v->talk->chat.to.id_len);
     if (!s || View_ChatMayRead(v) == ChatRead_Nothing || chat_reads_asked(v))
         return;
     if (chat_reads_no(v)) {
@@ -230,8 +230,8 @@ internal void chat_reads_click(View *v) {
         return;
     }
     s->no_read = !s->no_read;
-    v->chat.to.no_read = s->no_read;
-    v->chat.reads_of = 0;
+    v->talk->chat.to.no_read = s->no_read;
+    v->talk->chat.reads_of = 0;
     if (s->no_read)
         reads_end(v, s->hash);
 }
@@ -475,7 +475,7 @@ internal b32 reader_press(View *v, Hot *h) {
 /* for a script (state) */
 internal void reader_state(View *v, Out *o) {
     char const *may[] = { "asked", "yes", "no" }, *chat[] = { "nothing", "may", "may not" };
-    if (v->chat.asked)
+    if (v->talk->chat.asked)
         OutF(o, "chat_reads %s\n", chat[View_ChatMayRead(v)]);
     ArenaTemp t = ScratchGet(&o->arena, 1);
     for (u32 k = 0; k < v->reader_count; k++)

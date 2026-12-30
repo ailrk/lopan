@@ -79,7 +79,7 @@ internal TextBox value_box(View *v) {
     return (TextBox){ e->value, &e->value_len, sizeof(e->value), &e->caret, .font = Font_Mono };
 }
 internal TextBox chat_box(View *v) {
-    Chat *c = &v->chat;
+    Chat *c = &v->talk->chat;
     return (TextBox){ c->text, &c->text_len, sizeof(c->text), &c->caret, .many_lines = b_true, .font = Font_Sans };
 }
 
@@ -90,7 +90,7 @@ internal b32 box_with_keys(View *v, TextBox *b) {
         *b = query_box(v);
     else if (v->pins_open || v->hist_open)
         *b = list_box(v);
-    else if (v->chat.typing)
+    else if (v->talk->chat.typing)
         *b = chat_box(v);
     else if (editor && v->editor.cell.typing)
         *b = value_box(v);

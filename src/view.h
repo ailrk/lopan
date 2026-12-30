@@ -95,6 +95,10 @@ typedef struct {
 } ViewCmd;
 
 View *View_Make(void);
+View *View_MakeBeside(View *other); /* one more in the same window: with the log and the chat of that one */
+/* What was said, and what is being written, goes with the map it was about. The window decides when: not for the same place opened
+ * again, whose source had ended */
+void View_TalkClear(View *v);
 /* a new index for the same or another project; the view keeps it (and
  * releases the one before). Boxes must be laid out. */
 void View_SetIndex(View *v, Project *p, Index *ix, f64 now);

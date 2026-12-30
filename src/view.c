@@ -988,6 +988,14 @@ typedef struct {
     f32 bar_grab, bar_top, bar_track, bar_h;
 } Scrolled;
 
+/* What a window has once, whatever maps are in it: the log, the line to write in and the sessions it goes to, and the card for
+ * who begins with an agent */
+typedef struct {
+    Log log;
+    Chat chat;
+    Start start;
+} Talk;
+
 struct View {
     Arena *arena;    /* what outlives an index */
     Arena *ix_arena; /* what is derived from the current one */
@@ -1217,7 +1225,7 @@ struct View {
     /* changed places, newest first */
     u32 recent[64], recent_count, recent_at;
     /* what changed, as it happened, newest last: read beside the map while following */
-    Log log;
+    Talk *talk;                      /* that, and what is said; the window's: maps in one window have the same */
     b32 follow;                      /* go to each change as it arrives */
     b32 paused;                      /* space: the map stays as it is, nothing new comes (View_Paused) */
     HaltMay halts;                   /* and what it shows stands still, too (View_SetHalts) */
@@ -1227,9 +1235,7 @@ struct View {
     u32 halt_said_len;
     u8 halt_why[220]; /* it halted by itself: why */
     u32 halt_why_len;
-    b32 halt_leaves; /* it was let go, and hasn't said yet that it goes on */
-    Chat chat;
-    Start start;
+    b32 halt_leaves;        /* it was let go, and hasn't said yet that it goes on */
     CaretPlace caret;       /* of the box that has the keys, as drawn last */
     b32 panels_hidden;      /* every panel put away, the map alone (the button in the corner, \\) */
     b32 touch;              /* the last input was a finger: a tap may wander further before it is a drag */
@@ -2120,7 +2126,7 @@ internal b32 has_layers_card(View *v) {
  *                  is on the left. The log takes the same room, if there is one
  */
 internal b32 has_log(View *v) {
-    return v->follow || v->chat.to.id_len;
+    return v->follow || v->talk->chat.to.id_len;
 }
 
 internal void free_span(View *v, b32 beside_panel, f64 W, f64 *left, f64 *right) {
@@ -2464,9 +2470,15 @@ internal u32 grain_word(String8 word) {
     return NONE;
 }
 
-View *View_Make(void) {
+void View_TalkClear(View *v) {
+    log_clear(v);
+    chat_clear(v);
+}
+
+View *View_MakeBeside(View *other) {
     Arena *arena = ArenaAlloc(GB(1));
     View *v = PushStruct(arena, View);
+    v->talk = other ? other->talk : PushStruct(ArenaAlloc(GB(1)), Talk);
     v->hist.to = v->hist.cut_for = NONE;
     v->arena = arena;
     v->ix_arena = ArenaAlloc(GB(16));
@@ -2490,6 +2502,10 @@ View *View_Make(void) {
     View_SetGrains(v, Str8(0, 0));
     v->grain = grain_word(Str8Lit("def"));
     return v;
+}
+
+View *View_Make(void) {
+    return View_MakeBeside(0);
 }
 
 void View_SetScale(View *v, f32 ui) {
@@ -2527,7 +2543,7 @@ void View_SetStatsFolded(View *v, b32 folded) {
     v->stats_folded = folded;
 }
 void View_SetFeedFolded(View *v, b32 folded) {
-    v->log.folded = folded;
+    v->talk->log.folded = folded;
 }
 void View_SetPanelsHidden(View *v, b32 hidden) {
     v->panels_hidden = hidden;
@@ -2705,8 +2721,6 @@ void View_Clear(View *v) {
     v->chosen_len = v->shown_len = v->lit_count = 0;
     v->multi_count = v->way_count = 0;
     history_clear(v);
-    log_clear(v);
-    chat_clear(v);
     v->menu_open = b_false;
     v->searching = b_false;
     v->reach = b_false;
@@ -3228,10 +3242,6 @@ void View_SetIndex(View *v, Project *p, Index *ix, f64 now) {
         v->chosen_len = v->shown_len = 0;
         v->layer_count = 0;
     }
-    if (!same_place) { /* (the source of this one ended, or its connection did: what was said and is being written stays) */
-        log_clear(v);
-        chat_clear(v);
-    }
     lit_again(v);
     layers_rebuild(v);
     if (!same_project)
@@ -3415,11 +3425,11 @@ void View_Zoom(View *v, f64 factor) {
 }
 
 b32 View_Glides(View *v) {
-    return v->log.glide != 0;
+    return v->talk->log.glide != 0;
 }
 
 b32 View_Animating(View *v) {
-    if (v->flying || v->morphing || v->zoom_to > 0 || v->log.glide != 0)
+    if (v->flying || v->morphing || v->zoom_to > 0 || v->talk->log.glide != 0)
         return b_true;
     if (v->tilt != (v->tilt_on && !tilt_reading(v) ? 1.0f : 0.0f))
         return b_true; /* tilting or flattening */
@@ -3448,7 +3458,8 @@ f64 View_NextChange(View *v, f64 now) {
     } while (0)
     if (v->toast_len)
         SOONER(Max(0.0, 3.4 - (now - v->toast_t0)));
-    if (v->searching || v->pins_open || v->hist_open || v->editor.cell.typing || v->chat.typing || v->chat.blinks) {
+    if (v->searching || v->pins_open || v->hist_open || v->editor.cell.typing || v->talk->chat.typing ||
+        v->talk->chat.blinks) {
         f64 f = fmod(now, 1.0);
         SOONER(f < BLINK_ON ? BLINK_ON - f : 1.0 - f);
         if (v->caret.shown && now < v->caret.moved + BLINK_ON) /* (while it moves it is there) */
@@ -3459,7 +3470,7 @@ f64 View_NextChange(View *v, f64 now) {
     SOONER(reader_next(v, now));
     SOONER(start_next(v, now));
     SOONER(chat_next(v, now));
-    if ((v->follow && (log_count(v) || v->chat.wait_count)) || v->chat.to.id_len) {
+    if ((v->follow && (log_count(v) || v->talk->chat.wait_count)) || v->talk->chat.to.id_len) {
         SOONER(1.0 - fmod(now, 1.0)); /* "12s" becomes "13s" */
         LogEntry *newest = log_newest(v);
         if (newest && now - newest->at < GLOW_SECONDS)

@@ -128,7 +128,7 @@ void View_MouseMove(View *v, f32 x, f32 y) {
             help_bar_move(v, y);
             return;
         }
-        if (v->log.bar_drag) {
+        if (v->talk->log.bar_drag) {
             log_bar_to(v, y);
             return;
         }
@@ -183,10 +183,10 @@ internal void hover_again(View *v) {
     Hot *on = hot_at(v, x, y);
     /* one row of the open list is lit: by the pointer or the arrows, whichever moved last */
     if (on && on->kind == Hot_ChatPick)
-        v->chat.menu_at = on->arg;
-    else if (v->chat.menu_pointed)
-        v->chat.menu_at = NONE;
-    v->chat.menu_pointed = on && on->kind == Hot_ChatPick;
+        v->talk->chat.menu_at = on->arg;
+    else if (v->talk->chat.menu_pointed)
+        v->talk->chat.menu_at = NONE;
+    v->talk->chat.menu_pointed = on && on->kind == Hot_ChatPick;
     if (on) {
         hold(v, &v->hover, NONE);
         v->hover_ref = NONE;
@@ -300,8 +300,8 @@ internal void click_hot(View *v, Hot *h, f32 x, f32 y) {
         log_click_newest(v);
         break;
     case Hot_LogFold:
-        v->log.folded = !v->log.folded;
-        command(v, VCmd_Setting, Str8Lit("log"), 1, v->log.folded ? Str8Lit("folded") : Str8(0, 0));
+        v->talk->log.folded = !v->talk->log.folded;
+        command(v, VCmd_Setting, Str8Lit("log"), 1, v->talk->log.folded ? Str8Lit("folded") : Str8(0, 0));
         break;
     case Hot_InfoFold:
         v->info_folded = !v->info_folded;
@@ -478,9 +478,9 @@ internal void take_mousedown(View *v, u32 button, f32 x, f32 y, u32 clicks, u32 
     /* the line keeps the keys while the chat is what is clicked; elsewhere they are the map's again, and the words stay */
     if ((v->editor.open && v->editor.focused) || surface_at(v, x, y) != v->surface.log)
         chat_line_leave(v);
-    if (v->chat.menu) {
+    if (v->talk->chat.menu) {
         Hot *on = hot_at(v, x, y);
-        v->chat.menu = on && (on->kind == Hot_ChatMenu || on->kind == Hot_ChatPick);
+        v->talk->chat.menu = on && (on->kind == Hot_ChatMenu || on->kind == Hot_ChatPick);
     }
     if (v->help) {
         Hot *on = hot_at(v, x, y);
@@ -552,8 +552,8 @@ internal void take_mouseup(View *v, u32 button, f32 x, f32 y) {
         v->help_rows.held = b_false;
         return;
     }
-    if (v->log.bar_drag) {
-        v->log.bar_drag = b_false;
+    if (v->talk->log.bar_drag) {
+        v->talk->log.bar_drag = b_false;
         return;
     }
     if (v->split_drag) {
@@ -722,7 +722,7 @@ void View_MouseCancel(View *v) {
     v->bar_drag = b_false;
     v->help_rows.held = b_false;
     v->split_drag = b_false;
-    v->log.bar_drag = b_false;
+    v->talk->log.bar_drag = b_false;
     editor_let_go(v);
     hold(v, &v->moving, NONE);
 }
@@ -1278,7 +1278,7 @@ internal void box_typed(View *v, TextBox const *b) {
 void View_Paste(View *v, String8 s) {
     if (!v->ix)
         return;
-    if (v->chat.typing && !v->searching) {
+    if (v->talk->chat.typing && !v->searching) {
         chat_text(v, s, b_false);
         return;
     }
