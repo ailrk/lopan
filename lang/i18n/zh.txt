@@ -554,21 +554,21 @@ no connection	无连接
 waits: no connection to %.*s	等待中：与 %.*s 无连接
 Claude Code on %.*s needs this, once:	%.*s 上的 Claude Code 需要执行一次：
 %.*s on %.*s	%.*s（在 %.*s 上）
-The program lopan-agent is missing. Copy the whole folder of lopan: it lies in there.	缺少程序 lopan-agent。请复制 lopan 的整个文件夹：它就在里面。
+lopan-agent is missing. It comes in lopan's folder: copy the whole folder, not lopan alone.	缺少 lopan-agent。它在 lopan 的文件夹里：请复制整个文件夹，而不只是 lopan。
 The lopan-agent beside lopan is of another version. Copy the whole folder of lopan.	lopan 旁边的 lopan-agent 版本不同。请复制 lopan 的整个文件夹。
 The program that speaks with the agents has ended. F5 starts it again.	与智能体通信的程序已结束。按 F5 重新启动。
 There is no lopan-agent on %.*s. Copy the whole folder of lopan there.	%.*s 上没有 lopan-agent。请把 lopan 的整个文件夹复制过去。
-If it lies there already, say where: this line, in lopan's settings here, then F5.	如果那里已经有了，请指明位置：把这一行写进本机 lopan 的设置，然后按 F5。
+If it is there already, add this line to lopan's settings here, with its path. Then press F5.	如果那里已经有了，请把这一行连同它的路径加入本机 lopan 的设置，然后按 F5。
 lopan-agent on %.*s is older than this lopan. Update lopan there, then press F5.	%.*s 上的 lopan-agent 比这个 lopan 旧。请更新那里的 lopan，然后按 F5。
 lopan-agent on %.*s is newer than this lopan. Update lopan on this computer.	%.*s 上的 lopan-agent 比这个 lopan 新。请更新这台电脑上的 lopan。
-%.*s wants a password again, and lopan doesn't ask you twice.	%.*s 再次要求密码，而 lopan 不会问你两次。
-In ~/.ssh/config here, this lets it use the login of the map. Then F5.	把这些写进本机的 ~/.ssh/config，它就能共用地图的登录。然后按 F5。
-Your settings want no lopan-agent on %.*s.	你的设置不使用 %.*s 上的 lopan-agent。
+lopan asks for the password of %.*s only once, for the map.	lopan 只为地图询问一次 %.*s 的密码。
+Add these lines to ~/.ssh/config here, so the agents can use the same login. Then press F5.	把这几行加入本机的 ~/.ssh/config，智能体就能共用同一次登录。然后按 F5。
+lopan-agent is switched off for %.*s in your settings.	你的设置里关闭了 %.*s 的 lopan-agent。
 Connecting to the agents on %.*s…	正在连接 %.*s 上的智能体…
-The connection to the agents on %.*s is gone. They work on.	与 %.*s 上智能体的连接已断开。它们仍在继续工作。
-lopan tries again by itself, and with F5.	lopan 会自动重试，也可以按 F5。
+The connection to the agents on %.*s is gone. They keep working.	与 %.*s 上智能体的连接已断开。它们仍在继续工作。
+lopan tries again by itself; F5 tries now.	lopan 会自动重试；按 F5 立即重试。
 Your Claude settings on %.*s were changed. There, this undoes it:	你在 %.*s 上的 Claude 设置已修改。在那里用它撤销：
-This changes your Claude settings on %.*s, in %.*s, and .claude.json. It can be undone.	这会修改你在 %.*s 上的 Claude 设置：%.*s 里的文件和 .claude.json。可以撤销。
+This changes your Claude settings on %.*s (%.*s and .claude.json). It can be undone.	这会修改你在 %.*s 上的 Claude 设置：%.*s 里的文件和 .claude.json。可以撤销。
 lopan keeps its messages there in %.*s.	lopan 的消息保存在那里的 %.*s。
 Start one in a terminal on %.*s, in this project's folder:	在 %.*s 的终端里、在这个项目的文件夹中启动一个：
 Start one in a terminal on %.*s:	在 %.*s 的终端里启动一个：

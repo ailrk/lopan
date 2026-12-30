@@ -55,7 +55,7 @@ internal String8 start_line_said(View *v, Arena *arena) {
     String8 at = start_machine(v), more = Str8(0, 0);
     char const *said;
     if (!at.size && s->line == Way_None)
-        return TR("The program lopan-agent is missing. Copy the whole folder of lopan: it lies in there.");
+        return TR("lopan-agent is missing. It comes in lopan's folder: copy the whole folder, not lopan alone.");
     if (!at.size && (s->line == Way_Older || s->line == Way_Newer))
         return TR("The lopan-agent beside lopan is of another version. Copy the whole folder of lopan.");
     if (!at.size)
@@ -63,7 +63,7 @@ internal String8 start_line_said(View *v, Arena *arena) {
     switch (s->line) {
     case Way_None:
         said = TRF("There is no lopan-agent on %.*s. Copy the whole folder of lopan there.");
-        more = TR("If it lies there already, say where: this line, in lopan's settings here, then F5.");
+        more = TR("If it is there already, add this line to lopan's settings here, with its path. Then press F5.");
         break;
     case Way_Older:
         said = TRF("lopan-agent on %.*s is older than this lopan. Update lopan there, then press F5.");
@@ -72,11 +72,11 @@ internal String8 start_line_said(View *v, Arena *arena) {
         said = TRF("lopan-agent on %.*s is newer than this lopan. Update lopan on this computer.");
         break;
     case Way_Login:
-        said = TRF("%.*s wants a password again, and lopan doesn't ask you twice.");
-        more = TR("In ~/.ssh/config here, this lets it use the login of the map. Then F5.");
+        said = TRF("lopan asks for the password of %.*s only once, for the map.");
+        more = TR("Add these lines to ~/.ssh/config here, so the agents can use the same login. Then press F5.");
         break;
     case Way_Off:
-        said = TRF("Your settings want no lopan-agent on %.*s.");
+        said = TRF("lopan-agent is switched off for %.*s in your settings.");
         break;
     case Way_Starting:
         said = TRF("Connecting to the agents on %.*s\xe2\x80\xa6");
@@ -92,8 +92,8 @@ internal String8 start_line_said(View *v, Arena *arena) {
                              Str8Expand(more));
             break;
         }
-        said = TRF("The connection to the agents on %.*s is gone. They work on.");
-        more = TR("lopan tries again by itself, and with F5.");
+        said = TRF("The connection to the agents on %.*s is gone. They keep working.");
+        more = TR("lopan tries again by itself; F5 tries now.");
     }
     String8 first = Str8F(arena, said, Str8Expand(at));
     return more.size ? Str8Cat3(arena, first, Str8Lit(" "), more) : first;
@@ -440,7 +440,7 @@ internal void start_flow(StartFlow *f, StartCard card) {
             start_words(
                 f, 11.5f, dim,
                 Str8F(t.arena,
-                      TRF("This changes your Claude settings on %.*s, in %.*s, and .claude.json. It can be undone."),
+                      TRF("This changes your Claude settings on %.*s (%.*s and .claude.json). It can be undone."),
                       Str8Expand(at), (int)s->claude_dir_len, (char *)s->claude_dir));
         if (at.size)
             start_words(f, 11.5f, dim,

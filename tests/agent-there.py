@@ -256,7 +256,7 @@ check("and nothing of that is left behind", not glob.glob(top + "/here/lopan/way
 open(top + "/way", "w").write(way)
 settings("remote.box.agent no")
 n = window("box:" + code, "refresh", "type i", "state")
-check(f"none is wanted (got: {one(n[0], 'start_line')})", "want no lopan-agent on box" in (one(n[0], "start_line") or ""))
+check(f"none is wanted (got: {one(n[0], 'start_line')})", "switched off for box" in (one(n[0], "start_line") or ""))
 settings()
 n = window("box:" + code, "refresh", "agent-here unset runs", "type i", "state")
 check(f"with one, the card offers to connect Claude Code there (got: {one(n[0], 'start')}, {one(n[0], 'start_there')})",

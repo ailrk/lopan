@@ -554,21 +554,21 @@ no connection	pas de connexion
 waits: no connection to %.*s	attend : pas de connexion à %.*s
 Claude Code on %.*s needs this, once:	Claude Code sur %.*s a besoin de ceci, une fois :
 %.*s on %.*s	%.*s sur %.*s
-The program lopan-agent is missing. Copy the whole folder of lopan: it lies in there.	Le programme lopan-agent manque. Copiez tout le dossier de lopan : il s'y trouve.
+lopan-agent is missing. It comes in lopan's folder: copy the whole folder, not lopan alone.	lopan-agent manque. Il est dans le dossier de lopan : copiez tout le dossier, pas lopan seul.
 The lopan-agent beside lopan is of another version. Copy the whole folder of lopan.	Le lopan-agent à côté de lopan est d'une autre version. Copiez tout le dossier de lopan.
 The program that speaks with the agents has ended. F5 starts it again.	Le programme qui parle aux agents s'est arrêté. F5 le relance.
 There is no lopan-agent on %.*s. Copy the whole folder of lopan there.	Il n'y a pas de lopan-agent sur %.*s. Copiez-y tout le dossier de lopan.
-If it lies there already, say where: this line, in lopan's settings here, then F5.	S'il y est déjà, dites où : cette ligne dans les réglages de lopan ici, puis F5.
+If it is there already, add this line to lopan's settings here, with its path. Then press F5.	S'il y est déjà, ajoutez cette ligne avec son chemin aux réglages de lopan ici. Puis F5.
 lopan-agent on %.*s is older than this lopan. Update lopan there, then press F5.	lopan-agent sur %.*s est plus ancien que ce lopan. Mettez lopan à jour là-bas, puis F5.
 lopan-agent on %.*s is newer than this lopan. Update lopan on this computer.	lopan-agent sur %.*s est plus récent que ce lopan. Mettez lopan à jour sur cet ordinateur.
-%.*s wants a password again, and lopan doesn't ask you twice.	%.*s redemande un mot de passe, et lopan ne vous le demande pas deux fois.
-In ~/.ssh/config here, this lets it use the login of the map. Then F5.	Ceci dans ~/.ssh/config ici lui permet d'utiliser la connexion de la carte. Puis F5.
-Your settings want no lopan-agent on %.*s.	Vos réglages ne veulent pas de lopan-agent sur %.*s.
+lopan asks for the password of %.*s only once, for the map.	lopan ne demande le mot de passe de %.*s qu'une fois, pour la carte.
+Add these lines to ~/.ssh/config here, so the agents can use the same login. Then press F5.	Ajoutez ces lignes à ~/.ssh/config ici, pour que les agents utilisent la même connexion. Puis F5.
+lopan-agent is switched off for %.*s in your settings.	lopan-agent est désactivé pour %.*s dans vos réglages.
 Connecting to the agents on %.*s…	Connexion aux agents sur %.*s…
-The connection to the agents on %.*s is gone. They work on.	La connexion aux agents sur %.*s est perdue. Ils continuent à travailler.
-lopan tries again by itself, and with F5.	lopan réessaie de lui-même, et avec F5.
+The connection to the agents on %.*s is gone. They keep working.	La connexion aux agents sur %.*s est perdue. Ils continuent à travailler.
+lopan tries again by itself; F5 tries now.	lopan réessaie de lui-même ; F5 réessaie tout de suite.
 Your Claude settings on %.*s were changed. There, this undoes it:	Vos réglages de Claude sur %.*s ont été modifiés. Là-bas, ceci l'annule :
-This changes your Claude settings on %.*s, in %.*s, and .claude.json. It can be undone.	Cela modifie vos réglages de Claude sur %.*s, dans %.*s, et .claude.json. C'est réversible.
+This changes your Claude settings on %.*s (%.*s and .claude.json). It can be undone.	Cela modifie vos réglages de Claude sur %.*s, dans %.*s, et .claude.json. C'est réversible.
 lopan keeps its messages there in %.*s.	lopan y garde ses messages dans %.*s.
 Start one in a terminal on %.*s, in this project's folder:	Lancez-en un dans un terminal sur %.*s, dans le dossier de ce projet :
 Start one in a terminal on %.*s:	Lancez-en un dans un terminal sur %.*s :

@@ -16,16 +16,16 @@ If you open folders that others gave you, take this one: opening one could run c
 - You can write to an open Claude Code session from the map: `i`, and write. What you selected goes along, and the answer comes back beside
   the map. A message waits until the session has finished what it is doing, and can be taken back until then. This needs Claude Code 2.1.287
   or later, and `lopan-agent setup claude` once more: [docs/agents.md](docs/agents.md#writing-to-a-session-from-the-map).
-- If Claude Code runs in the project's folder and isn't connected with lopan, `f` shows a card that connects it with one click, says what
-  that changes in your Claude settings, and how to undo it. It can tell that on Linux; elsewhere the card comes with `i`.
-- On a project on another machine you can write to the Claude Code sessions that run there, and they answer in your window. It needs
-  `lopan-agent` 0.11 on that machine: copy lopan's whole folder there. If it isn't found, the setting `remote.NAME.agent` says where it is
-  ([docs/remote.md](docs/remote.md#agents-on-the-other-machine)).
-- A message that still waits is handed on also after you close the window, or when the connection drops. Open the map again to see what waits,
-  and to take it back.
 - It can be any session that runs on your machine, whatever folder it works in, and from any map. If only one works in the map's folder, it
   is chosen by itself. From a map of something else than code,
   a message also lets the session read that map. A sentence beside the line says so, and a click on it takes that out.
+- If Claude Code runs in the project's folder and isn't connected with lopan, `f` shows a card that connects it with one click, says what
+  that changes in your Claude settings, and how to undo it. It can tell that on Linux; elsewhere the card comes with `i`.
+- On a project on another machine you can write to the Claude Code sessions that run there, and they answer in your window. It needs
+  `lopan-agent` 0.11 on that machine: copy lopan's whole folder there. If lopan doesn't find it, say where it is with the setting `remote.NAME.agent`
+  ([docs/remote.md](docs/remote.md#agents-on-the-other-machine)).
+- A message that still waits is delivered even if you close the window or the connection drops. Open the map again to see what waits, or to
+  take it back.
 - An agent can show you several places at once: the map goes to where all of them are in view and outlines them. `Esc` ends it, and a click
   on its line in the timeline brings them back. `lopan tell --focus` does it, too, with more than one `--at`.
 - An agent can read a map of something else than code that you have open, such as a running program or a cluster, once you click Allow
