@@ -3403,6 +3403,68 @@ static void test_line_keys(void) {
     free(c);
 }
 
+/* the other boxes are the same one: the search, a name, the list of pins */
+static void test_boxes(void) {
+    View *v = held_view();
+    Gfx g = measured(1300, 860);
+    View_Draw(v, &g, 1);
+    search_open(v);
+    View_Text(v, Str8Lit("m c"));
+    View_Key(v, VKey_Left, 0);
+    View_Text(v, Str8Lit("."));
+    View_Key(v, VKey_Left, VMod_Ctrl | VMod_Shift);
+    View_Key(v, VKey_Backspace, 0);
+    CHECK_STR(View_Typed(v), "c");
+    View_Key(v, 'z', VMod_Ctrl);
+    CHECK_STR(View_Typed(v), "m .c");
+    CHECK(v->hits_of == Str8Hash(View_Typed(v)) || v->hit_count == 0);
+    /* a click in it puts the cursor there, and a drag picks out */
+    View_Draw(v, &g, 2);
+    f32 a = v->query_caret.draw_x, y = v->query_caret.draw_y + 5, one = U(v, 13.5f) * 0.5f;
+    View_MouseDown(v, VButton_Left, a + one * 1.1f, y, 1, 0);
+    View_MouseMove(v, a + one * 3.9f, y);
+    View_MouseUp(v, VButton_Left, a + one * 3.9f, y);
+    TextBox b = query_box(v);
+    CHECK_STR(box_picked(&b), " .c");
+    View_MouseMove(v, a, y);
+    CHECK_STR(box_picked(&b), " .c"); /* let go */
+    View_Key(v, VKey_Escape, 0);
+
+    /* one name after another as long as it: each begins at its end, and nothing of the other comes back */
+    u32 names[] = { Idx_Find(v->ix, Str8Lit("m.c#a")), Idx_Find(v->ix, Str8Lit("m.c#b")) };
+    for (u32 i = 0; i < 2; i++) {
+        select_node(v, names[i]);
+        start_rename(v);
+        if (!v->searching)
+            break; /* (names can't be changed on this map) */
+        CHECK(v->query_caret.at == v->query_len);
+        View_Key(v, VKey_Home, 0);
+        View_Text(v, Str8Lit("x"));
+        View_Key(v, 'z', VMod_Ctrl);
+        View_Key(v, 'z', VMod_Ctrl);
+        CHECK_STR(View_Typed(v), i ? "b" : "a");
+        View_Key(v, VKey_Escape, 0);
+    }
+
+    list_open(v, b_true);
+    View_Text(v, Str8Lit("ac"));
+    View_Key(v, VKey_Left, 0);
+    View_Text(v, Str8Lit("b"));
+    CHECK_STR(Str8(v->list_query, v->list_len), "abc");
+    View_Key(v, VKey_Escape, 0);
+
+    /* longer than its room: what is in sight has the cursor, wherever it goes */
+    search_open(v);
+    for (u32 i = 0; i < 25; i++)
+        View_Text(v, Str8Lit("word "));
+    u32 const keys[] = { VKey_End, VKey_Home, VKey_Right, VKey_End, VKey_Left };
+    for (u32 i = 0; i < 100; i++) {
+        View_Key(v, keys[i / 20], i % 3 ? VMod_Ctrl : 0);
+        View_Draw(v, &g, 3 + i);
+        CHECK(v->caret.shown && v->caret.cursor >= 0 && v->caret.cursor <= v->caret.w);
+    }
+}
+
 /* lines as they are drawn: up and down in them, their ends, the pointer; and that the cursor is always in sight */
 static void test_line_rows(void) {
     View *v = held_view();
@@ -4818,6 +4880,7 @@ int main(void) {
     test_chat_in_log();
     test_line_keys();
     test_line_rows();
+    test_boxes();
     test_chat_blinks();
     test_wheel_kind();
     test_tabs_odd(arena);

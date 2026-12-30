@@ -381,11 +381,6 @@ b32 View_ChatWaits(View *v) {
 
 /* ---- the line ---- */
 
-internal TextBox chat_box(View *v) {
-    Chat *c = &v->chat;
-    return (TextBox){ c->text, &c->text_len, sizeof(c->text), &c->caret, b_true };
-}
-
 /* What goes along: what was selected when the first letter was written, and
  * after that only what the user selects. The selection moves by itself, too
  * (follow mode, an agent's `show`), and may go; the words are of what it was */

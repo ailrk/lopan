@@ -69,8 +69,8 @@ void View_MouseMove(View *v, f32 x, f32 y) {
         v->flying = b_false;
         return;
     }
-    TextBox line = chat_box(v);
-    if (box_drag(v, &line, x, y))
+    TextBox box;
+    if (box_with_keys(v, &box) && box_drag(v, &box, x, y))
         return;
     if (v->down) {
         if (v->mini_drag) {
@@ -303,12 +303,17 @@ internal void click_hot(View *v, Hot *h, f32 x, f32 y) {
     case Hot_Hit:
         hit_pick(v, h->arg);
         break;
-    case Hot_Search:
+    case Hot_Search: {
+        TextBox b = query_box(v);
+        if (v->searching) { /* it is typed into: the cursor goes there */
+            box_press(v, &b, x, y, v->down_clicks, (v->down_mods & VMod_Shift) != 0);
+            break;
+        }
         chat_line_leave(v);
         v->searching = b_true;
         v->prompt = Prompt_Search;
         run_search(v);
-        break;
+    } break;
     case Hot_Mini:
         v->down = b_true;
         v->mini_drag = b_true;
@@ -460,8 +465,9 @@ internal void take_mouseup(View *v, u32 button, f32 x, f32 y) {
         v->mid_pan = b_false;
         return;
     }
-    if (button == VButton_Left)
-        v->chat.caret.drag = b_false;
+    TextBox box;
+    if (button == VButton_Left && box_with_keys(v, &box))
+        box.c->drag = b_false;
     if (button != VButton_Left || !v->down)
         return;
     v->down = b_false;
@@ -680,17 +686,9 @@ internal void start_rename(View *v) {
     hold(v, &v->prompt_node, i);
     v->query_len = (u32)Min(n->name.size, sizeof(v->query));
     MemCopy(v->query, n->name.str, v->query_len);
+    TextBox b = query_box(v);
+    box_anew(&b);
     v->hit_count = 0;
-}
-
-/* Backspace in a line being typed: its last character (all of a UTF-8 one), or all of it */
-internal void text_back(u8 const *text, u32 *len, b32 all) {
-    if (all)
-        *len = 0;
-    while (*len && (text[*len - 1] & 0xc0) == 0x80)
-        (*len)--;
-    if (*len)
-        (*len)--;
 }
 
 /* a key while the list of pins or of places looked at is open */
@@ -714,16 +712,15 @@ internal void list_key(View *v, u32 key, u32 mods) {
         if (count)
             v->list_at = (v->list_at + count - 1) % count;
         break;
-    case VKey_Delete:
+    case VKey_Delete: /* (in what is typed there is Backspace) */
         if (v->pins_open && v->list_at < count)
             pin_remove(v, rows[v->list_at]);
         break;
-    case VKey_Backspace:
-        text_back(v->list_query, &v->list_len, mods & VMod_Ctrl);
-        v->list_at = 0;
-        break;
-    default:
-        break;
+    default: {
+        TextBox b = list_box(v);
+        if (box_key(v, &b, key, mods) == Box_Changed)
+            v->list_at = 0;
+    } break;
     }
 }
 
@@ -771,11 +768,6 @@ internal void prompt_key(View *v, u32 key, u32 mods) {
     case VKey_Enter:
         prompt_enter(v);
         break;
-    case VKey_Backspace:
-        text_back(v->query, &v->query_len, mods & VMod_Ctrl);
-        if (v->prompt == Prompt_Search)
-            run_search(v);
-        break;
     case VKey_Down:
     case VKey_Tab:
         hit_step(v, b_true);
@@ -783,12 +775,11 @@ internal void prompt_key(View *v, u32 key, u32 mods) {
     case VKey_Up:
         hit_step(v, b_false);
         break;
-    case 'v':
-        if (mods & VMod_Ctrl)
-            ask(v, VCmd_Paste);
-        break;
-    default:
-        break;
+    default: {
+        TextBox b = query_box(v);
+        if (box_key(v, &b, key, mods) == Box_Changed && v->prompt == Prompt_Search)
+            run_search(v);
+    } break;
     }
 }
 
@@ -964,21 +955,27 @@ internal void take_key(View *v, u32 key, u32 mods) {
     map_key(v, key, mods);
 }
 
-/* typed text added to a box, what is not a letter left out */
-internal void type_into(u8 *box, u32 *len, u32 cap, String8 s) {
+/* typed text put into a box of one line, what is not a letter left out */
+internal void type_into(View *v, TextBox *b, String8 s) {
+    ArenaTemp t = ScratchGet(0, 0);
+    String8 in = Str8(PushArrayNoZero(t.arena, u8, s.size + 1), 0);
+    usize room = b->room - (*b->len - box_picked(b).size);
     for (usize i = 0; i < s.size;) {
         /* a character whole, or not at all: a paste can be longer than the box */
         usize next = i + 1;
         while (next < s.size && (s.str[next] & 0xc0) == 0x80)
             next++;
-        if (*len + (next - i) > cap)
-            return;
+        if (in.size + (next - i) > room)
+            break;
         if (s.str[i] >= 0x20) {
-            MemCopy(box + *len, s.str + i, next - i);
-            *len += (u32)(next - i);
+            MemCopy(in.str + in.size, s.str + i, next - i);
+            in.size += next - i;
         }
         i = next;
     }
+    if (in.size)
+        box_put(v, b, in, b_true);
+    ScratchRelease(t);
 }
 
 /* a letter while the menu of grains is open: one by its number or first letter; anything else closes it */
@@ -1129,19 +1126,21 @@ internal void take_text(View *v, String8 s) {
     if (!v->ix)
         return;
     if (v->searching) {
-        type_into(v->query, &v->query_len, sizeof(v->query), s);
+        TextBox b = query_box(v);
+        type_into(v, &b, s);
         if (v->prompt == Prompt_Search)
             run_search(v);
         return;
     }
     if (v->pins_open || v->hist_open) {
-        type_into(v->list_query, &v->list_len, sizeof(v->list_query), s);
+        TextBox b = list_box(v);
+        type_into(v, &b, s);
         v->list_at = 0;
         return;
     }
     if (!v->help && !v->grain_menu && chat_text(v, s, b_true))
         return;
-    if (editor_find_text(v, s))
+    if (editor_value_text(v, s) || editor_find_text(v, s))
         return;
     if (s.size != 1)
         return;
@@ -1192,7 +1191,8 @@ void View_Paste(View *v, String8 s) {
     String8 line = first_line_with_text(s);
     if (!line.size)
         return;
-    b32 into_editor = v->editor.open && v->editor.focused && !v->editor.nothing && v->editor.find.typing;
+    b32 into_editor =
+        v->editor.open && v->editor.focused && !v->editor.nothing && (v->editor.find.typing || v->editor.cell.typing);
     if (!v->searching && !into_editor) {
         if (!map_has_keys(v))
             return;

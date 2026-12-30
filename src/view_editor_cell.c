@@ -86,6 +86,8 @@ internal void editor_value_begin(View *v) {
     v->editor.cell.in_panel = tx == &v->editor.panel.text;
     v->editor.pager.typing = b_false;
     v->editor.cell.value_len = v->editor.cell.why_len = 0;
+    TextBox b = value_box(v);
+    box_anew(&b);
     if (cell != editor_cur_cell(tx))
         editor_cursor_to(v, tx, (PagePos){ tx->page.cells[cell].line, tx->page.cells[cell].col });
     editor_show_cursor(v, tx); /* the text may have been scrolled away from it: what is changed is seen */
@@ -141,7 +143,7 @@ void View_Refused(View *v, String8 op, String8 why) {
 }
 
 /* a key while a value is typed: all of them are its */
-internal void editor_value_key(View *v, u32 key) {
+internal void editor_value_key(View *v, u32 key, u32 mods) {
     switch (key) {
     case VKey_Enter:
         editor_value_send(v);
@@ -150,13 +152,22 @@ internal void editor_value_key(View *v, u32 key) {
         v->editor.cell.typing = b_false;
         v->editor.cell.why_len = 0;
         break;
-    case VKey_Backspace:
-        v->editor.cell.why_len = 0;
-        text_back(v->editor.cell.value, &v->editor.cell.value_len, b_false);
-        break;
-    default:
-        break;
+    default: {
+        TextBox b = value_box(v);
+        if (box_key(v, &b, key, mods) == Box_Changed)
+            v->editor.cell.why_len = 0;
+    } break;
     }
+}
+
+/* text typed, or pasted, while a value is */
+internal b32 editor_value_text(View *v, String8 s) {
+    if (!v->editor.open || !v->editor.focused || !v->editor.cell.typing)
+        return b_false;
+    v->editor.cell.why_len = 0;
+    TextBox b = value_box(v);
+    type_into(v, &b, s);
+    return b_true;
 }
 
 /* ---- drawing ---- */
@@ -189,21 +200,16 @@ internal void draw_value_field(View *v, String8 old, f32 x, f32 base, f32 wide, 
     String8 value = Str8(v->editor.cell.value, v->editor.cell.value_len);
     Color ink = value_colour(v);
     f32 room = right - left - 2 * pad - adv;
-    /* what is typed last is what is seen, if there is no room for all of it */
-    while (value.size && (f32)text_places(value) * adv > room) {
-        value = Str8Skip(value, 1);
-        while (value.size && (value.str[0] & 0xc0) == 0x80)
-            value = Str8Skip(value, 1);
-    }
-    f32 typed = (f32)text_places(value) * adv;
+    f32 typed = Min((f32)text_places(value) * adv, room);
     f32 w = Min(Max(wide, typed + adv) + 2 * pad, right - left);
     f32 fx = Clamp(left, x - pad, right - w), top = base - fs - U(v, 3), h = fs * 1.35f + U(v, 6);
     g->rect(g->ctx, fx - frame, top - frame, w + 2 * frame, h + 2 * frame, ink);
     g->rect(g->ctx, fx, top, w, h, v->pal.panel);
     g->rect(g->ctx, fx, top, w, h, Fade(ink, 0.10f));
-    if (value.size) {
-        g->text(g->ctx, Font_Mono, fs, fx + pad, base, value, v->pal.ink, adv);
-    } else {
+    TextBox b = value_box(v);
+    b.adv = adv;
+    f32 at = box_draw_line(v, &b, fs, fx + pad, top, h, base, room, v->pal.ink) - fx - pad;
+    if (!value.size) {
         usize fits = old.size;
         while (fits && (f32)text_places(Str8Prefix(old, fits)) * adv > w - 2 * pad)
             do
@@ -211,8 +217,8 @@ internal void draw_value_field(View *v, String8 old, f32 x, f32 base, f32 wide, 
             while (fits && (old.str[fits] & 0xc0) == 0x80);
         g->text(g->ctx, Font_Mono, fs, fx + pad, base, Str8Prefix(old, fits), Fade(v->pal.dim, 0.55f), adv);
     }
-    if (fmod(v->now, 1.0) < 0.55) /* (as the other carets) */
-        g->rect(g->ctx, fx + pad + typed, top + U(v, 2), Max(2.0f, U(v, 2)), h - U(v, 4), ink);
+    if (caret_lit(v, &v->editor.cell.caret))
+        g->rect(g->ctx, fx + pad + at, top + U(v, 2), Max(2.0f, U(v, 2)), h - U(v, 4), ink);
     hot_add(v, fx - frame, top - frame, w + 2 * frame, h + 2 * frame, Hot_ValueField, 0);
     v->editor.cell.drawn = b_true;
 }

@@ -1056,7 +1056,7 @@ internal b32 editor_key(View *v, u32 key, u32 mods) {
         return b_true;
     }
     if (v->editor.cell.typing) {
-        editor_value_key(v, key);
+        editor_value_key(v, key, mods);
         return b_true;
     }
     if (v->editor.pager.typing && pager_typing_key(v, key))
@@ -1183,10 +1183,7 @@ internal b32 editor_char(View *v, u8 c) {
         return b_true;
     }
     if (v->editor.cell.typing) {
-        v->editor.cell.why_len = 0;
-        if (c >= 0x20 && v->editor.cell.value_len < sizeof(v->editor.cell.value))
-            v->editor.cell.value[v->editor.cell.value_len++] = c;
-        return b_true;
+        return b_true; /* (editor_value_text has had it) */
     }
     if (c == ' ' && v->editor.panel.focused && fold_toggle(v, v->editor.panel.text.cur.line))
         return b_true;
@@ -1275,9 +1272,13 @@ internal void editor_press_hot(View *v, Hot *h, f32 x, f32 y, u32 clicks) {
     case Hot_EditorTabStep:
         tab_step(v, h->arg ? 1 : -1);
         break;
-    case Hot_FindBox:
+    case Hot_FindBox: {
+        b32 typed = v->editor.find.typing;
         find_open(v);
-        break;
+        TextBox b = find_box(v);
+        if (typed)
+            box_press(v, &b, x, y, clicks, (v->down_mods & VMod_Shift) != 0);
+    } break;
     case Hot_FindOnly:
         find_only(v);
         break;

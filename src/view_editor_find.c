@@ -249,8 +249,11 @@ internal void find_open(View *v) {
     editor_value_drop(v);
     v->editor.focused = b_true;
     v->editor.panel.focused = v->editor.pager.typing = b_false;
-    if (!f->open)
+    if (!f->open) {
         f->len = 0;
+        TextBox b = find_box(v);
+        box_anew(&b);
+    }
     f->open = f->typing = b_true;
     f->start = v->editor.text.cur;
 }
@@ -286,12 +289,13 @@ internal b32 editor_find_text(View *v, String8 s) {
     EditorFind *f = &v->editor.find;
     if (!v->editor.open || !v->editor.focused || !f->typing)
         return b_false;
-    type_into(f->words, &f->len, sizeof(f->words), s);
+    TextBox b = find_box(v);
+    type_into(v, &b, s);
     find_changed(v);
     return b_true;
 }
 
-/* A key while the box has them; false if it is not its own. The arrows go
+/* A key while the box has them; false if it is not its own. Up and Down go
  * into the text, and take the keys along: the search stays, / is the way back */
 internal b32 find_key(View *v, u32 key, u32 mods) {
     EditorFind *f = &v->editor.find;
@@ -308,15 +312,6 @@ internal b32 find_key(View *v, u32 key, u32 mods) {
         find_go(v, v->editor.text.cur, (mods & VMod_Shift) ? -1 : 1);
         f->start = v->editor.text.cur;
         return b_true;
-    case VKey_Backspace:
-        text_back(f->words, &f->len, ctrl);
-        find_changed(v);
-        return b_true;
-    case 'v':
-        if (!ctrl)
-            return b_false;
-        ask(v, VCmd_Paste);
-        return b_true;
     case 'f': /* asked for where one is: all of it is typed anew */
         if (!ctrl)
             return b_false;
@@ -325,14 +320,15 @@ internal b32 find_key(View *v, u32 key, u32 mods) {
         return b_true;
     case VKey_Up:
     case VKey_Down:
-    case VKey_Left:
-    case VKey_Right:
-    case VKey_Home:
-    case VKey_End:
         f->typing = b_false;
         return b_false;
-    default:
-        return b_false;
+    default: {
+        TextBox b = find_box(v);
+        BoxDid did = box_key(v, &b, key, mods);
+        if (did == Box_Changed)
+            find_changed(v);
+        return did != Box_Not;
+    }
     }
 }
 
@@ -461,15 +457,16 @@ internal void draw_find(View *v, f32 x, f32 y, f32 w) {
         text_fit(v, Font_Sans, fs, label, room, &shown, cut, sizeof(cut));
         g->text(g->ctx, Font_Sans, fs, left + U(v, 8), base, shown, v->pal.dim, 0);
     }
-    while (words.size && g->text_width(g->ctx, Font_Mono, fs, words) > room) { /* its end is what is being typed */
-        words = Str8Skip(words, 1);
-        while (words.size && (words.str[0] & 0xc0) == 0x80)
-            words = Str8Skip(words, 1);
+    if (!f->typing || !v->editor.focused) {
+        u8 cut[200];
+        String8 shown;
+        text_fit(v, Font_Mono, fs, words, room, &shown, cut, sizeof(cut));
+        g->text(g->ctx, Font_Mono, fs, left + U(v, 6), base, shown, v->pal.ink, 0);
+        return;
     }
-    g->text(g->ctx, Font_Mono, fs, left + U(v, 6), base, words, v->pal.ink, 0);
-    if (f->typing && v->editor.focused)
-        g->rect(g->ctx, left + U(v, 6) + g->text_width(g->ctx, Font_Mono, fs, words) + 1, byy + U(v, 4), U(v, 1.5f),
-                bh - U(v, 8), v->pal.in);
+    TextBox b = find_box(v);
+    f32 at = box_draw_line(v, &b, fs, left + U(v, 6), byy + U(v, 4), bh - U(v, 8), base, room, v->pal.ink);
+    g->rect(g->ctx, at + 1, byy + U(v, 4), U(v, 1.5f), bh - U(v, 8), v->pal.in);
 }
 
 /* on a line of the page: what matches, the one the cursor is on more */

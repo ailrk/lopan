@@ -1749,7 +1749,7 @@ X
     check "find: a capital finds only itself; no line left is said, and nothing is changed there (got: $out)" '[ "$out" = "at 60 1|find 1 0 60 ENTRY | none on this page|at 60 1|find 1 1 0 zzz | none on this page|" ]'
     out=$(found "type /; type 5; key ctrl+l; key up; key up; key up")
     check "find: only matching lines, and the arrows go over the others (got: $out)" '[ "$out" = "at 56 1|find 0 1 15 5 | 13 of 16 on this page|" ]'
-    out=$(found "type /; type 5; key ctrl+l; key end; $turn 'after=66 75'; refresh")
+    out=$(found "type /; type 5; key ctrl+l; key down; key end; $turn 'after=66 75'; refresh")
     check "find: it goes on as the log grows, and the reader with it (got: $out)" '[ "$out" = "at 62 1|find 0 1 16 5 | 17 of 17 on this page|" ]'
     out=$(found "type /; type 7; key tab; wait 1; key shift+tab; wait 1; goto d/b.txt; wait 1; wait 1")
     check "find: it stays from tab to tab and box to box (got: $out)" 'echo "$out" | grep -q "^at 7 7.find 1 0 60 7 | 1 of 6|$"'

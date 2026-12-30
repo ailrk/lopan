@@ -93,6 +93,8 @@ internal void pin_note(View *v, u32 node) {
     v->query_len = k != NONE ? Min(v->pins[k].note_len, (u32)sizeof(v->query) - 1) : 0;
     if (v->query_len)
         MemCopy(v->query, v->pins[k].note, v->query_len);
+    TextBox b = query_box(v);
+    box_anew(&b);
 }
 
 void View_SetPins(View *v, String8 pins) {
@@ -449,6 +451,8 @@ internal void list_open(View *v, b32 pins) {
     v->hist_open = !pins;
     v->list_len = 0;
     v->list_at = 0;
+    TextBox b = list_box(v);
+    box_anew(&b);
 }
 
 /* the row Enter takes (or the one clicked): go there */
@@ -479,12 +483,11 @@ internal void draw_list(View *v) {
     f32 qy = y + U(v, 36), qh = U(v, 26);
     Gfx_Round(g, x + U(v, 12), qy, w - U(v, 24), qh, U(v, CORNER), v->pal.hover);
     f32 tx = x + U(v, 24);
-    if (v->list_len)
-        tx +=
-            g->text(g->ctx, Font_Sans, U(v, 13), tx, qy + qh * 0.68f, Str8(v->list_query, v->list_len), v->pal.ink, 0);
-    else
+    TextBox b = list_box(v);
+    if (!v->list_len)
         g->text(g->ctx, Font_Sans, U(v, 13), tx, qy + qh * 0.68f, TR("type to filter"), v->pal.dim, 0);
-    if (fmod(v->now, 1.0) < 0.55)
+    tx = box_draw_line(v, &b, U(v, 13), tx, qy + qh * 0.22f, qh * 0.56f, qy + qh * 0.68f, w - U(v, 48), v->pal.ink);
+    if (caret_lit(v, &v->list_caret))
         g->rect(g->ctx, tx + 1, qy + qh * 0.22f, Max(1, U(v, 1.5f)), qh * 0.56f, v->pal.ink);
     f32 ry = qy + qh + U(v, 6);
     if (!count) {
@@ -544,6 +547,8 @@ internal void pick_setting(View *v, u32 k) {
     v->prompt = Prompt_Setting;
     v->query_len = Min(v->settings[k].value_len, (u32)sizeof(v->query) - 1);
     MemCopy(v->query, v->settings[k].value, v->query_len);
+    TextBox b = query_box(v);
+    box_anew(&b);
     v->hit_count = 0;
 }
 

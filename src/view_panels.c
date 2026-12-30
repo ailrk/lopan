@@ -198,10 +198,11 @@ internal void draw_search(View *v) {
             text_fit(v, Font_Sans, fs, lead, w * 0.6f, &shown, cut, sizeof(cut));
             tx += g->text(g->ctx, Font_Sans, fs, tx, y + bh * 0.64f, shown, v->pal.dim, 0);
         }
-        String8 q = Str8(v->query, v->query_len);
-        f32 tw = g->text(g->ctx, Font_Sans, fs, tx, y + bh * 0.64f, q, v->pal.ink, 0);
-        if (fmod(v->now, 1.0) < 0.55)
-            g->rect(g->ctx, tx + tw + 1, y + bh * 0.25f, Max(1, U(v, 1.5f)), bh * 0.5f, v->pal.ink);
+        TextBox b = query_box(v);
+        f32 room = Max(U(v, 40), x + w - U(v, 14) - tx);
+        f32 at = box_draw_line(v, &b, fs, tx, y + bh * 0.25f, bh * 0.5f, y + bh * 0.64f, room, v->pal.ink);
+        if (caret_lit(v, &v->query_caret))
+            g->rect(g->ctx, at + 1, y + bh * 0.25f, Max(1, U(v, 1.5f)), bh * 0.5f, v->pal.ink);
         f32 ry = y + bh;
         if (finding && !v->query_len && v->hit_count)
             g->text(g->ctx, Font_Sans, U(v, 12),

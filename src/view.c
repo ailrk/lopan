@@ -329,6 +329,65 @@ typedef struct {
     u32 head_line;                /* a heading above what is in sight, which stands over the first row; 0: none */
 } EditorText;
 
+/* ---- a box that is typed into (view_line.c) ---- */
+
+/* a row of it as it is drawn: from where to where in the text; what stands between two rows is not drawn */
+typedef struct {
+    u32 at, end;
+} BoxRow;
+
+/* a change: this stood there, and now that does; and where the cursor was, and what was picked out */
+typedef struct {
+    u32 at, cur, from;
+    String8 out, in;
+} BoxStep;
+
+#define BOX_STEPS 200 /* so many can be taken back */
+
+typedef struct {
+    u32 at, from; /* the cursor; what is picked out is between it and `from`: the same, nothing is */
+    u32 len;      /* the text's length when it was last seen: another, and it is another text */
+    b32 tail;     /* at the end of a row where a word was broken, not at the beginning of the next */
+    b32 drag;     /* the button is held: the cursor follows the pointer */
+    b32 keeps_x;  /* going up and down, it stays this far to the right */
+    f32 x;
+    f64 moved;    /* when it last did */
+    u64 edits;    /* counted, for the rows */
+    Arena *arena; /* what can be taken back: `done` steps, and those after them on again */
+    BoxStep step[BOX_STEPS];
+    u32 done, steps;
+    b32 run; /* the last one goes on with the next letter */
+    Arena *rows_arena;
+    BoxRow *rows;
+    u32 row_count, top; /* the first one in sight */
+    u64 rows_edits;
+    f32 rows_w, rows_fs;
+    f32 draw_x, draw_y, draw_lh; /* where that was drawn */
+} Caret;
+
+/* whose text it is: made anew for each call */
+typedef struct {
+    u8 *text;
+    u32 *len;
+    u32 room;
+    Caret *c;
+    b32 many_lines; /* else it is one, which goes on past the box */
+    FontId font;
+    f32 adv; /* on a grid: how wide a place of it is, a wide letter having two; 0: it isn't */
+} TextBox;
+
+typedef enum {
+    Box_Not, /* a key it has no use for */
+    Box_Its,
+    Box_Changed /* ... and the text is another */
+} BoxDid;
+
+typedef struct {
+    b32 shown;
+    f32 x, y, w, h, cursor;
+    f64 moved; /* when it was, last */
+} CaretPlace;
+
 /* a new value being typed for a cell (view_editor_cell.c): e, on one the source says can be changed */
 typedef struct {
     b32 typing;
@@ -338,6 +397,7 @@ typedef struct {
     b32 drawn; /* its field stood in the text in this frame: else the foot says what is typed */
     u8 value[120];
     u32 value_len;
+    Caret caret; /* in it */
     /* the cell the value is for: its edit id as the source gave it when e was
      * pressed. That is what is written, wherever the cursor or the page is by Enter */
     u8 id[1024];
@@ -397,6 +457,7 @@ typedef struct {
     b32 only;   /* only the lines that match are shown */
     u8 words[120];
     u32 len;
+    Caret caret;   /* in them */
     PagePos start; /* where the cursor was when one began: other words are looked for from there */
     Arena *arena;  /* of what was found in the page shown */
     FindMatch *matches;
@@ -604,62 +665,6 @@ typedef struct {
     u8 about[160], low[48], high[48];
     u32 about_len, low_len, high_len;
 } ViewLayer;
-
-/* ---- a box that is typed into (view_line.c) ---- */
-
-/* a row of it as it is drawn: from where to where in the text; what stands between two rows is not drawn */
-typedef struct {
-    u32 at, end;
-} BoxRow;
-
-/* a change: this stood there, and now that does; and where the cursor was, and what was picked out */
-typedef struct {
-    u32 at, cur, from;
-    String8 out, in;
-} BoxStep;
-
-#define BOX_STEPS 200 /* so many can be taken back */
-
-typedef struct {
-    u32 at, from; /* the cursor; what is picked out is between it and `from`: the same, nothing is */
-    u32 len;      /* the text's length when it was last seen: another, and it is another text */
-    b32 tail;     /* at the end of a row where a word was broken, not at the beginning of the next */
-    b32 drag;     /* the button is held: the cursor follows the pointer */
-    b32 keeps_x;  /* going up and down, it stays this far to the right */
-    f32 x;
-    f64 moved;    /* when it last did */
-    u64 edits;    /* counted, for the rows */
-    Arena *arena; /* what can be taken back: `done` steps, and those after them on again */
-    BoxStep step[BOX_STEPS];
-    u32 done, steps;
-    b32 run; /* the last one goes on with the next letter */
-    Arena *rows_arena;
-    BoxRow *rows;
-    u32 row_count, top; /* the first one in sight */
-    u64 rows_edits;
-    f32 rows_w, rows_fs;
-    f32 draw_x, draw_y, draw_lh; /* where that was drawn */
-} Caret;
-
-/* whose text it is: made anew for each call */
-typedef struct {
-    u8 *text;
-    u32 *len;
-    u32 room;
-    Caret *c;
-    b32 many_lines;
-} TextBox;
-
-typedef enum {
-    Box_Not, /* a key it has no use for */
-    Box_Its,
-    Box_Changed /* ... and the text is another */
-} BoxDid;
-
-typedef struct {
-    b32 shown;
-    f32 x, y, w, h, cursor;
-} CaretPlace;
 
 /* ---- the log: what changed, what was said, what agents do (view_log.c) ---- */
 
@@ -966,6 +971,7 @@ struct View {
     /* what is typed into a list that is open (pins, history) narrows it; one row is the one Enter takes */
     u8 list_query[64];
     u32 list_len, list_at;
+    Caret list_caret;
     b32 hist_open;    /* the list of places looked at (h) */
     u32 mini_size;    /* the small map: 0 small, 1 big, 2 put away */
     b32 panel_folded; /* the lines and layers are out of the way, under their title */
@@ -1094,6 +1100,7 @@ struct View {
     b32 searching;
     u8 query[160];
     u32 query_len;
+    Caret query_caret;
     u32 hits[MAX_HITS], hit_count, hit_at;
     u64 hit_key; /* what stands at hit_at (hit_hold); 0: nothing */
     u64 hits_of; /* the words the list is of */
@@ -1323,6 +1330,10 @@ internal b32 editor_char(View *v, u8 c);
 internal b32 editor_find_asked(View *v);
 internal f32 choice_width(View *v, f32 fs, String8 name);
 internal b32 editor_find_text(View *v, String8 s);
+internal b32 editor_value_text(View *v, String8 s);
+internal void type_into(View *v, TextBox *b, String8 s);
+internal String8 box_picked(TextBox const *b);
+internal u32 text_places(String8 s);
 internal void find_again(View *v);
 internal void editor_value_drop(View *v);
 internal String8 write_id(Arena *arena, String8 op);
@@ -1343,10 +1354,15 @@ internal void draw_fold(View *v, EditorText *tx, LineDraw const *d, String8 line
 internal u32 editor_cell_of(EditorText *tx, String8 edit_id);
 internal void draw_value_field(View *v, String8 old, f32 x, f32 base, f32 wide, f32 adv, f32 left, f32 right);
 internal b32 editor_over(View *v, f32 x, f32 y, b32 *panel);
-internal void type_into(u8 *box, u32 *len, u32 cap, String8 s);
-internal void text_back(u8 const *text, u32 *len, b32 all);
-internal TextBox chat_box(View *v);
 /* view_line.c */
+internal b32 box_with_keys(View *v, TextBox *b);
+internal TextBox query_box(View *v);
+internal TextBox list_box(View *v);
+internal TextBox find_box(View *v);
+internal TextBox value_box(View *v);
+internal TextBox chat_box(View *v);
+internal b32 caret_lit(View *v, Caret const *c);
+internal f32 box_draw_line(View *v, TextBox *b, f32 fs, f32 x, f32 y, f32 h, f32 base, f32 room, Color ink);
 internal BoxDid box_key(View *v, TextBox *b, u32 key, u32 mods);
 internal b32 box_put(View *v, TextBox *b, String8 s, b32 typed);
 internal void box_anew(TextBox *b);
@@ -3314,8 +3330,8 @@ f64 View_NextChange(View *v, f64 now) {
     if (v->searching || v->pins_open || v->hist_open || v->editor.cell.typing || v->chat.typing || v->chat.blinks) {
         f64 f = fmod(now, 1.0);
         SOONER(f < BLINK_ON ? BLINK_ON - f : 1.0 - f);
-        if (v->chat.typing && now < v->chat.caret.moved + BLINK_ON)
-            SOONER(v->chat.caret.moved + BLINK_ON - now);
+        if (v->caret.shown && now < v->caret.moved + BLINK_ON) /* (while it moves it is there) */
+            SOONER(v->caret.moved + BLINK_ON - now);
     }
     SOONER(find_next(v, now));
     SOONER(panel_next(v, now));
@@ -3471,6 +3487,8 @@ void View_Search(View *v, String8 query) {
     v->prompt = Prompt_Search;
     v->query_len = (u32)Min(query.size, sizeof(v->query));
     MemCopy(v->query, query.str, v->query_len);
+    TextBox b = query_box(v);
+    box_anew(&b);
     v->hits_of = 0; /* a list of its own: from the top */
     run_search(v);
 }
@@ -3487,6 +3505,8 @@ internal void new_file_prompt(View *v, u32 node) {
     v->searching = b_true;
     v->prompt = Prompt_NewFile;
     v->query_len = 0;
+    TextBox b = query_box(v);
+    box_anew(&b);
     v->hit_count = 0;
 }
 

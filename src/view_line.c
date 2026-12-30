@@ -62,6 +62,45 @@ internal u32 text_word_prev(String8 s, u32 at) {
     return at;
 }
 
+/* ---- the boxes there are ---- */
+
+internal TextBox query_box(View *v) {
+    return (TextBox){ v->query, &v->query_len, sizeof(v->query), &v->query_caret, .font = Font_Sans };
+}
+internal TextBox list_box(View *v) {
+    return (TextBox){ v->list_query, &v->list_len, sizeof(v->list_query), &v->list_caret, .font = Font_Sans };
+}
+internal TextBox find_box(View *v) {
+    EditorFind *f = &v->editor.find;
+    return (TextBox){ f->words, &f->len, sizeof(f->words), &f->caret, .font = Font_Mono };
+}
+internal TextBox value_box(View *v) {
+    EditorCell *e = &v->editor.cell;
+    return (TextBox){ e->value, &e->value_len, sizeof(e->value), &e->caret, .font = Font_Mono };
+}
+internal TextBox chat_box(View *v) {
+    Chat *c = &v->chat;
+    return (TextBox){ c->text, &c->text_len, sizeof(c->text), &c->caret, .many_lines = b_true, .font = Font_Sans };
+}
+
+/* the one that is typed into now; false: none is */
+internal b32 box_with_keys(View *v, TextBox *b) {
+    b32 editor = v->editor.open && v->editor.focused;
+    if (v->searching)
+        *b = query_box(v);
+    else if (v->pins_open || v->hist_open)
+        *b = list_box(v);
+    else if (v->chat.typing)
+        *b = chat_box(v);
+    else if (editor && v->editor.cell.typing)
+        *b = value_box(v);
+    else if (editor && v->editor.find.typing)
+        *b = find_box(v);
+    else
+        return b_false;
+    return b_true;
+}
+
 /* ---- the text and its cursor ---- */
 
 internal String8 box_text(TextBox const *b) {
@@ -162,8 +201,9 @@ internal void box_change(View *v, TextBox *b, u32 from, u32 to, String8 in, b32 
             MemMove(c->step, c->step + 1, sizeof(c->step[0]) * (BOX_STEPS - 1));
             c->done--;
         }
-        c->step[c->done++] =
-            (BoxStep){ .at = from, .out = Str8Copy(c->arena, out), .in = Str8Copy(c->arena, in), .cur = c->at, .from = c->from };
+        c->step[c->done++] = (BoxStep){
+            .at = from, .out = Str8Copy(c->arena, out), .in = Str8Copy(c->arena, in), .cur = c->at, .from = c->from
+        };
         c->steps = c->done;
     }
     box_splice(b, from, to, in);
@@ -219,7 +259,9 @@ internal BoxRow *box_rows(View *v, TextBox *b, f32 fs, f32 w, u32 *count) {
     BoxRow *rows = PushArrayNoZero(c->rows_arena, BoxRow, s.size + 2); /* (a line has a character, or ends one) */
     u8 *style = PushArray(c->rows_arena, u8, s.size + 1);
     u32 n = 0;
-    for (usize at = 0;;) {
+    if (!b->many_lines)
+        rows[n++] = (BoxRow){ 0, (u32)s.size };
+    for (usize at = 0; b->many_lines;) {
         usize end = at;
         while (end < s.size && s.str[end] != '\n')
             end++;
@@ -241,6 +283,11 @@ internal BoxRow *box_rows(View *v, TextBox *b, f32 fs, f32 w, u32 *count) {
     return rows;
 }
 
+/* how wide a piece of it is */
+internal f32 box_width(View *v, TextBox const *b, String8 s) {
+    return b->adv > 0 ? (f32)text_places(s) * b->adv : v->g->text_width(v->g->ctx, b->font, b->c->rows_fs, s);
+}
+
 /* the row a place stands on: where a word was broken, the end of one is the beginning of the next (`tail`: the end is meant) */
 internal u32 box_row_of(BoxRow const *rows, u32 count, u32 at, b32 tail) {
     u32 k = 0;
@@ -250,7 +297,7 @@ internal u32 box_row_of(BoxRow const *rows, u32 count, u32 at, b32 tail) {
 }
 
 internal f32 box_x(View *v, TextBox const *b, BoxRow row, u32 at) {
-    return md_width(v, b->c->rows_fs, Str8Substr(box_text(b), row.at, Clamp(row.at, at, row.end)), Md_Plain);
+    return box_width(v, b, Str8Substr(box_text(b), row.at, Clamp(row.at, at, row.end)));
 }
 
 /* the place on a row nearest to x */
@@ -351,7 +398,7 @@ internal BoxDid box_letter(View *v, TextBox *b, u32 key, u32 mods) {
     case 'c':
     case 'x':
         if (c->at == c->from)
-            return Box_Its;
+            return Box_Not;
         command(v, VCmd_Copy, Str8(0, 0), 0, box_picked(b));
         return key == 'x' ? box_rub(v, b, b_true, 0) : Box_Its;
     case 'v':
@@ -413,7 +460,7 @@ internal u32 box_under(View *v, TextBox *b, f32 x, f32 y, b32 *tail) {
     u32 n;
     BoxRow *rows = box_rows(v, b, c->rows_fs, c->rows_w, &n);
     i32 k = (i32)c->top + (i32)floorf((y - c->draw_y) / Max(1, c->draw_lh));
-    k = Clamp(0, k, (i32)n - 1);
+    k = b->many_lines ? Clamp(0, k, (i32)n - 1) : 0;
     u32 at = box_at_x(v, b, rows[k], x - c->draw_x);
     *tail = at == rows[k].end;
     return at;
@@ -471,6 +518,42 @@ internal void box_scroll(Caret *c, BoxRow const *rows, u32 count, u32 most) {
     c->top = Min(c->top, count > most ? count - most : 0);
 }
 
+/* it goes on and off; while it moves it is there */
+internal b32 caret_lit(View *v, Caret const *c) {
+    return blink_on(v) || v->now - c->moved < BLINK_ON;
+}
+
+/* One line in `room`, from x, its box from y and h high: as much of it as there is room for, the cursor in it, and what is
+ * picked out. Where the cursor stands: whose box it is draws that */
+internal f32 box_draw_line(View *v, TextBox *b, f32 fs, f32 x, f32 y, f32 h, f32 base, f32 room, Color ink) {
+    Gfx *g = v->g;
+    Caret *c = b->c;
+    u32 n;
+    box_rows(v, b, fs, 0, &n);
+    String8 s = box_text(b);
+    /* `top` is the first letter in sight: no further on than the cursor, and none left out that there is room for */
+    u32 from = Min(c->top, c->at), to = (u32)s.size;
+    while (from < c->at && box_width(v, b, Str8Substr(s, from, c->at)) > room)
+        from = text_next(s, from);
+    while (from && box_width(v, b, Str8Skip(s, text_prev(s, from))) <= room)
+        from = text_prev(s, from);
+    while (to > c->at && box_width(v, b, Str8Substr(s, from, to)) > room)
+        to = text_prev(s, to);
+    c->top = from;
+    u32 first = Clamp(from, box_first(c), to), last = Clamp(from, box_last(c), to);
+    if (first < last) {
+        f32 left = box_width(v, b, Str8Substr(s, from, first)), w = box_width(v, b, Str8Substr(s, first, last));
+        g->rect(g->ctx, x + left, y, w, h, Fade(v->pal.in, 0.22f));
+    }
+    g->text(g->ctx, b->font, fs, x, base, Str8Substr(s, from, to), ink, b->adv);
+    f32 cursor = box_width(v, b, Str8Substr(s, from, c->at));
+    c->draw_x = x - box_width(v, b, Str8Prefix(s, from));
+    c->draw_y = y;
+    c->draw_lh = h;
+    v->caret = (CaretPlace){ b_true, x, y, room, h, cursor, c->moved };
+    return x + cursor;
+}
+
 /* `most` rows of it, each lh high, the first at y: what is picked out, the words, and while it has the keys the cursor */
 internal void box_draw(View *v, TextBox *b, f32 fs, f32 x, f32 y, f32 w, f32 lh, u32 most, b32 keys) {
     Gfx *g = v->g;
@@ -491,12 +574,13 @@ internal void box_draw(View *v, TextBox *b, f32 fs, f32 x, f32 y, f32 w, f32 lh,
             b32 on = last > row.end && row.end < s.size && s.str[row.end] == '\n'; /* its end, too */
             g->rect(g->ctx, x + from, ry, to - from + (on ? U(v, 4) : 0), lh, Fade(v->pal.in, keys ? 0.22f : 0.12f));
         }
-        g->text(g->ctx, Font_Sans, fs, x, ry + lh * 0.78f, Str8Substr(s, row.at, row.end), keys ? v->pal.ink : v->pal.dim,
-                0);
+        g->text(g->ctx, Font_Sans, fs, x, ry + lh * 0.78f, Str8Substr(s, row.at, row.end),
+                keys ? v->pal.ink : v->pal.dim, 0);
         if (keys && k == cur) {
-            f32 cx = x + (s.size ? box_x(v, b, row, c->at) - U(v, 0.75f) : -U(v, 2.5f)); /* (empty: before what stands there pale) */
-            v->caret = (CaretPlace){ b_true, x, ry, w, lh, cx - x };
-            if (blink_on(v) || v->now - c->moved < BLINK_ON) /* (while it moves it is there) */
+            f32 cx = x + (s.size ? box_x(v, b, row, c->at) - U(v, 0.75f)
+                                 : -U(v, 2.5f)); /* (empty: before what stands there pale) */
+            v->caret = (CaretPlace){ b_true, x, ry, w, lh, cx - x, c->moved };
+            if (caret_lit(v, c))
                 g->rect(g->ctx, cx, ry + U(v, 1), Max(2.0f, U(v, 1.5f)), lh - U(v, 1), v->pal.ink);
         }
     }
