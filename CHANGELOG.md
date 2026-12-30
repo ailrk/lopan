@@ -57,6 +57,8 @@ For programs that draw their own map, all of it optional: `MISSING` in the answe
 
 ### Changed
 
+- Installed with nix on Linux, lopan is dark now if your desktop is, as it was always meant to be. To keep it light, press `,` and set
+  `theme` to `light`, or start it with `--light` for once.
 - What reads a folder of code is a program of its own now, `lopan-code`. The window, the commands and `lopan-agent` start it and ask it, for
   a folder on your machine as for one on another. It lies beside `lopan` in every package; if you copy lopan to another machine by hand,
   copy the whole folder: without `lopan-code` no folder of code opens, and `lopan-ts` and `lang/` read the languages. If `lopan-code` ends,
@@ -142,8 +144,8 @@ For programs that draw their own map, all of it optional: `MISSING` in the answe
 - The line with an agent's steps is cut at its end, no longer in the middle of its first word.
 - `lopan tell` says so when the place is not a directory; the message went nowhere.
 - Ctrl+O on a desktop that has no dialog for folders says so, and what is missing. Nothing happened.
-- Installed with nix, lopan didn't reach the desktop on Linux: Ctrl+O showed no dialog unless zenity was there, the window was light on a
-  dark desktop, and fcitx didn't work under some Wayland desktops.
+- Installed with nix, lopan didn't reach the desktop on Linux: Ctrl+O showed no dialog unless zenity was there, a dark desktop wasn't seen
+  (above, under Changed), and fcitx wasn't asked under some Wayland desktops.
 
 ## 0.10.1
 
