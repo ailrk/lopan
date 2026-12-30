@@ -69,6 +69,9 @@ void View_MouseMove(View *v, f32 x, f32 y) {
         v->flying = b_false;
         return;
     }
+    TextBox line = chat_box(v);
+    if (box_drag(v, &line, x, y))
+        return;
     if (v->down) {
         if (v->mini_drag) {
             mini_move(v, x, y);
@@ -409,6 +412,7 @@ internal void take_mousedown(View *v, u32 button, f32 x, f32 y, u32 clicks, u32 
     if (reader_press(v, hot_at(v, x, y)))
         return; /* (whatever else is open stays as it is) */
     v->down_clicks = clicks;
+    v->down_mods = mods;
     editor_click_focus(v, hot_at(v, x, y)); /* the editor keeps the keys while it is what is clicked */
     /* the line keeps the keys while the chat is what is clicked; elsewhere they are the map's again, and the words stay */
     if ((v->editor.open && v->editor.focused) || surface_at(v, x, y) != v->surface.log)
@@ -456,6 +460,8 @@ internal void take_mouseup(View *v, u32 button, f32 x, f32 y) {
         v->mid_pan = b_false;
         return;
     }
+    if (button == VButton_Left)
+        v->chat.caret.drag = b_false;
     if (button != VButton_Left || !v->down)
         return;
     v->down = b_false;
@@ -1133,7 +1139,7 @@ internal void take_text(View *v, String8 s) {
         v->list_at = 0;
         return;
     }
-    if (!v->help && !v->grain_menu && chat_text(v, s))
+    if (!v->help && !v->grain_menu && chat_text(v, s, b_true))
         return;
     if (editor_find_text(v, s))
         return;
@@ -1180,7 +1186,7 @@ void View_Paste(View *v, String8 s) {
     if (!v->ix)
         return;
     if (v->chat.typing && !v->searching) {
-        chat_text(v, s);
+        chat_text(v, s, b_false);
         return;
     }
     String8 line = first_line_with_text(s);

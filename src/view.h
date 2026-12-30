@@ -248,6 +248,10 @@ void View_WheelAcross(View *v, f32 x, f32 y, f32 dx); /* sideways: only the edit
 void View_ZoomBy(View *v, f32 x, f32 y, f64 factor);  /* at once, the point (x, y) staying put: a pinch */
 void View_PanBy(View *v, f32 dx, f32 dy);
 void View_MouseCancel(View *v); /* the button is no longer down, and it was no click (a second finger came) */
+/* a Mac's keys in a box that is typed into, as the others' (cmd: it is held) */
+void View_MacKey(u32 *key, u32 *mods, b32 cmd);
+/* where the cursor of the box typed into was drawn, for an input method; false: nothing is typed into */
+b32 View_CaretAt(View *v, f32 *x, f32 *y, f32 *w, f32 *h, f32 *cursor);
 void View_Key(View *v, u32 key, u32 mods);
 void View_Text(View *v, String8 utf8);
 void View_Paste(View *v,

@@ -78,7 +78,9 @@ Under the search box, the log of follow mode has a line to write in. Press
 `i`, choose one of the agents' sessions, and write:
 
 - **Enter** sends, **Shift+Enter** starts a new line, **Esc** leaves the
-  line and keeps the words.
+  line and keeps the words. The arrows, **Home**, **End**, **Ctrl** with them
+  for words, **Shift** to select, **Ctrl+Z** and the mouse work as in any
+  text box.
 - What you have selected goes along ("about `pack.c`"); the × leaves it out.
 - While you write to a session, only that one talks in the log. The others
   are a number at its top, in red when one waits for your yes. Click it, or

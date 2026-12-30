@@ -50,8 +50,10 @@ typedef struct {
     SDL_Window *window;
     SDL_Renderer *renderer;
     Gfx *gfx;
-    char *copied; /* a script has no clipboard: what would have gone there */
-    b32 dirty;    /* the picture is not what is on the screen: draw */
+    char *copied;      /* a script has no clipboard: what would have gone there */
+    SDL_Rect caret_at; /* as the system was told last */
+    int caret_in;
+    b32 dirty; /* the picture is not what is on the screen: draw */
     /* the inbox (docs/inbox.md): messages from other programs, watched like the files */
     String8 inbox_path;
     u64 inbox_at; /* read up to here */
@@ -1524,6 +1526,11 @@ internal void handle_key(App *a, SDL_KeyboardEvent *k) {
     }
     u32 key = view_key(k->key, mods);
     if (a->proj) {
+#ifdef __APPLE__
+        f32 at[5];
+        if (View_CaretAt(a->view, &at[0], &at[1], &at[2], &at[3], &at[4]))
+            View_MacKey(&key, &mods, (a->mods & SDL_KMOD_GUI) != 0);
+#endif
         if (key != VKey_None)
             View_Key(a->view, key, mods);
         return;
@@ -1802,6 +1809,20 @@ internal void app_work(App *a) {
     }
 }
 
+/* an input method (Chinese, Japanese) opens at the cursor of what is typed into */
+internal void caret_follow(App *a) {
+    f32 x, y, w, h, cursor, d = a->density;
+    if (!a->proj || !View_CaretAt(a->view, &x, &y, &w, &h, &cursor))
+        return;
+    SDL_Rect at = { (int)(x / d), (int)(y / d), (int)(w / d), (int)(h / d) };
+    int in = (int)(cursor / d);
+    if (in == a->caret_in && !memcmp(&at, &a->caret_at, sizeof(at)))
+        return;
+    a->caret_at = at;
+    a->caret_in = in;
+    SDL_SetTextInputArea(a->window, &at, in);
+}
+
 /* a frame, if anything changed and someone can see it */
 internal void app_frame(App *a) {
     if (!a->dirty && !app_moving(a))
@@ -1811,6 +1832,7 @@ internal void app_frame(App *a) {
     if (SDL_GetWindowFlags(a->window) & (SDL_WINDOW_MINIMIZED | SDL_WINDOW_OCCLUDED | SDL_WINDOW_HIDDEN))
         return;
     draw(a);
+    caret_follow(a);
     SDL_RenderPresent(a->renderer);
     fetch_wanted(a); /* what that frame lacked: drawn again when it comes */
 }

@@ -188,24 +188,30 @@ internal b32 sc_search(ScriptArgs *s) {
 
 /* keys: a name (escape, enter, ...), shift+ or ctrl+ before it or not, ctrl+x, or space (which types) */
 internal b32 sc_key(ScriptArgs *s) {
+    static struct {
+        char const *name;
+        u32 mod;
+    } const held[] = { { "ctrl+", VMod_Ctrl }, { "shift+", VMod_Shift }, { "alt+", VMod_Alt } };
     String8 r = s->rest;
-    if (r.size == 6 && Str8HasPrefix(r, Str8Lit("ctrl+")))
-        View_Key(s->a->view, r.str[5], VMod_Ctrl);
-    else if (Str8HasPrefix(r, Str8Lit("ctrl+")))
-        View_Key(s->a->view, key_named(Str8Skip(r, 5)), VMod_Ctrl);
-    else if (Str8Match(r, Str8Lit("space")))
+    u32 mods = 0;
+    for (u32 i = 0; i < ArrayCount(held); i++)
+        if (Str8HasPrefix(r, Str8C(held[i].name))) {
+            r = Str8Skip(r, strlen(held[i].name));
+            mods |= held[i].mod;
+            i = ~0u; /* another may follow, in any order */
+        }
+    if (Str8Match(r, Str8Lit("space")))
         View_Text(s->a->view, Str8Lit(" "));
-    else if (Str8HasPrefix(r, Str8Lit("alt+")))
-        View_Key(s->a->view, key_named(Str8Skip(r, 4)), VMod_Alt);
-    else if (Str8HasPrefix(r, Str8Lit("shift+")))
-        View_Key(s->a->view, key_named(Str8Skip(r, 6)), VMod_Shift);
     else
-        View_Key(s->a->view, key_named(r), 0);
+        View_Key(s->a->view, r.size == 1 && (mods & VMod_Ctrl) ? r.str[0] : key_named(r), mods);
     return b_true;
 }
 internal b32 sc_type(ScriptArgs *s) {
-    for (usize i = 0; i < s->rest.size; i++)
-        View_Text(s->a->view, Str8(s->rest.str + i, 1));
+    for (usize i = 0, next; i < s->rest.size; i = next) { /* a character at a time */
+        for (next = i + 1; next < s->rest.size && (s->rest.str[next] & 0xc0) == 0x80;)
+            next++;
+        View_Text(s->a->view, Str8Substr(s->rest, i, next));
+    }
     return b_true;
 }
 

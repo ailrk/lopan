@@ -3241,6 +3241,255 @@ static void test_chat_reads(void) {
           !View_ReaderGiven(v, 10));
 }
 
+/* ---- a box that is typed into (src/view_line.c) ---- */
+
+static void typed(View *v, TextBox *b, char const *s) {
+    for (; *s; s++)
+        CHECK(box_put(v, b, Str8((u8 *)s, 1), b_true));
+}
+
+/* the text, with | where the cursor is, and [ where the picking began */
+static char const *shows(TextBox const *b) {
+    static char out[600];
+    u32 n = 0;
+    for (u32 i = 0; i <= *b->len; i++) {
+        if (i == b->c->from && b->c->from != b->c->at)
+            out[n++] = '[';
+        if (i == b->c->at)
+            out[n++] = '|';
+        if (i < *b->len)
+            out[n++] = (char)b->text[i];
+    }
+    out[n] = 0;
+    return out;
+}
+#define SHOWS(want) CHECK_STR(Str8C(shows(&b)), want)
+
+static void test_line_keys(void) {
+    View *v = held_view();
+    u8 text[40];
+    u32 len = 0;
+    Caret *c = calloc(1, sizeof(*c));
+    TextBox b = { text, &len, sizeof(text), c, b_false };
+    enum {
+        S = VMod_Shift,
+        C = VMod_Ctrl
+    };
+
+    /* empty: no key does anything, nor breaks anything */
+    u32 const all[] = {
+        VKey_Left, VKey_Right, VKey_Home, VKey_End, VKey_Backspace, VKey_Delete, 'a', 'c', 'x', 'z', 'y'
+    };
+    for (u32 i = 0; i < ArrayCount(all); i++)
+        for (u32 mods = 0; mods < 8; mods++) {
+            box_key(v, &b, all[i], mods);
+            CHECK(!len && !c->at && !c->from);
+        }
+
+    typed(v, &b, "one two");
+    SHOWS("one two|");
+    box_key(v, &b, VKey_Left, C);
+    SHOWS("one |two");
+    box_key(v, &b, VKey_Left, 0);
+    typed(v, &b, ", x_1");
+    SHOWS("one, x_1| two");
+    box_key(v, &b, VKey_Left, C);
+    SHOWS("one, |x_1 two");
+    box_key(v, &b, VKey_Left, C);
+    SHOWS("|one, x_1 two");
+    box_key(v, &b, VKey_Left, C);
+    box_key(v, &b, VKey_Left, 0);
+    SHOWS("|one, x_1 two");
+    box_key(v, &b, VKey_Right, C);
+    SHOWS("one|, x_1 two");
+    box_key(v, &b, VKey_Right, C | S);
+    SHOWS("one[, x_1| two");
+    box_key(v, &b, VKey_Left, S);
+    SHOWS("one[, x_|1 two");
+    box_key(v, &b, VKey_Left, 0); /* what was picked is let go, at its beginning */
+    SHOWS("one|, x_1 two");
+    box_key(v, &b, VKey_End, S);
+    box_key(v, &b, VKey_Home, S); /* picked the other way */
+    SHOWS("|one[, x_1 two");
+    CHECK_STR(box_picked(&b), "one");
+    typed(v, &b, "ab"); /* in its place */
+    SHOWS("ab|, x_1 two");
+    CHECK(box_key(v, &b, 'z', C) == Box_Changed);
+    SHOWS("a|, x_1 two"); /* (what took the place of the picked is a step of its own) */
+    box_key(v, &b, 'z', C);
+    SHOWS("|one[, x_1 two");
+    box_key(v, &b, 'z', C | S);
+    box_key(v, &b, 'y', C);
+    SHOWS("ab|, x_1 two");
+    CHECK(box_key(v, &b, 'y', C) == Box_Its);
+    box_key(v, &b, VKey_Delete, C);
+    SHOWS("ab| two");
+    box_key(v, &b, VKey_End, 0);
+    box_key(v, &b, VKey_Backspace, C);
+    SHOWS("ab |");
+    box_key(v, &b, VKey_Backspace, 0);
+    box_key(v, &b, VKey_Backspace, 0);
+    SHOWS("a|");
+    box_key(v, &b, 'z', C); /* rubbed out in one go: one step (from the word on) */
+    SHOWS("ab two|");
+    box_key(v, &b, 'a', C);
+    SHOWS("[ab two|");
+    CHECK(box_key(v, &b, 'c', C) == Box_Its &&
+          v->cmds[(v->cmd_head + v->cmd_count - 1) % ArrayCount(v->cmds)].kind == VCmd_Copy);
+    CHECK(box_key(v, &b, 'x', C) == Box_Changed && !len);
+    box_key(v, &b, 'z', C);
+    SHOWS("[ab two|");
+    CHECK(box_key(v, &b, VKey_Up, 0) == Box_Not && box_key(v, &b, VKey_Enter, 0) == Box_Not &&
+          box_key(v, &b, 'f', C) == Box_Not);
+
+    /* characters of several bytes, and an accent that stands on its letter: never inside one */
+    len = 0;
+    CHECK(box_put(v, &b,
+                  Str8Lit("a\xc3\xa9\xe4\xb8\xad"
+                          "e\xcc\x81\xf0\x9f\x98\x80z"),
+                  b_false));
+    u32 const at[] = { 0, 1, 3, 6, 9, 13, 14 };
+    for (u32 i = ArrayCount(at); i-- > 1;) {
+        CHECK(c->at == at[i]);
+        box_key(v, &b, VKey_Left, 0);
+    }
+    for (u32 i = 0; i < ArrayCount(at); i++) {
+        CHECK(c->at == at[i]);
+        box_key(v, &b, VKey_Right, 0);
+    }
+    for (u32 i = ArrayCount(at) - 1; i-- > 0;) {
+        box_key(v, &b, VKey_Backspace, 0);
+        CHECK(len == at[i]);
+    }
+
+    /* full: all of it or nothing, and what is picked out makes room */
+    len = 0;
+    CHECK(box_put(v, &b, Str8Lit("0123456789012345678901234567890123456789"), b_false) && len == sizeof(text));
+    CHECK(!box_put(v, &b, Str8Lit("x"), b_true) && len == sizeof(text));
+    box_key(v, &b, VKey_Home, 0);
+    box_key(v, &b, VKey_Right, S);
+    CHECK(!box_put(v, &b, Str8Lit("xy"), b_true) && box_put(v, &b, Str8Lit("x"), b_true) && len == sizeof(text));
+
+    /* set by someone else: the cursor at its end, and nothing of the other text is taken back into it */
+    MemCopy(text, "other", 5);
+    len = 5;
+    CHECK(box_key(v, &b, 'z', C) == Box_Its);
+    SHOWS("other|");
+
+    /* the keys of a Mac */
+    struct {
+        u32 key, mods;
+        b32 cmd;
+        u32 is, with;
+    } const mac[] = { { VKey_Left, VMod_Alt, 0, VKey_Left, C },
+                      { VKey_Left, C, 1, VKey_Home, 0 },
+                      { VKey_Right, C | S, 1, VKey_End, S },
+                      { VKey_Up, C, 1, VKey_Home, C },
+                      { VKey_Backspace, VMod_Alt, 0, VKey_Backspace, C },
+                      { 'a', C, 1, 'a', C },
+                      { VKey_Backspace, C, 1, VKey_Backspace, C | VMod_Alt },
+                      { VKey_Left, C, 0, VKey_Left, C } };
+    for (u32 i = 0; i < ArrayCount(mac); i++) {
+        u32 key = mac[i].key, mods = mac[i].mods;
+        View_MacKey(&key, &mods, mac[i].cmd);
+        CHECK(key == mac[i].is && mods == mac[i].with);
+    }
+    len = 0;
+    typed(v, &b, "one two");
+    box_key(v, &b, VKey_Left, 0);
+    box_key(v, &b, VKey_Backspace, C | VMod_Alt);
+    SHOWS("|o");
+    box_free(c);
+    free(c);
+}
+
+/* lines as they are drawn: up and down in them, their ends, the pointer; and that the cursor is always in sight */
+static void test_line_rows(void) {
+    View *v = held_view();
+    u8 text[400];
+    u32 len = 0;
+    Caret *c = calloc(1, sizeof(*c));
+    TextBox b = { text, &len, sizeof(text), c, b_true };
+    Gfx g = measured(1300, 860);
+    v->g = &g;
+    enum {
+        S = VMod_Shift,
+        C = VMod_Ctrl
+    };
+    /* (a letter is 5 wide: 10 a row) */
+#define DRAW(most) box_draw(v, &b, 10, 100, 200, 50, 20, most, b_true)
+    CHECK(box_put(v, &b, Str8Lit("one two three\n\nabcdefghijklmnop\nend"), b_false));
+    DRAW(10);
+    u32 n;
+    BoxRow *r = box_rows(v, &b, 10, 50, &n);
+    BoxRow const want[] = { { 0, 7 }, { 8, 13 }, { 14, 14 }, { 15, 25 }, { 25, 31 }, { 32, 35 } };
+    CHECK(n == ArrayCount(want) && MemMatch(r, want, sizeof(want)));
+    u32 const ups[] = { 28, 18, 14, 11, 3, 0, 0 }; /* 3 in, all the way; before the first: its beginning */
+    for (u32 i = 0; i < ArrayCount(ups); i++) {
+        box_key(v, &b, VKey_Up, 0);
+        CHECK(c->at == ups[i]);
+    }
+    for (u32 i = 0; i < 10; i++)
+        box_key(v, &b, VKey_Down, 0);
+    CHECK(c->at == len);
+    /* the ends of a row, where a word was broken too */
+    box_go(v, &b, 17, b_false);
+    box_key(v, &b, VKey_End, 0);
+    CHECK(c->at == 25 && box_row_of(r, n, c->at, c->tail) == 3);
+    box_key(v, &b, VKey_Home, S);
+    CHECK(c->at == 15 && c->from == 25);
+    box_key(v, &b, VKey_End, C);
+    CHECK(c->at == len);
+    box_key(v, &b, VKey_Home, C | S);
+    CHECK(!c->at && c->from == len);
+    /* the pointer: between two letters, right of a line, over and under all; held, twice, three times */
+    DRAW(10);
+    box_press(v, &b, 100 + 11, 200 + 5, 1, b_false);
+    CHECK(c->at == 2 && c->drag);
+    CHECK(box_drag(v, &b, 100 + 14, 200 + 25) && c->at == 11 && c->from == 2);
+    CHECK(box_drag(v, &b, 900, 900) && c->at == len && box_drag(v, &b, -900, -900) && !c->at && c->from == 2);
+    box_press(v, &b, 100 + 22, 200 + 5, 2, b_false);
+    CHECK_STR(box_picked(&b), "two");
+    box_press(v, &b, 100 + 22, 200 + 5, 3, b_false);
+    CHECK_STR(box_picked(&b), "one two three");
+    box_press(v, &b, 100, 200, 1, b_true); /* with Shift: from where the picking began */
+    CHECK(!c->at && !c->from);
+    /* two rows in sight: the cursor's is one of them, whatever is done */
+    u64 x = 88172645463325252ull;
+    u32 const keys[] = { VKey_Left, VKey_Right,     VKey_Up,     VKey_Down, VKey_Home,
+                         VKey_End,  VKey_Backspace, VKey_Delete, 'z',       'y' };
+    for (u32 i = 0; i < 20000; i++) {
+        x ^= x << 13, x ^= x >> 7, x ^= x << 17;
+        char const *in[] = { "a", " ", "\n", "\xc3\xa9", "word ", "\xe4\xb8\xad", "longerthanarow", "e\xcc\x81" };
+        if (x % 3)
+            box_key(v, &b, keys[(x >> 8) % ArrayCount(keys)], (u32)(x >> 20) % 4);
+        else
+            box_put(v, &b, Str8C(in[(x >> 8) % ArrayCount(in)]), (x >> 30) % 2);
+        v->caret.shown = b_false;
+        DRAW(2);
+        CHECK(v->caret.shown && v->caret.y >= 200 && v->caret.y <= 220);
+        CHECK(c->at <= len && c->from <= len && len <= sizeof(text));
+        CHECK((c->at == len || (text[c->at] & 0xc0) != 0x80) && (c->from == len || (text[c->from] & 0xc0) != 0x80));
+    }
+    /* taken back to the first, and on again to the last, it is the same text */
+    u8 last[400];
+    u32 last_len = len;
+    MemCopy(last, text, len);
+    while (box_undo(v, &b, b_true)) {
+    }
+    last_len = len;
+    MemCopy(last, text, len);
+    u32 back = 0;
+    while (box_undo(v, &b, b_false))
+        back++;
+    while (box_undo(v, &b, b_true))
+        back--;
+    CHECK(!back && len == last_len && MemMatch(text, last, len));
+#undef DRAW
+    box_free(c);
+    free(c);
+}
+
 /* where an entry's words stand in the window, as drawn last; -1: it isn't shown */
 static f32 stands_at(View *v, LogNo no) {
     LogRow *r = log_row_of(v, no);
@@ -4567,6 +4816,8 @@ int main(void) {
     test_show_signed();
     test_chat_foot_room();
     test_chat_in_log();
+    test_line_keys();
+    test_line_rows();
     test_chat_blinks();
     test_wheel_kind();
     test_tabs_odd(arena);

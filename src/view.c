@@ -605,6 +605,62 @@ typedef struct {
     u32 about_len, low_len, high_len;
 } ViewLayer;
 
+/* ---- a box that is typed into (view_line.c) ---- */
+
+/* a row of it as it is drawn: from where to where in the text; what stands between two rows is not drawn */
+typedef struct {
+    u32 at, end;
+} BoxRow;
+
+/* a change: this stood there, and now that does; and where the cursor was, and what was picked out */
+typedef struct {
+    u32 at, cur, from;
+    String8 out, in;
+} BoxStep;
+
+#define BOX_STEPS 200 /* so many can be taken back */
+
+typedef struct {
+    u32 at, from; /* the cursor; what is picked out is between it and `from`: the same, nothing is */
+    u32 len;      /* the text's length when it was last seen: another, and it is another text */
+    b32 tail;     /* at the end of a row where a word was broken, not at the beginning of the next */
+    b32 drag;     /* the button is held: the cursor follows the pointer */
+    b32 keeps_x;  /* going up and down, it stays this far to the right */
+    f32 x;
+    f64 moved;    /* when it last did */
+    u64 edits;    /* counted, for the rows */
+    Arena *arena; /* what can be taken back: `done` steps, and those after them on again */
+    BoxStep step[BOX_STEPS];
+    u32 done, steps;
+    b32 run; /* the last one goes on with the next letter */
+    Arena *rows_arena;
+    BoxRow *rows;
+    u32 row_count, top; /* the first one in sight */
+    u64 rows_edits;
+    f32 rows_w, rows_fs;
+    f32 draw_x, draw_y, draw_lh; /* where that was drawn */
+} Caret;
+
+/* whose text it is: made anew for each call */
+typedef struct {
+    u8 *text;
+    u32 *len;
+    u32 room;
+    Caret *c;
+    b32 many_lines;
+} TextBox;
+
+typedef enum {
+    Box_Not, /* a key it has no use for */
+    Box_Its,
+    Box_Changed /* ... and the text is another */
+} BoxDid;
+
+typedef struct {
+    b32 shown;
+    f32 x, y, w, h, cursor;
+} CaretPlace;
+
 /* ---- the log: what changed, what was said, what agents do (view_log.c) ---- */
 
 typedef u64 LogNo; /* the number of an entry: counted up, never given twice; 0: none */
@@ -760,6 +816,7 @@ typedef struct {
     u32 other_count;
     u8 text[CHAT_TEXT]; /* the line */
     u32 text_len;
+    Caret caret; /* in it */
     b32 typing, menu;
     u32 menu_at;
     f32 menu_top, menu_over; /* the list of sessions, scrolled so far; how much of it there is no room for */
@@ -1067,6 +1124,7 @@ struct View {
     b32 follow; /* go to each change as it arrives */
     b32 paused; /* space: the map stays as it is, nothing new comes (View_Paused) */
     Chat chat;
+    CaretPlace caret;       /* of the box that has the keys, as drawn last */
     b32 panels_hidden;      /* every panel put away, the map alone (the button in the corner, \\) */
     b32 touch;              /* the last input was a finger: a tap may wander further before it is a drag */
     LongLines lines;        /* lines longer than a piece is wide: cut, wrapped, or whole (the setting `lines`) */
@@ -1287,6 +1345,16 @@ internal void draw_value_field(View *v, String8 old, f32 x, f32 base, f32 wide, 
 internal b32 editor_over(View *v, f32 x, f32 y, b32 *panel);
 internal void type_into(u8 *box, u32 *len, u32 cap, String8 s);
 internal void text_back(u8 const *text, u32 *len, b32 all);
+internal TextBox chat_box(View *v);
+/* view_line.c */
+internal BoxDid box_key(View *v, TextBox *b, u32 key, u32 mods);
+internal b32 box_put(View *v, TextBox *b, String8 s, b32 typed);
+internal void box_anew(TextBox *b);
+internal void box_free(Caret *c);
+internal BoxRow *box_rows(View *v, TextBox *b, f32 fs, f32 w, u32 *count);
+internal void box_press(View *v, TextBox *b, f32 x, f32 y, u32 clicks, b32 picks);
+internal b32 box_drag(View *v, TextBox *b, f32 x, f32 y);
+internal void box_draw(View *v, TextBox *b, f32 fs, f32 x, f32 y, f32 w, f32 lh, u32 most, b32 keys);
 internal void editor_state(View *v, Out *o);
 internal void editor_index_came(View *v);
 internal void editor_close(View *v);
@@ -3246,6 +3314,8 @@ f64 View_NextChange(View *v, f64 now) {
     if (v->searching || v->pins_open || v->hist_open || v->editor.cell.typing || v->chat.typing || v->chat.blinks) {
         f64 f = fmod(now, 1.0);
         SOONER(f < BLINK_ON ? BLINK_ON - f : 1.0 - f);
+        if (v->chat.typing && now < v->chat.caret.moved + BLINK_ON)
+            SOONER(v->chat.caret.moved + BLINK_ON - now);
     }
     SOONER(find_next(v, now));
     SOONER(panel_next(v, now));
@@ -3469,6 +3539,8 @@ internal void show_all(View *v) {
 #include "view_log.c"
 
 #include "view_lists.c"
+
+#include "view_line.c"
 
 #include "view_chat.c"
 

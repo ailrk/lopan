@@ -73,7 +73,8 @@ put(method="notifications/initialized")
 hook("SessionStart", source="startup")
 time.sleep(0.7)
 script = "; ".join([
-    "refresh", "goto a.c", "type i", "state", "key enter", "type who halves it?", do(show_other), "key enter", "refresh", "state",
+    "refresh", "goto a.c", "type i", "state", "key enter", "type ho halvs it?", "key home", "type w", "key shift+ctrl+end", "key end",
+    "key ctrl+left", "key left", "key left", "type e", do(show_other), "key enter", "refresh", "state",
     do(taken), "type first", "key enter", "type second", "key enter", "refresh", "state",
     do(answered), "state",  # it rests: the first goes
     do(taken), "refresh", "state"])

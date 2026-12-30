@@ -41,6 +41,7 @@ internal b32 log_shown(View *v) {
 
 internal void chat_clear(View *v) {
     b32 asked = v->chat.asked; /* (said before the map's index comes) */
+    box_free(&v->chat.caret);
     MemZero(&v->chat, sizeof(v->chat));
     v->chat.asked = asked;
 }
@@ -330,6 +331,8 @@ internal b32 chat_words_back(View *v, ChatMsg const *m) {
     }
     MemCopy(c->text, m->text, m->text_len);
     c->text_len += more;
+    TextBox b = chat_box(v);
+    box_anew(&b);
     return b_true;
 }
 
@@ -377,6 +380,11 @@ b32 View_ChatWaits(View *v) {
 }
 
 /* ---- the line ---- */
+
+internal TextBox chat_box(View *v) {
+    Chat *c = &v->chat;
+    return (TextBox){ c->text, &c->text_len, sizeof(c->text), &c->caret, b_true };
+}
 
 /* What goes along: what was selected when the first letter was written, and
  * after that only what the user selects. The selection moves by itself, too
@@ -471,6 +479,8 @@ internal void chat_send(View *v) {
     }
     m->entry = log_wait(v, c->to.hash, m->number, Str8(m->place, m->place_len), Str8(m->text, m->text_len), v->now);
     c->text_len = 0;
+    TextBox line = chat_box(v);
+    box_anew(&line);
     log_to_newest(v);
     chat_give_next(v);
 }
@@ -489,7 +499,7 @@ internal void chat_menu_key(View *v, u32 key) {
         c->menu_at = c->menu_at < rows ? (c->menu_at + rows - 1) % rows : rows - 1;
 }
 
-internal b32 chat_text(View *v, String8 s);
+internal b32 chat_text(View *v, String8 s, b32 typed);
 
 /* a key, while the line is written in or the list is open; false: neither is */
 internal b32 chat_key(View *v, u32 key, u32 mods) {
@@ -508,14 +518,7 @@ internal b32 chat_key(View *v, u32 key, u32 mods) {
         if (!(mods & VMod_Shift))
             chat_send(v);
         else
-            chat_text(v, Str8Lit("\n"));
-        break;
-    case VKey_Backspace:
-        text_back(c->text, &c->text_len, (mods & VMod_Ctrl) != 0);
-        break;
-    case 'v':
-        if (mods & VMod_Ctrl)
-            ask(v, VCmd_Paste);
+            chat_text(v, Str8Lit("\n"), b_true);
         break;
     case VKey_PageUp:
         log_page(v, -1);
@@ -523,14 +526,16 @@ internal b32 chat_key(View *v, u32 key, u32 mods) {
     case VKey_PageDown:
         log_page(v, 1);
         break;
-    default:
-        break;
+    default: {
+        TextBox b = chat_box(v);
+        box_key(v, &b, key, mods);
+    } break;
     }
     return b_true;
 }
 
-/* typed or pasted: its lines and tabs stay. All of it or, when there is no room, nothing: never a part without a word */
-internal b32 chat_text(View *v, String8 s) {
+/* typed, or pasted at once: its lines and tabs stay. All of it or, when there is no room, nothing: never a part without a word */
+internal b32 chat_text(View *v, String8 s, b32 typed) {
     Chat *c = &v->chat;
     if (c->menu)
         return b_true;
@@ -538,16 +543,15 @@ internal b32 chat_text(View *v, String8 s) {
         return b_false;
     if (!c->text_len)
         chat_place_settle(v);
-    usize size = 0;
-    for (usize i = 0; i < s.size; i++)
-        size += s.str[i] >= 0x20 || s.str[i] == '\n' || s.str[i] == '\t';
-    if (size > sizeof(c->text) - c->text_len) {
-        View_ToastBad(v, TR("too long for one message (32 KB at most): nothing was added"), v->now);
-        return b_true;
-    }
+    ArenaTemp t = ScratchGet(0, 0);
+    String8 in = Str8(PushArrayNoZero(t.arena, u8, s.size + 1), 0);
     for (usize i = 0; i < s.size; i++)
         if (s.str[i] >= 0x20 || s.str[i] == '\n' || s.str[i] == '\t')
-            c->text[c->text_len++] = s.str[i];
+            in.str[in.size++] = s.str[i];
+    TextBox b = chat_box(v);
+    if (!box_put(v, &b, in, typed))
+        View_ToastBad(v, TR("too long for one message (32 KB at most): nothing was added"), v->now);
+    ScratchRelease(t);
     return b_true;
 }
 
@@ -564,6 +568,10 @@ internal b32 chat_click(View *v, Hot *h) {
         return b_true;
     case Hot_ChatLine:
         chat_begin(v);
+        if (c->typing) {
+            TextBox b = chat_box(v);
+            box_press(v, &b, v->mx, v->my, v->down_clicks, (v->down_mods & VMod_Shift) != 0);
+        }
         return b_true;
     case Hot_ChatAbout:
         c->no_place = Str8Hash(chat_about(v));
@@ -677,23 +685,15 @@ internal b32 chat_wait_shown(View *v, u32 k) {
     return chat_is(&v->chat.to, m->box, m->box_len) || !chat_find(v, m->box, m->box_len);
 }
 
-/* the line's text as it stands, the last lines of it */
-internal u32 chat_line_wrap(View *v, f32 w, String8 *lines, String8 **from) {
-    String8 text = Str8(v->chat.text, v->chat.text_len);
-    /* only its end is shown, so only that is broken into lines, each frame. Where that begins goes on by steps, or
-     * the lines would break elsewhere with each letter */
-    usize step = 1000, from_at = text.size > 2 * step ? text_tail(text, text.size - (text.size / step - 1) * step) : 0;
-    u32 ends = 0;
-    for (usize i = text.size; i > from_at; i--)
-        if (text.str[i - 1] == '\n' && ++ends > CHAT_LINES)
-            from_at = i;
-    text = Str8Skip(text, from_at);
-    u32 n = wrap_text(v, Font_Sans, U(v, 13), text, w - U(v, 34), w - U(v, 34), lines, 127);
-    if (!n || text.str[text.size - 1] == '\n')
-        lines[n++] = Str8(text.str + text.size, 0); /* where one writes on */
-    u32 shown = Min(n, CHAT_LINES);
-    *from = lines + (n - shown);
-    return shown;
+/* how wide its words may be, and in how many lines they are shown: more are a turn of the arrows away */
+internal f32 chat_line_w(View *v, f32 w) {
+    return w - U(v, 34);
+}
+internal u32 chat_line_rows(View *v, f32 w) {
+    TextBox b = chat_box(v);
+    u32 n;
+    box_rows(v, &b, U(v, 13), chat_line_w(v, w), &n);
+    return Clamp(1, n, CHAT_LINES);
 }
 
 /* On a map of something else than code here: what a message to that session lets it do. Whole, however narrow the log is,
@@ -727,10 +727,9 @@ internal ChatFoot chat_foot(View *v, f32 w, f32 room) {
     ChatFoot f = { 0 };
     if (!chat_any(v))
         return f;
-    String8 lines[128], *from;
     f32 lh = U(v, 17);
     f.h = U(v, 7 + 5 + 5 + 8);
-    f.lines = chat_on(v) ? chat_line_wrap(v, w, lines, &from) : 1;
+    f.lines = chat_on(v) ? chat_line_rows(v, w) : 1;
     while (f.lines > 1 && f.h + lh * (f32)f.lines > room)
         f.lines--;
     f.h += lh * (f32)f.lines;
@@ -930,14 +929,7 @@ internal void chat_draw_foot(View *v, ChatFoot const *f, f32 x, f32 y, f32 w) {
     if (f->reads)
         y += chat_draw_reads(v, x, y, w);
     /* the line stands in a frame, which says who has the keys as the editor's does: in this colour it has */
-    u32 n = 1;
-    String8 lines[128], *from = 0;
-    if (chat_on(v) && (c->typing || c->text_len))
-        n = chat_line_wrap(v, w, lines, &from);
-    if (n > f->lines) { /* its end, where one writes */
-        from += n - f->lines;
-        n = f->lines;
-    }
+    u32 n = f->lines;
     f32 fx = x + U(v, 8), fw = w - U(v, 16), fh = lh * (f32)n + U(v, 10), edge = c->typing ? Max(1, U(v, 1.5f)) : 1;
     Gfx_Round(g, fx - edge, y - edge, fw + 2 * edge, fh + 2 * edge, U(v, CORNER), c->typing ? v->pal.in : v->pal.dim);
     Gfx_Round(g, fx, y, fw, fh, U(v, CORNER), v->pal.panel);
@@ -952,17 +944,12 @@ internal void chat_draw_foot(View *v, ChatFoot const *f, f32 x, f32 y, f32 w) {
     else if (!c->text_len)
         hint =
             Str8F(t.arena, c->typing ? TRF("Write to %.*s") : TRF("Write to %.*s   i"), Str8Expand(chat_name(&c->to)));
-    f32 end = 0;
-    for (u32 k = 0; from && k < n; k++)
-        end = g->text(g->ctx, Font_Sans, fs, tx, y + lh * ((f32)k + 0.78f), from[k],
-                      c->typing ? v->pal.ink : v->pal.dim, 0);
-    if (!from || !c->text_len) {
+    if (!c->text_len) {
         text_fit(v, Font_Sans, fs, hint, fw - U(v, 16), &cut, buf, sizeof(buf));
         g->text(g->ctx, Font_Sans, fs, tx, y + lh * 0.78f, cut, v->pal.dim, 0);
     }
-    if (c->typing && blink_on(v))
-        g->rect(g->ctx, tx + end + (end > 0 ? U(v, 1) : -U(v, 2.5f)), y + lh * ((f32)n - 1) + U(v, 1),
-                Max(1, U(v, 1.5f)), lh - U(v, 1), v->pal.ink);
+    TextBox line = chat_box(v);
+    box_draw(v, &line, fs, tx, y, chat_line_w(v, w), lh, n, c->typing);
     ScratchRelease(t);
 }
 
@@ -1158,6 +1145,7 @@ internal void chat_state(View *v, Out *o) {
         OutF(o, "chat_to %.*s\nchat_does %s\n", Str8Expand(chat_name(&c->to)), c->ended ? "ended" : does[c->to.does]);
     OutF(o, "chat_typing %d\nchat_menu %d\nchat_text %.*s\nchat_about %.*s\n", c->typing, c->menu, (int)c->text_len,
          (char *)c->text, Str8Expand(chat_about(v)));
+    OutF(o, "chat_cursor %u %u\n", c->caret.at, c->caret.from);
     for (u32 k = 0; k < c->wait_count; k++) {
         ArenaTemp t = ScratchGet(&o->arena, 1);
         b32 may, bad;
