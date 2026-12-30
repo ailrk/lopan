@@ -77,52 +77,30 @@ typedef struct {
     b32 got;
 } DeskPass;
 
+typedef struct App App;
+
+/* One map and all that belongs to it. (The editor has tabs of its own: hence the name.) The worker reads what the job under way
+ * was given, and of this only what is said to be its */
 typedef struct {
-    Arena *arena;
-    SDL_Window *window;
-    SDL_Renderer *renderer;
-    Gfx *gfx;
-    char *copied;      /* a script has no clipboard: what would have gone there */
-    SDL_Rect caret_at; /* as the system was told last */
-    int caret_in;
-    b32 drew_at_work;       /* a frame was drawn while a job ran: it may lack something */
-    b32 dirty;              /* the picture is not what is on the screen: draw */
-    SDL_Cursor *cursors[8]; /* as View_Cursor counts them */
-    u32 cursor;
+    App *app;
+    Arena *arena; /* goes with it */
     View *view;
     Project *proj;
-    String8 grain;      /* the map shown is cut at this one */
-    String8 grain_said; /* on the command line, for the first place opened; empty once that is */
-    String8 place;      /* the project shown, as it was asked for (opened_as: as its source answered) */
-    Out grains;         /* a script's own copy of the grains kept (app_grains.c) */
-    b32 grains_read;
-    String8 recent[12];
-    u32 recent_count;
-    f32 density; /* pixels per window unit */
-    b32 scripted, quit, dark, fullscreen;
-    u64 quit_ms;     /* since when it is quitting */
-    SDL_Keymod mods; /* Shift, Ctrl and the like, as they were at the event being handled (mods_follow) */
-    b32 let_go;      /* and its source is no longer waited for */
+    String8 place; /* the project shown, as it was asked for (opened_as: as its source answered) */
+    String8 grain; /* the map shown is cut at this one */
+    u64 next_refresh;
     /* a source said it places every box, and one had none: its layout was
      * given up for lopan's. Which node (the first), to say so once */
     char no_box[200], no_box_said[200];
     b32 no_box_new;
-    f64 clock; /* scripted: the time we pretend it is */
-    u64 next_refresh;
-    u64 window_number;  /* its own, for what is written to a session */
-    AgentSide sides[2]; /* the agents, here and there (app_agents.c) */
-    AgentWake wakes[2];
-    Arena *news_arena, *news_held; /* what came last; what was said while paused */
-    HeldMsg *held, *held_last;
-    u64 next_sessions; /* when the list of the sessions is shown anew: it says for how long one is busy */
-    b32 older_too;     /* a script wants those of an older lopan in it */
-    u64 next_start;    /* when to look what there is of agents, for who begins with one */
-    enum {
-        Connecting_No,
-        Connecting_Runs, /* `lopan-agent setup claude` runs */
-        Connecting_Looks /* it has ended: is Claude Code connected now? */
-    } connecting;
-    i32 connect_exit;
+    u8 trouble[256]; /* what was last said to be wrong with the source (source_trouble) */
+    u32 trouble_len;
+    b32 end_asked,
+        end_said; /* F5 on a source that owes an answer: once, and it is said what a second does; and that it was done */
+    u8 refused_place[1100],
+        refused_why[600]; /* what could not be opened from the start screen, and why: until the next is */
+    u32 refused_place_len, refused_why_len;
+    f32 refused_y; /* where that begins: a row under it can't be clicked */
     /* agents' questions for this map (app_reader.c) */
     b32 desk_wanted; /* by a script */
     AskWaits asks[32];
@@ -132,7 +110,8 @@ typedef struct {
     u32 desk_reader_count;
     DeskPass passes[16];
     u32 pass_count;
-    /* edits done here, as what undoes them (and what redoes them) */
+    Arena *news_held; /* what was said while paused */
+    HeldMsg *held, *held_last;
     Out groups;            /* the groups in force, as a lopan file; empty: none */
     Layers *layers;        /* the layers this project can show */
     String8 layers_on[32]; /* the ones switched on: run again whenever the index changes */
@@ -140,15 +119,62 @@ typedef struct {
     String8 layers_there[32]; /* those asked of the source, which makes them (layer-ask): not run here */
     u32 layers_there_count;
     String8 layer_awaited; /* the one of these that is shown when it comes; empty: none */
+    /* edits done here, as what undoes them (and what redoes them) */
     String8 undo[64], redo[64];
     u32 undo_count, redo_count;
+    Out pins_was; /* the pins as this window last had them from the file (pins_show) */
+    /* slow work on the worker thread (app_work.c) */
+    struct Job *job; /* the one under way; 0: none */
+    f64 job_t0;
+    i32 job_done;           /* the worker is done: written with release, read with acquire */
+    b32 let_go;             /* quitting, and its source is no longer waited for */
+    b32 drew_at_work;       /* a frame was drawn while a job ran: it may lack something */
+    char const *busy_stage; /* what it is at, as a C string the work sets (atomically) */
+    SDL_Thread *worker;     /* 0: no threads (a script, a page): work is done in place */
+    SDL_Mutex *worker_lock;
+    SDL_Condition *worker_wake;
+    b32 worker_has, worker_quit;
+} MapTab;
+
+/* the window, and what there is once whatever it shows */
+struct App {
+    Arena *arena;
+    SDL_Window *window;
+    SDL_Renderer *renderer;
+    Gfx *gfx;
+    MapTab *tab;       /* the map in front: what is typed and clicked goes to it. Never 0, also with no project open */
+    char *copied;      /* a script has no clipboard: what would have gone there */
+    SDL_Rect caret_at; /* as the system was told last */
+    int caret_in;
+    b32 dirty;              /* the picture is not what is on the screen: draw */
+    SDL_Cursor *cursors[8]; /* as View_Cursor counts them */
+    u32 cursor;
+    String8 grain_said; /* on the command line, for the first place opened; empty once that is */
+    Out grains;         /* a script's own copy of the grains kept (app_grains.c) */
+    b32 grains_read;
+    String8 recent[12];
+    u32 recent_count;
+    f32 density; /* pixels per window unit */
+    b32 scripted, quit, dark, fullscreen;
+    u64 quit_ms;        /* since when it is quitting */
+    SDL_Keymod mods;    /* Shift, Ctrl and the like, as they were at the event being handled (mods_follow) */
+    f64 clock;          /* scripted: the time we pretend it is */
+    u64 window_number;  /* its own, for what is written to a session */
+    AgentSide sides[2]; /* the agents, here and there (app_agents.c) */
+    AgentWake wakes[2];
+    Arena *news_arena; /* what came last */
+    u64 next_sessions; /* when the list of the sessions is shown anew: it says for how long one is busy */
+    b32 older_too;     /* a script wants those of an older lopan in it */
+    u64 next_start;    /* when to look what there is of agents, for who begins with one */
+    enum {
+        Connecting_No,
+        Connecting_Runs, /* `lopan-agent setup claude` runs */
+        Connecting_Looks /* it has ended: is Claude Code connected now? */
+    } connecting;
+    i32 connect_exit;
     char *pending_dir; /* picked in the folder dialog, to open on the main thread; 0: there was no dialog */
     SDL_AtomicInt has_pending;
-    /* start screen */
     f32 mx, my;
-    u8 refused_place[1100], refused_why[600]; /* what could not be opened from it, and why: until the next is opened */
-    u32 refused_place_len, refused_why_len;
-    f32 refused_y; /* where that begins: a row under it can't be clicked */
     /* touch: one finger is the mouse (SDL makes it so); two pinch and pan */
     struct {
         SDL_FingerID id;
@@ -168,21 +194,7 @@ typedef struct {
         u64 t0;
         f32 mx, my, moved;
     } pair;
-    /* slow work on the worker thread (app_work.c) */
-    struct Job *job; /* the one under way; 0: none */
-    f64 job_t0;
-    i32 job_done;    /* the worker is done: written with release, read with acquire */
-    u8 trouble[256]; /* what was last said to be wrong with the source (source_trouble) */
-    u32 trouble_len;
-    b32 end_asked,
-        end_said; /* F5 on a source that owes an answer: once, and it is said what a second does; and that it was done */
-    Out pins_was;           /* the pins as this window last had them from the file (pins_show) */
-    char const *busy_stage; /* what it is at, as a C string the work sets (atomically) */
-    SDL_Thread *worker;     /* 0: no threads (a script, a page): work is done in place */
-    SDL_Mutex *worker_lock;
-    SDL_Condition *worker_wake;
-    b32 worker_has, worker_quit;
-} App;
+};
 
 internal f64 app_now(App *a) {
     return a->scripted ? a->clock : (f64)SDL_GetTicksNS() / 1e9;
@@ -377,12 +389,12 @@ internal b32 saves_for(App *a, Project *p) {
     ScratchRelease(scratch);
     return local;
 }
-internal b32 saves(App *a) {
-    return saves_for(a, a->proj);
+internal b32 saves(MapTab *tab) {
+    return saves_for(tab->app, tab->proj);
 }
 
-internal void busy_stage(App *a, char const *what) {
-    __atomic_store_n(&a->busy_stage, what, __ATOMIC_RELAXED);
+internal void busy_stage(MapTab *tab, char const *what) {
+    __atomic_store_n(&tab->busy_stage, what, __ATOMIC_RELAXED);
 }
 
 /* The index of a project, laid out: no view in it, so it can be made on
@@ -392,29 +404,29 @@ internal void busy_stage(App *a, char const *what) {
  * whole map is laid out by lopan; or it didn't (id empty). Told where the
  * command was typed at once, and on the map when the index is shown
  * (layout_given_up_notice): once for a node, not at every refresh. */
-internal void layout_given_up(App *a, String8 id) {
+internal void layout_given_up(MapTab *tab, String8 id) {
     if (!id.size) {
-        a->no_box_said[0] = 0; /* sound again: a next time is said again */
+        tab->no_box_said[0] = 0; /* sound again: a next time is said again */
         return;
     }
-    usize n = Min(id.size, sizeof(a->no_box) - 1);
-    b32 said = strlen(a->no_box_said) == n && !memcmp(a->no_box_said, id.str, n);
+    usize n = Min(id.size, sizeof(tab->no_box) - 1);
+    b32 said = strlen(tab->no_box_said) == n && !memcmp(tab->no_box_said, id.str, n);
     if (said)
         return;
-    MemCopy(a->no_box, id.str, n);
-    a->no_box[n] = 0;
-    MemCopy(a->no_box_said, a->no_box, n + 1);
-    a->no_box_new = b_true;
+    MemCopy(tab->no_box, id.str, n);
+    tab->no_box[n] = 0;
+    MemCopy(tab->no_box_said, tab->no_box, n + 1);
+    tab->no_box_new = b_true;
     fprintf(stderr,
             "lopan: the source places every box (layout-given), but %s has none: its layout is given up, and "
             "lopan lays the map out\n",
-            a->no_box);
+            tab->no_box);
 }
 
-internal Index *build_index(App *a, Project *p, Layers *layers, b32 first, String8 wish, f64 wx, f64 wy, Index *old,
-                            Out *msg, u64 *ms) {
+internal Index *build_index(MapTab *tab, Project *p, Layers *layers, b32 first, String8 wish, f64 wx, f64 wy,
+                            Index *old, Out *msg, u64 *ms) {
     u64 t0 = OS_NowMs();
-    busy_stage(a, "building the map");
+    busy_stage(tab, "building the map");
     Index *ix = Proj_IndexNew(p, old);
     /* a source that places every box itself: its boxes, as they come */
     b32 given = (Proj_Source(p) & Source_LayoutGiven) != 0;
@@ -422,9 +434,9 @@ internal Index *build_index(App *a, Project *p, Layers *layers, b32 first, Strin
     if (layers) {
         Layers_List(layers, ix);
         Out one = OutMake();
-        for (u32 i = 0; i < a->layers_on_count; i++) {
+        for (u32 i = 0; i < tab->layers_on_count; i++) {
             ArenaClear(one.arena);
-            Layers_Run(layers, ix, a->layers_on[i], &one);
+            Layers_Run(layers, ix, tab->layers_on[i], &one);
             if (OutString(&one).size && msg) {
                 ArenaClear(msg->arena);
                 OutStr(msg, OutString(&one));
@@ -433,10 +445,10 @@ internal Index *build_index(App *a, Project *p, Layers *layers, b32 first, Strin
         ArenaRelease(one.arena);
         Idx_LinkAttrs(ix); /* (a layer with lines has linked them itself: Layers_Take) */
     }
-    if (saves_for(a, p))
+    if (saves_for(tab->app, p))
         Proj_LoadSaved(p, ix, first && !given); /* the layout of last time (first), labels, groups */
-    else if (OutString(&a->groups).size) {
-        Idx_Parse(ix, OutString(&a->groups), Str8Lit("groups"));
+    else if (OutString(&tab->groups).size) {
+        Idx_Parse(ix, OutString(&tab->groups), Str8Lit("groups"));
         Idx_Link(ix);
         if (Idx_Error(ix).size) {
             OS_EPrintF("warning: %.*s\n", Str8Expand(Idx_Error(ix)));
@@ -459,7 +471,7 @@ internal Index *build_index(App *a, Project *p, Layers *layers, b32 first, Strin
         }
     }
     u64 t1 = OS_NowMs();
-    busy_stage(a, "laying it out");
+    busy_stage(tab, "laying it out");
     /* laid out by lopan, unless the source gave every box (one missing,
      * and lopan lays it all out: a map with a hole in it is worse) */
     b32 all_boxes = given;
@@ -470,11 +482,11 @@ internal Index *build_index(App *a, Project *p, Layers *layers, b32 first, Strin
             first_without = i;
     }
     if (given)
-        layout_given_up(a, first_without == NODE_NONE ? Str8(0, 0) : ix->nodes[first_without].id);
+        layout_given_up(tab, first_without == NODE_NONE ? Str8(0, 0) : ix->nodes[first_without].id);
     if (!all_boxes)
         Lay_Run(ix, first ? 0 : old, Lines_Parse(Settings_Get("lines")));
     u64 t2 = OS_NowMs();
-    if (saves_for(a, p) && !given)
+    if (saves_for(tab->app, p) && !given)
         Proj_Save(p, ix, Idx_Boxes);
     if (ms) {
         ms[0] = t1 - t0;
@@ -483,45 +495,45 @@ internal Index *build_index(App *a, Project *p, Layers *layers, b32 first, Strin
     return ix;
 }
 
-internal void draw_start(App *a);
+internal void draw_start(MapTab *tab);
 internal void show_cursor(App *a);
 internal void settings_apply(App *a, b32 theme_too);
 internal void recent_add(App *a, String8 dir);
-internal String8 opened_as(App *a);
-internal void pins_show(App *a, String8 pins);
+internal String8 opened_as(MapTab *tab);
+internal void pins_show(MapTab *tab, String8 pins);
 
 #include "app_grains.c"
-internal void agents_open(App *a); /* app_agents.c */
+internal void agents_open(MapTab *tab); /* app_agents.c */
 internal void agents_again(App *a);
-internal void agents_step(App *a);
-internal b32 agent_shows(App *a, InboxMsg const *m);
+internal void agents_step(MapTab *tab);
+internal b32 agent_shows(MapTab *tab, InboxMsg const *m);
 internal String8 side_session(App *a, Arena *arena, u32 side, String8 session);
-internal void halts_apply(App *a);
+internal void halts_apply(MapTab *tab);
 #include "app_work.c"
 #include "app_reader.c"
 #include "app_agents.c"
 
-internal void close_project(App *a) {
-    if (!a->proj)
+internal void close_project(MapTab *tab) {
+    if (!tab->proj)
         return;
-    View_Clear(a->view);
-    Proj_Close(a->proj);
-    a->proj = 0;
-    if (a->layers)
-        Layers_Release(a->layers);
-    a->layers = 0;
-    a->layers_on_count = a->layers_there_count = 0;
-    a->layer_awaited = Str8(0, 0);
-    agents_close(a);
-    a->undo_count = a->redo_count = 0;
-    if (a->window)
-        SDL_SetWindowTitle(a->window, "lopan");
-    if (!a->scripted && a->cursors[0]) {
-        SDL_SetCursor(a->cursors[0]);
-        a->cursor = 0;
+    View_Clear(tab->view);
+    Proj_Close(tab->proj);
+    tab->proj = 0;
+    if (tab->layers)
+        Layers_Release(tab->layers);
+    tab->layers = 0;
+    tab->layers_on_count = tab->layers_there_count = 0;
+    tab->layer_awaited = Str8(0, 0);
+    agents_close(tab);
+    tab->undo_count = tab->redo_count = 0;
+    if (tab->app->window)
+        SDL_SetWindowTitle(tab->app->window, "lopan");
+    if (!tab->app->scripted && tab->app->cursors[0]) {
+        SDL_SetCursor(tab->app->cursors[0]);
+        tab->app->cursor = 0;
     }
-    recent_load(a);
-    a->dirty = b_true;
+    recent_load(tab->app);
+    tab->app->dirty = b_true;
 }
 
 /* ---- settings ---- */
@@ -545,12 +557,12 @@ internal String8 size_text(Arena *arena, u64 bytes) {
 }
 
 /* what space does to the program that is shown, if it can be held at all (the setting `pause`) */
-internal void halts_apply(App *a) {
-    u32 source = Proj_Source(a->proj);
+internal void halts_apply(MapTab *tab) {
+    u32 source = Proj_Source(tab->proj);
     b32 wanted = Str8Match(Settings_Get("pause"), Str8Lit("program"));
-    View_SetHalts(a->view, !wanted || !(source & Source_Halts) ? Halt_No
-                           : source & Source_HaltAsks          ? Halt_Ask
-                                                               : Halt_Yes);
+    View_SetHalts(tab->view, !wanted || !(source & Source_Halts) ? Halt_No
+                             : source & Source_HaltAsks          ? Halt_Ask
+                                                                 : Halt_Yes);
 }
 
 internal void settings_apply(App *a, b32 theme_too) {
@@ -560,36 +572,36 @@ internal void settings_apply(App *a, b32 theme_too) {
                   : Str8Match(theme, Str8Lit("light"))
                       ? b_false
                       : (!a->scripted && SDL_GetSystemTheme() == SDL_SYSTEM_THEME_DARK);
-        View_SetDark(a->view, a->dark);
+        View_SetDark(a->tab->view, a->dark);
     }
     f64 k = scale.size ? strtod((char *)Str8CStr(a->arena, scale), 0) : 1;
     if (k < 0.5 || k > 4)
         k = 1;
-    View_SetScale(a->view, base_scale(a) * (f32)k);
+    View_SetScale(a->tab->view, base_scale(a) * (f32)k);
     if (follow.size)
-        View_SetFollow(a->view, Str8Match(follow, Str8Lit("on")));
-    View_SetFolded(a->view, Str8Match(Settings_Get("panel"), Str8Lit("folded")));
-    View_SetInfoFolded(a->view,
+        View_SetFollow(a->tab->view, Str8Match(follow, Str8Lit("on")));
+    View_SetFolded(a->tab->view, Str8Match(Settings_Get("panel"), Str8Lit("folded")));
+    View_SetInfoFolded(a->tab->view,
                        !Str8Match(Settings_Get("info"), Str8Lit("open"))); /* folded unless the lists were opened */
-    View_SetStatsFolded(a->view,
+    View_SetStatsFolded(a->tab->view,
                         !Str8Match(Settings_Get("stats"), Str8Lit("open"))); /* folded unless the card was opened */
-    View_SetFeedFolded(a->view, Str8Match(Settings_Get("log"), Str8Lit("folded")));
-    View_SetStartAway(a->view, Str8Match(Settings_Get("agent-card"), Str8Lit("away")));
-    View_SetPanelsHidden(a->view, Str8Match(Settings_Get("panels"), Str8Lit("hidden")));
-    View_SetTilted(a->view, Str8Match(Settings_Get("view"), Str8Lit("3d")));
+    View_SetFeedFolded(a->tab->view, Str8Match(Settings_Get("log"), Str8Lit("folded")));
+    View_SetStartAway(a->tab->view, Str8Match(Settings_Get("agent-card"), Str8Lit("away")));
+    View_SetPanelsHidden(a->tab->view, Str8Match(Settings_Get("panels"), Str8Lit("hidden")));
+    View_SetTilted(a->tab->view, Str8Match(Settings_Get("view"), Str8Lit("3d")));
     /* a left drag pans; on code it picks text when the settings say `left select` */
-    View_SetLeftPans(a->view, !Str8Match(Settings_Get("left"), Str8Lit("select")));
+    View_SetLeftPans(a->tab->view, !Str8Match(Settings_Get("left"), Str8Lit("select")));
     /* how long lines are drawn: as the boxes are laid out. Before a project is
      * open; after, a change lays the map out again and the view follows then */
-    if (!a->proj)
-        View_SetLines(a->view, Lines_Parse(Settings_Get("lines")));
+    if (!a->tab->proj)
+        View_SetLines(a->tab->view, Lines_Parse(Settings_Get("lines")));
     {
         String8 sp = Settings_Get("split");
-        View_SetSplit(a->view, sp.size ? (f32)strtod((char *)Str8CStr(a->arena, sp), 0) : 0.45f);
+        View_SetSplit(a->tab->view, sp.size ? (f32)strtod((char *)Str8CStr(a->arena, sp), 0) : 0.45f);
     }
     {
         String8 mm = Settings_Get("minimap");
-        View_SetMiniSize(a->view, Str8Match(mm, Str8Lit("big")) ? 1 : Str8Match(mm, Str8Lit("off")) ? 2 : 0);
+        View_SetMiniSize(a->tab->view, Str8Match(mm, Str8Lit("big")) ? 1 : Str8Match(mm, Str8Lit("off")) ? 2 : 0);
     }
     Arena *arena = a->arena;
     /* the language by its own name; none set: the system's, and which that is */
@@ -636,9 +648,9 @@ internal void settings_apply(App *a, b32 theme_too) {
         { Str8Lit("pause"), Str8Match(Settings_Get("pause"), Str8Lit("program")) ? Str8Lit("program") : Str8Lit("view"),
           TR("space stops the view, or the program too"), b_false }, /* (the last: only where it can be) */
     };
-    b32 can_halt = (Proj_Source(a->proj) & Source_Halts) != 0;
-    View_Settings(a->view, rows, ArrayCount(rows) - !can_halt);
-    halts_apply(a);
+    b32 can_halt = (Proj_Source(a->tab->proj) & Source_Halts) != 0;
+    View_Settings(a->tab->view, rows, ArrayCount(rows) - !can_halt);
+    halts_apply(a->tab);
 }
 
 internal void setting_change(App *a, String8 key, b32 typed, String8 text) {
@@ -691,31 +703,31 @@ internal void setting_change(App *a, String8 key, b32 typed, String8 text) {
         char msg[300];
         int n = snprintf(msg, sizeof(msg), TRF("couldn't save the settings: %.*s can't be written"),
                          (int)Min(path.size, 200), (char *)path.str);
-        View_Toast(a->view, Str8(msg, n), app_now(a));
+        View_Toast(a->tab->view, Str8(msg, n), app_now(a));
     }
     if (Str8Match(key, Str8Lit("language")))
         Tr_Load(Settings_Get("language"));
     settings_apply(a, Str8Match(key, Str8Lit("theme")));
     if (Str8Match(key, Str8Lit("grain")))
-        View_Toast(a->view, TR("applies to new projects  \xc2\xb7  g for this one"), app_now(a));
-    if (Str8Match(key, Str8Lit("lines")) && a->proj)
-        arrange(a, b_false); /* the boxes take the new width or height */
+        View_Toast(a->tab->view, TR("applies to new projects  \xc2\xb7  g for this one"), app_now(a));
+    if (Str8Match(key, Str8Lit("lines")) && a->tab->proj)
+        arrange(a->tab, b_false); /* the boxes take the new width or height */
     if (Str8Match(key, Str8Lit("cache")) || Str8Match(key, Str8Lit("state")))
-        View_Toast(a->view, TR("used from now on"), app_now(a));
+        View_Toast(a->tab->view, TR("used from now on"), app_now(a));
 }
 
 /* ---- what the view asks for ---- */
 
-internal void spawn_editor(App *a, String8 tmpl, String8 full, u32 line);
+internal void spawn_editor(MapTab *tab, String8 tmpl, String8 full, u32 line);
 
-internal void open_editor(App *a, String8 path, u32 line) {
-    Arena *arena = a->arena;
+internal void open_editor(MapTab *tab, String8 path, u32 line) {
+    Arena *arena = tab->arena;
     Settings_Load(); /* as the file says now: it may have been edited by hand */
-    String8 full = Str8PathJoin(arena, Proj_Root(a->proj), path);
-    if (!Proj_FilesHere(a->proj)) {
+    String8 full = Str8PathJoin(arena, Proj_Root(tab->proj), path);
+    if (!Proj_FilesHere(tab->proj)) {
         /* the file is on another machine: an editor that can reach it, as
          * the remote's own setting says (remote.NAME.editor) */
-        String8 place = Proj_RemotePlace(a->proj, arena);
+        String8 place = Proj_RemotePlace(tab->proj, arena);
         String8 remote = Str8Eat(&place, '\t');
         String8 tmpl = Proj_RemoteSetting(arena, remote, "editor");
         if (!tmpl.size) {
@@ -723,10 +735,10 @@ internal void open_editor(App *a, String8 path, u32 line) {
             int n = snprintf(msg, sizeof(msg),
                              TRF("the file is on another machine: set remote.%.*s.editor (docs/remote.md)"),
                              (int)Min(remote.size, 120), (char *)remote.str);
-            View_Toast(a->view, Str8(msg, n), app_now(a));
+            View_Toast(tab->view, Str8(msg, n), app_now(tab->app));
             return;
         }
-        spawn_editor(a, tmpl, Str8PathJoin(arena, place, path), line);
+        spawn_editor(tab, tmpl, Str8PathJoin(arena, place, path), line);
         return;
     }
     String8 tmpl = Settings_Get("editor");
@@ -749,12 +761,12 @@ internal void open_editor(App *a, String8 path, u32 line) {
             tmpl = Str8Lit("xdg-open {file}");
 #endif
     }
-    spawn_editor(a, tmpl, full, line);
+    spawn_editor(tab, tmpl, full, line);
 }
 
 /* the editor command, its {file} and {line} filled in, started */
-internal void spawn_editor(App *a, String8 tmpl, String8 full, u32 line) {
-    Arena *arena = a->arena;
+internal void spawn_editor(MapTab *tab, String8 tmpl, String8 full, u32 line) {
+    Arena *arena = tab->arena;
     String8 argv[32];
     u32 argc = 0;
     String8 line_s = Str8F(arena, "%u", line);
@@ -779,8 +791,8 @@ internal void spawn_editor(App *a, String8 tmpl, String8 full, u32 line) {
         argv[argc++] = Str8Copy(arena, OutString(&o));
         ArenaRelease(o.arena);
     }
-    if (!argc || !OS_Spawn(argv, argc, Proj_Root(a->proj)))
-        View_Toast(a->view, TR("could not start the editor (set LOPAN_EDITOR)"), app_now(a));
+    if (!argc || !OS_Spawn(argv, argc, Proj_Root(tab->proj)))
+        View_Toast(tab->view, TR("could not start the editor (set LOPAN_EDITOR)"), app_now(tab->app));
 }
 
 /* The folder dialog has ended, on whatever thread. No list: it could not be shown; an empty one: the user left it,
@@ -798,7 +810,7 @@ internal void SDLCALL folder_picked(void *userdata, const char *const *list, int
 }
 
 internal void folder_take(App *a) {
-    if (!SDL_GetAtomicInt(&a->has_pending) || a->job)
+    if (!SDL_GetAtomicInt(&a->has_pending) || a->tab->job)
         return;
     SDL_SetAtomicInt(&a->has_pending, 0);
 #if defined(_WIN32) || defined(__APPLE__)
@@ -808,20 +820,20 @@ internal void folder_take(App *a) {
         TR("No folder dialog here: it needs xdg-desktop-portal or zenity. `lopan DIR` in a terminal opens a folder.");
 #endif
     if (a->pending_dir)
-        open_project(a, Str8C(a->pending_dir));
+        open_project(a->tab, Str8C(a->pending_dir));
     else
-        open_refused(a, Str8(0, 0), none);
+        open_refused(a->tab, Str8(0, 0), none);
     SDL_free(a->pending_dir);
     a->pending_dir = 0;
     a->dirty = b_true;
 }
 
 /* a file of the project's own data (pins, searches), written; with no text, removed when `empty_removes` */
-internal void save_data(App *a, char const *name, String8 text, b32 empty_removes) {
-    if (!saves(a))
+internal void save_data(MapTab *tab, char const *name, String8 text, b32 empty_removes) {
+    if (!saves(tab))
         return;
     ArenaTemp t = ScratchGet(0, 0);
-    String8 path = Proj_DataPath(a->proj, t.arena, name);
+    String8 path = Proj_DataPath(tab->proj, t.arena, name);
     if (path.size) {
         OS_MakeDirs(Str8PathDir(path));
         if (text.size || !empty_removes)
@@ -877,35 +889,35 @@ internal String8 pins_merged(Arena *arena, String8 kept, String8 was, String8 mi
 /* The project's pins, to the view, and remembered for the next time
  * (pins_merged): those the view has of them. If the file has more than it
  * holds, the rest were never here, and so are not taken away here either. */
-internal void pins_show(App *a, String8 pins) {
-    View_SetPins(a->view, pins);
-    if (!a->pins_was.arena)
-        a->pins_was = OutMake();
+internal void pins_show(MapTab *tab, String8 pins) {
+    View_SetPins(tab->view, pins);
+    if (!tab->pins_was.arena)
+        tab->pins_was = OutMake();
     ArenaTemp t = ScratchGet(0, 0);
-    String8 shown = View_Pins(a->view, t.arena);
-    ArenaClear(a->pins_was.arena);
-    OutStr(&a->pins_was, shown);
+    String8 shown = View_Pins(tab->view, t.arena);
+    ArenaClear(tab->pins_was.arena);
+    OutStr(&tab->pins_was, shown);
     ScratchRelease(t);
 }
 
 /* the view's pins changed: kept with those another window kept meanwhile, and shown with them */
-internal void pins_save(App *a, String8 mine) {
-    if (!saves(a))
+internal void pins_save(MapTab *tab, String8 mine) {
+    if (!saves(tab))
         return;
     ArenaTemp t = ScratchGet(0, 0);
-    String8 path = Proj_DataPath(a->proj, t.arena, "pins");
+    String8 path = Proj_DataPath(tab->proj, t.arena, "pins");
     String8 kept = path.size ? OS_FileRead(t.arena, path) : Str8(0, 0);
-    String8 was = a->pins_was.arena ? OutString(&a->pins_was) : Str8(0, 0);
+    String8 was = tab->pins_was.arena ? OutString(&tab->pins_was) : Str8(0, 0);
     String8 pins = pins_merged(t.arena, kept, was, mine);
-    save_data(a, "pins", pins, b_true);
-    pins_show(a, pins);
+    save_data(tab, "pins", pins, b_true);
+    pins_show(tab, pins);
     ScratchRelease(t);
 }
 
 /* a grain as it is said: a source's own by its name, lopan's in words */
-internal char const *grain_said(App *a, String8 grain) {
-    if (Proj_Grains(a->proj).size)
-        return (char const *)Str8CStr(a->arena, grain);
+internal char const *grain_said(MapTab *tab, String8 grain) {
+    if (Proj_Grains(tab->proj).size)
+        return (char const *)Str8CStr(tab->arena, grain);
     if (Str8Match(grain, Str8Lit("file")))
         return TRF("files");
     if (Str8Match(grain, Str8Lit("interface")))
@@ -917,57 +929,57 @@ internal char const *grain_said(App *a, String8 grain) {
 
 /* what the project was opened as: a directory, or the place of one a
  * source serves (whose root here is only where its map is kept) */
-internal String8 opened_as(App *a) {
-    return Proj_PlaceAgain(a->proj, a->arena);
+internal String8 opened_as(MapTab *tab) {
+    return Proj_PlaceAgain(tab->proj, tab->arena);
 }
 
 /* The same project, cut at another grain. What was selected stays selected, or
  * where it is now is lit (view_lit.c); and the grain is kept for the next time. */
-internal void cmd_grain(App *a, String8 grain) {
-    String8 next = Str8Copy(a->arena, grain);
-    String8 root = opened_as(a);
-    b32 back = View_CutFor(a->view).size > 0; /* the reader goes back ([) to what they saw at that grain */
-    String8 chosen = Str8Copy(a->arena, back ? View_CutFor(a->view) : View_Selection(a->view));
+internal void cmd_grain(MapTab *tab, String8 grain) {
+    String8 next = Str8Copy(tab->arena, grain);
+    String8 root = opened_as(tab);
+    b32 back = View_CutFor(tab->view).size > 0; /* the reader goes back ([) to what they saw at that grain */
+    String8 chosen = Str8Copy(tab->arena, back ? View_CutFor(tab->view) : View_Selection(tab->view));
     if (!chosen.size) /* nothing since the last grain: still what was selected before that */
-        chosen = Str8Copy(a->arena, View_Chosen(a->view));
-    grain_keep(a, a->place, root, next);
-    String8 label = Str8F(a->arena, TRF("indexing %.*s by %s"), Str8Expand(Proj_PlaceSaid(a->arena, root, b_false)),
-                          grain_said(a, next));
+        chosen = Str8Copy(tab->arena, View_Chosen(tab->view));
+    grain_keep(tab->app, tab->place, root, next);
+    String8 label = Str8F(tab->arena, TRF("indexing %.*s by %s"), Str8Expand(Proj_PlaceSaid(tab->arena, root, b_false)),
+                          grain_said(tab, next));
     /* a source that keeps its state cuts itself another way on its connection;
      * else (lopan on disk, a source that does not know grain) it is opened again */
-    if (!grain_in_place(a, next, chosen, label))
-        open_project_as(a, root, next, label);
+    if (!grain_in_place(tab, next, chosen, label))
+        open_project_as(tab, root, next, label);
     char msg[120];
     int n = snprintf(msg, sizeof(msg), TRF("detail: %.*s"), Str8Expand(next));
-    View_Toast(a->view, Str8(msg, n), app_now(a));
-    if (!View_GrainCame(a->view, chosen) && chosen.size && !back)
-        View_SetChosen(a->view, chosen);
+    View_Toast(tab->view, Str8(msg, n), app_now(tab->app));
+    if (!View_GrainCame(tab->view, chosen) && chosen.size && !back)
+        View_SetChosen(tab->view, chosen);
 }
 
 /* a layer on or off, kept for the next index. how: 1 on, and not run yet; 2 on again; 0 off */
-internal void cmd_layer(App *a, String8 name, u32 how) {
-    if (layer_is_there(a, name)) {
-        layer_there_set(a, name, how != 0);
+internal void cmd_layer(MapTab *tab, String8 name, u32 how) {
+    if (layer_is_there(tab, name)) {
+        layer_there_set(tab, name, how != 0);
         return;
     }
     u32 at = 0;
-    while (at < a->layers_on_count && !Str8Match(a->layers_on[at], name))
+    while (at < tab->layers_on_count && !Str8Match(tab->layers_on[at], name))
         at++;
-    b32 listed = at < a->layers_on_count;
+    b32 listed = at < tab->layers_on_count;
     if (how == 0) {
         if (listed)
-            a->layers_on[at] = a->layers_on[--a->layers_on_count];
+            tab->layers_on[at] = tab->layers_on[--tab->layers_on_count];
         return;
     }
-    if (!listed && at < ArrayCount(a->layers_on))
-        a->layers_on[a->layers_on_count++] = Str8Copy(a->arena, name);
+    if (!listed && at < ArrayCount(tab->layers_on))
+        tab->layers_on[tab->layers_on_count++] = Str8Copy(tab->arena, name);
     if (how == 1)
-        layer_on(a, name); /* onto the map that is open: nothing is read or laid out again */
+        layer_on(tab, name); /* onto the map that is open: nothing is read or laid out again */
 }
 
 /* groups: made when there are none, removed when there are */
-internal void cmd_group(App *a) {
-    Index *ix = View_Index(a->view);
+internal void cmd_group(MapTab *tab) {
+    Index *ix = View_Index(tab->view);
     b32 has = b_false;
     for (u32 i = 0; i < ix->node_count && !has; i++)
         has = ix->nodes[i].kind_id == Kind_Group;
@@ -979,11 +991,11 @@ internal void cmd_group(App *a) {
     }
     /* none on the map and none made: those kept are of what is not on the map just now, and stay */
     if (has || made) {
-        ArenaClear(a->groups.arena);
+        ArenaClear(tab->groups.arena);
         if (made)
-            OutStr(&a->groups, OutString(&groups));
-        if (saves(a))
-            Proj_SaveGroups(a->proj, OutString(&a->groups));
+            OutStr(&tab->groups, OutString(&groups));
+        if (saves(tab))
+            Proj_SaveGroups(tab->proj, OutString(&tab->groups));
     }
     ArenaRelease(groups.arena);
     char msg[120];
@@ -994,34 +1006,34 @@ internal void cmd_group(App *a) {
         n = snprintf(msg, sizeof(msg), TRF("%u groups  \xc2\xb7  G to remove them"), made);
     else
         n = snprintf(msg, sizeof(msg), "%s", TRF("nothing here is big enough to group"));
-    reindex(a, TR("grouping"), Str8(msg, n));
+    reindex(tab, TR("grouping"), Str8(msg, n));
 }
 
 /* labels from the labeller: LOPAN_LABELLER, or `head` */
-internal void cmd_label(App *a) {
+internal void cmd_label(MapTab *tab) {
     String8 with = OS_Env("LOPAN_LABELLER");
     if (!with.size)
         with = Str8Lit("head");
-    Index *ix = View_Index(a->view);
-    u32 added = Label_Run(ix, with, Proj_Root(a->proj), b_true);
-    if (saves(a))
-        Proj_Save(a->proj, ix, Idx_Labels);
+    Index *ix = View_Index(tab->view);
+    u32 added = Label_Run(ix, with, Proj_Root(tab->proj), b_true);
+    if (saves(tab))
+        Proj_Save(tab->proj, ix, Idx_Labels);
     char const *f = added == 1 ? TRF("%u new label from `%.*s`") : TRF("%u new labels from `%.*s`");
     char msg[160];
     int n = snprintf(msg, sizeof(msg), f, added, (int)Min(with.size, 80), (char *)with.str);
-    View_Toast(a->view, Str8(msg, n), app_now(a));
+    View_Toast(tab->view, Str8(msg, n), app_now(tab->app));
 }
 
 /* from the clipboard; a script has what it copied, or was given (clipboard) */
-internal void cmd_paste(App *a) {
-    if (a->scripted) {
-        if (a->copied)
-            View_Paste(a->view, Str8C(a->copied));
+internal void cmd_paste(MapTab *tab) {
+    if (tab->app->scripted) {
+        if (tab->app->copied)
+            View_Paste(tab->view, Str8C(tab->app->copied));
         return;
     }
     char *text = SDL_GetClipboardText();
     if (text)
-        View_Paste(a->view, Str8C(text));
+        View_Paste(tab->view, Str8C(text));
     SDL_free(text);
 }
 
@@ -1041,36 +1053,36 @@ internal void cmd_copy(App *a, String8 text) {
 
 /* what the view asked for since the last frame, in order; those that need
  * the project wait while a job has it */
-internal void run_commands(App *a) {
+internal void run_commands(MapTab *tab) {
     for (;;) {
-        if (a->job && needs_project(View_PeekCommand(a->view))) {
+        if (tab->job && needs_project(View_PeekCommand(tab->view))) {
             /* its turn comes when the job is done. But a program that is held goes on at once */
-            if (View_PeekCommand(a->view) == VCmd_Pause && !View_Paused(a->view) && Proj_Halting(a->proj))
-                Proj_GoOnNow(a->proj);
+            if (View_PeekCommand(tab->view) == VCmd_Pause && !View_Paused(tab->view) && Proj_Halting(tab->proj))
+                Proj_GoOnNow(tab->proj);
             return;
         }
-        ViewCmd c = View_NextCommand(a->view);
+        ViewCmd c = View_NextCommand(tab->view);
         if (c.kind == VCmd_None)
             return;
-        a->dirty = b_true;
+        tab->app->dirty = b_true;
         switch (c.kind) {
         case VCmd_Quit:
-            a->quit = b_true;
+            tab->app->quit = b_true;
             break;
         case VCmd_CloseProject:
-            close_project(a);
+            close_project(tab);
             return; /* nothing after it has a project to act on */
         case VCmd_Edit:
-            open_editor(a, c.path, c.line);
+            open_editor(tab, c.path, c.line);
             break;
         case VCmd_Export:
-            export_page(a);
+            export_page(tab);
             break;
         case VCmd_Rescan:
-            rescan(a);
+            rescan(tab);
             break;
         case VCmd_Pause:
-            pause_project(a, c.line != 0, c.line == 2);
+            pause_project(tab, c.line != 0, c.line == 2);
             break;
         case VCmd_Page:
         case VCmd_Panel: {
@@ -1082,69 +1094,69 @@ internal void run_commands(App *a) {
             } else {
                 ask.find = c.key;
             }
-            page_ask(a, &ask);
+            page_ask(tab, &ask);
         } break;
         case VCmd_OpenProject:
-            if (!a->scripted)
-                SDL_ShowOpenFolderDialog(folder_picked, a, a->window, 0, false);
+            if (!tab->app->scripted)
+                SDL_ShowOpenFolderDialog(folder_picked, tab->app, tab->app->window, 0, false);
             break;
         case VCmd_Fullscreen:
-            a->fullscreen = !a->fullscreen;
-            SDL_SetWindowFullscreen(a->window, a->fullscreen);
+            tab->app->fullscreen = !tab->app->fullscreen;
+            SDL_SetWindowFullscreen(tab->app->window, tab->app->fullscreen);
             break;
         case VCmd_Op:
-            do_op(a, &c);
+            do_op(tab, &c);
             break;
         case VCmd_Undo:
-            do_undo(a, b_false);
+            do_undo(tab, b_false);
             break;
         case VCmd_Redo:
-            do_undo(a, b_true);
+            do_undo(tab, b_true);
             break;
         case VCmd_Grain:
-            cmd_grain(a, c.text);
+            cmd_grain(tab, c.text);
             break;
         case VCmd_Setting:
-            setting_change(a, Str8Copy(a->arena, c.path), c.line == 1, Str8Copy(a->arena, c.text));
+            setting_change(tab->app, Str8Copy(tab->arena, c.path), c.line == 1, Str8Copy(tab->arena, c.text));
             break;
         case VCmd_Write:
-            session_write(a, &c);
+            session_write(tab, &c);
             break;
         case VCmd_Connect:
-            connect_begin(a);
+            connect_begin(tab);
             break;
         case VCmd_NoRead:
-            pass_end(a, c.number);
+            pass_end(tab, c.number);
             break;
         case VCmd_Pins:
-            pins_save(a, c.text);
+            pins_save(tab, c.text);
             break;
         case VCmd_Searched:
-            save_data(a, "searched", c.text, b_false);
+            save_data(tab, "searched", c.text, b_false);
             break;
         case VCmd_Layer:
-            cmd_layer(a, c.text, c.line);
+            cmd_layer(tab, c.text, c.line);
             break;
         case VCmd_Group:
-            cmd_group(a);
+            cmd_group(tab);
             break;
         case VCmd_Label:
-            cmd_label(a);
+            cmd_label(tab);
             break;
         case VCmd_Find:
-            find_ask(a, c.text, c.line);
+            find_ask(tab, c.text, c.line);
             break;
         case VCmd_Look:
-            a->next_refresh = 0;
+            tab->next_refresh = 0;
             break;
         case VCmd_Paste:
-            cmd_paste(a);
+            cmd_paste(tab);
             break;
         case VCmd_Copy:
-            cmd_copy(a, c.text);
+            cmd_copy(tab->app, c.text);
             break;
         case VCmd_Arrange:
-            arrange(a, c.line == 1); /* 1: afresh, no box kept */
+            arrange(tab, c.line == 1); /* 1: afresh, no box kept */
             break;
         default:
             break;
@@ -1221,13 +1233,13 @@ internal usize line_fits(Gfx *g, f32 fs, String8 text, f32 room) {
 
 /* What could not be opened, and why, whole: there is no map here for a
  * toast to be over. Under the list, or over its end in a low window */
-internal void draw_refused(App *a, f32 x, f32 y) {
-    Gfx *g = a->gfx;
-    f32 ui = a->density, room = 520 * ui, fs = 14 * ui, lh = 20 * ui;
-    Color ink = a->dark ? Rgb(0xe0eae5) : Rgb(0x13231d), dim = a->dark ? Rgb(0x90a69b) : Rgb(0x4b6156);
+internal void draw_refused(MapTab *tab, f32 x, f32 y) {
+    Gfx *g = tab->app->gfx;
+    f32 ui = tab->app->density, room = 520 * ui, fs = 14 * ui, lh = 20 * ui;
+    Color ink = tab->app->dark ? Rgb(0xe0eae5) : Rgb(0x13231d), dim = tab->app->dark ? Rgb(0x90a69b) : Rgb(0x4b6156);
     String8 lines[8];
     u32 count = 0;
-    String8 rest = Str8(a->refused_why, a->refused_why_len);
+    String8 rest = Str8(tab->refused_why, tab->refused_why_len);
     while (rest.size && count < ArrayCount(lines)) {
         usize end = line_fits(g, fs, rest, room);
         lines[count++] = Str8Prefix(rest, end);
@@ -1235,24 +1247,24 @@ internal void draw_refused(App *a, f32 x, f32 y) {
         rest = Str8Skip(rest, end + (dropped ? 1 : 0));
     }
 
-    u32 above = a->refused_place_len ? 1 : 0; /* (it may be about no place) */
+    u32 above = tab->refused_place_len ? 1 : 0; /* (it may be about no place) */
     f32 h = (count + above) * lh + 16 * ui;
     y = Max(0, Min(y, g->h - h - 8 * ui));
-    a->refused_y = y;
-    g->rect(g->ctx, x - 10 * ui, y, room + 20 * ui, h, a->dark ? Rgb(0x0d1512) : Rgb(0xdce7e0));
+    tab->refused_y = y;
+    g->rect(g->ctx, x - 10 * ui, y, room + 20 * ui, h, tab->app->dark ? Rgb(0x0d1512) : Rgb(0xdce7e0));
     g->rect(g->ctx, x - 10 * ui, y + 4 * ui, 3 * ui, h - 8 * ui, ink);
     if (above)
-        recent_row(a, Str8(a->refused_place, a->refused_place_len), x, y + lh, room, ink, dim);
+        recent_row(tab->app, Str8(tab->refused_place, tab->refused_place_len), x, y + lh, room, ink, dim);
     for (u32 i = 0; i < count; i++)
         g->text(g->ctx, Font_Sans, fs, x, y + (i + 1 + above) * lh, lines[i], ink, 0);
 }
 
-internal void draw_start(App *a) {
+internal void draw_start(MapTab *tab) {
     /* no project yet: where to begin */
-    Gfx *g = a->gfx;
-    f32 ui = a->density;
-    Color ink = a->dark ? Rgb(0xe0eae5) : Rgb(0x13231d), dim = a->dark ? Rgb(0x90a69b) : Rgb(0x4b6156);
-    f32 x = g->w * 0.5f - 260 * ui, y = g->h * 0.5f - (120 + a->recent_count * 14) * ui;
+    Gfx *g = tab->app->gfx;
+    f32 ui = tab->app->density;
+    Color ink = tab->app->dark ? Rgb(0xe0eae5) : Rgb(0x13231d), dim = tab->app->dark ? Rgb(0x90a69b) : Rgb(0x4b6156);
+    f32 x = g->w * 0.5f - 260 * ui, y = g->h * 0.5f - (120 + tab->app->recent_count * 14) * ui;
     f32 title_w = g->text(g->ctx, Font_Bold, 34 * ui, x, y, Str8Lit("lopan"), ink, 0);
     /* which lopan this is, small beside its name */
     g->text(g->ctx, Font_Sans, 14 * ui, x + title_w + 10 * ui, y, Str8Lit(LOPAN_VERSION), dim, 0);
@@ -1261,29 +1273,32 @@ internal void draw_start(App *a) {
     g->text(g->ctx, Font_Bold, 14 * ui, x, y, Str8Lit("Ctrl+O"), ink, 0);
     g->text(g->ctx, Font_Sans, 14 * ui, x + 70 * ui, y, TR("open a project directory"), ink, 0);
     y += 44 * ui;
-    if (a->recent_count) {
+    if (tab->app->recent_count) {
         g->text(g->ctx, Font_Sans, 12 * ui, x, y, Str8Lit("recent"), dim, 0);
         y += 12 * ui;
-        for (u32 i = 0; i < a->recent_count; i++) {
+        for (u32 i = 0; i < tab->app->recent_count; i++) {
             f32 rh = 28 * ui;
-            b32 over = a->mx >= x - 10 * ui && a->mx < x + 520 * ui && a->my >= y && a->my < y + rh;
+            b32 over = tab->app->mx >= x - 10 * ui && tab->app->mx < x + 520 * ui && tab->app->my >= y &&
+                       tab->app->my < y + rh;
             if (over)
-                Gfx_Round(g, x - 10 * ui, y, 530 * ui, rh, 0, a->dark ? Rgba(0xffffff, 0.08f) : Rgba(0x000000, 0.07f));
-            recent_row(a, a->recent[i], x, y + rh * 0.68f, 520 * ui, ink, dim);
+                Gfx_Round(g, x - 10 * ui, y, 530 * ui, rh, 0,
+                          tab->app->dark ? Rgba(0xffffff, 0.08f) : Rgba(0x000000, 0.07f));
+            recent_row(tab->app, tab->app->recent[i], x, y + rh * 0.68f, 520 * ui, ink, dim);
             y += rh;
         }
     }
-    if (a->refused_why_len)
-        draw_refused(a, x, y + 16 * ui);
+    if (tab->refused_why_len)
+        draw_refused(tab, x, y + 16 * ui);
 }
 
-internal i32 start_hit(App *a, f32 mx, f32 my) {
-    if (a->refused_why_len && my >= a->refused_y)
+internal i32 start_hit(MapTab *tab, f32 mx, f32 my) {
+    if (tab->refused_why_len && my >= tab->refused_y)
         return -1;
-    Gfx *g = a->gfx;
-    f32 ui = a->density;
-    f32 x = g->w * 0.5f - 260 * ui, y = g->h * 0.5f - (120 + a->recent_count * 14) * ui + 84 * ui + 44 * ui + 12 * ui;
-    for (u32 i = 0; i < a->recent_count; i++) {
+    Gfx *g = tab->app->gfx;
+    f32 ui = tab->app->density;
+    f32 x = g->w * 0.5f - 260 * ui,
+        y = g->h * 0.5f - (120 + tab->app->recent_count * 14) * ui + 84 * ui + 44 * ui + 12 * ui;
+    for (u32 i = 0; i < tab->app->recent_count; i++) {
         f32 rh = 28 * ui;
         if (mx >= x - 10 * ui && mx < x + 520 * ui && my >= y && my < y + rh)
             return (i32)i;
@@ -1294,7 +1309,7 @@ internal i32 start_hit(App *a, f32 mx, f32 my) {
 
 /* the pointer says what a click would do */
 internal void show_cursor(App *a) {
-    if (a->scripted || !a->proj)
+    if (a->scripted || !a->tab->proj)
         return;
     if (!a->cursors[0]) {
         a->cursors[0] = SDL_CreateSystemCursor(SDL_SYSTEM_CURSOR_DEFAULT);
@@ -1306,7 +1321,7 @@ internal void show_cursor(App *a) {
         a->cursors[6] = SDL_CreateSystemCursor(SDL_SYSTEM_CURSOR_NWSE_RESIZE);
         a->cursors[7] = SDL_CreateSystemCursor(SDL_SYSTEM_CURSOR_NESW_RESIZE);
     }
-    u32 want = View_Cursor(a->view);
+    u32 want = View_Cursor(a->tab->view);
     if (want >= ArrayCount(a->cursors))
         want = 0;
     if (want != a->cursor && a->cursors[want]) {
@@ -1316,12 +1331,12 @@ internal void show_cursor(App *a) {
 }
 
 internal void draw(App *a) {
-    GfxSdl_Begin(a->gfx, a->proj ? View_Background(a->view) : (a->dark ? Rgb(0x0d1512) : Rgb(0xdce7e0)));
-    if (a->proj) {
-        View_Draw(a->view, a->gfx, app_now(a));
-        draw_working(a);
+    GfxSdl_Begin(a->gfx, a->tab->proj ? View_Background(a->tab->view) : (a->dark ? Rgb(0x0d1512) : Rgb(0xdce7e0)));
+    if (a->tab->proj) {
+        View_Draw(a->tab->view, a->gfx, app_now(a));
+        draw_working(a->tab);
     } else
-        draw_start(a);
+        draw_start(a->tab);
     show_cursor(a);
     GfxSdl_End(a->gfx);
 }
@@ -1352,7 +1367,7 @@ internal void finger_pair(App *a, f32 *mx, f32 *my, f32 *dist) {
 #define TWO_TAP_MS    300
 
 internal void handle_finger(App *a, SDL_TouchFingerEvent *f, u32 type) {
-    if (!a->proj)
+    if (!a->tab->proj)
         return;
     f32 x = f->x * a->gfx->w, y = f->y * a->gfx->h; /* given from 0 to 1 across the window */
     u64 now = OS_NowMs();
@@ -1369,7 +1384,7 @@ internal void handle_finger(App *a, SDL_TouchFingerEvent *f, u32 type) {
         if (++a->finger_count == 2) {
             a->pinching = b_true;
             a->press.held = b_false;
-            View_MouseCancel(a->view);
+            View_MouseCancel(a->tab->view);
             f32 d;
             finger_pair(a, &a->pair.mx, &a->pair.my, &d);
             a->pair.t0 = now;
@@ -1391,9 +1406,9 @@ internal void handle_finger(App *a, SDL_TouchFingerEvent *f, u32 type) {
             a->fingers[at].x = x;
             a->fingers[at].y = y;
             finger_pair(a, &mx1, &my1, &d1);
-            View_PanBy(a->view, mx1 - mx0, my1 - my0);
+            View_PanBy(a->tab->view, mx1 - mx0, my1 - my0);
             if (d0 > 1 && d1 > 1)
-                View_ZoomBy(a->view, mx1, my1, d1 / d0);
+                View_ZoomBy(a->tab->view, mx1, my1, d1 / d0);
             a->pair.moved += fabsf(mx1 - mx0) + fabsf(my1 - my0) + fabsf(d1 - d0);
         } else {
             f32 dx = x - a->fingers[at].x, dy = y - a->fingers[at].y;
@@ -1413,9 +1428,9 @@ internal void handle_finger(App *a, SDL_TouchFingerEvent *f, u32 type) {
             return;
         b32 last = a->finger_count == 1;
         if (last && !a->pinching && a->press.moved > TAP_SLOP * a->density && now - a->press.last < 80)
-            View_Fling(a->view, a->press.vx, a->press.vy); /* let go while moving: a flick */
+            View_Fling(a->tab->view, a->press.vx, a->press.vy); /* let go while moving: a flick */
         if (a->finger_count == 2 && now - a->pair.t0 < TWO_TAP_MS && a->pair.moved < TAP_SLOP * a->density)
-            View_ZoomBy(a->view, a->pair.mx, a->pair.my, 0.5); /* a tap of two fingers: back out */
+            View_ZoomBy(a->tab->view, a->pair.mx, a->pair.my, 0.5); /* a tap of two fingers: back out */
         a->fingers[at] = a->fingers[--a->finger_count];
         a->press.held = b_false;
         if (a->finger_count == 0)
@@ -1436,8 +1451,8 @@ internal i64 long_press(App *a) {
     if (now - a->press.t0 < LONG_PRESS_MS)
         return (i64)(a->press.t0 + LONG_PRESS_MS - now);
     a->press.held = b_false;
-    View_MouseCancel(a->view);
-    View_MouseDown(a->view, VButton_Right, a->press.x0, a->press.y0, 1, 0);
+    View_MouseCancel(a->tab->view);
+    View_MouseDown(a->tab->view, VButton_Right, a->press.x0, a->press.y0, 1, 0);
     a->dirty = b_true;
     return -1;
 }
@@ -1496,18 +1511,18 @@ internal u32 view_key(SDL_Keycode key, u32 mods) {
 internal void handle_key(App *a, SDL_KeyboardEvent *k) {
     u32 mods = mods_held(a);
     if (k->key == SDLK_F11) {
-        View_Text(a->view, Str8Lit("F")); /* full screen, as F does */
+        View_Text(a->tab->view, Str8Lit("F")); /* full screen, as F does */
         return;
     }
     u32 key = view_key(k->key, mods);
-    if (a->proj) {
+    if (a->tab->proj) {
 #ifdef __APPLE__
         f32 at[5];
-        if (View_CaretAt(a->view, &at[0], &at[1], &at[2], &at[3], &at[4]))
+        if (View_CaretAt(a->tab->view, &at[0], &at[1], &at[2], &at[3], &at[4]))
             View_MacKey(&key, &mods, (a->mods & SDL_KMOD_GUI) != 0);
 #endif
         if (key != VKey_None)
-            View_Key(a->view, key, mods);
+            View_Key(a->tab->view, key, mods);
         return;
     }
     /* the start screen */
@@ -1520,16 +1535,16 @@ internal void handle_key(App *a, SDL_KeyboardEvent *k) {
 internal void handle_mouse_down(App *a, SDL_MouseButtonEvent *b) {
     f32 d = a->density;
     u32 button = view_button(b->button);
-    if (a->proj) {
-        View_MouseDown(a->view, button, b->x * d, b->y * d, b->clicks, mods_held(a));
+    if (a->tab->proj) {
+        View_MouseDown(a->tab->view, button, b->x * d, b->y * d, b->clicks, mods_held(a));
         return;
     }
     /* the start screen: a recent project, clicked */
     if (button != VButton_Left)
         return;
-    i32 hit = start_hit(a, b->x * d, b->y * d);
+    i32 hit = start_hit(a->tab, b->x * d, b->y * d);
     if (hit >= 0)
-        open_project(a, a->recent[hit]);
+        open_project(a->tab, a->recent[hit]);
 }
 
 internal void handle(App *a, SDL_Event *e) {
@@ -1537,8 +1552,8 @@ internal void handle(App *a, SDL_Event *e) {
     mods_follow(a, e);
     b32 finger = mouse_from_finger(e);
     /* the mouse a finger makes, or a real one: a finger's tap may wander further */
-    if (a->proj && (e->type == SDL_EVENT_MOUSE_MOTION || e->type == SDL_EVENT_MOUSE_BUTTON_DOWN))
-        View_SetTouch(a->view, finger);
+    if (a->tab->proj && (e->type == SDL_EVENT_MOUSE_MOTION || e->type == SDL_EVENT_MOUSE_BUTTON_DOWN))
+        View_SetTouch(a->tab->view, finger);
     /* while two fingers pinch, the mouse SDL makes of the first one is not listened to */
     if (a->pinching && finger)
         return;
@@ -1551,8 +1566,8 @@ internal void handle(App *a, SDL_Event *e) {
         break;
 #if SDL_VERSION_ATLEAST(3, 4, 0)
     case SDL_EVENT_PINCH_UPDATE: /* a touchpad's pinch, where the system says it is one */
-        if (a->proj)
-            View_ZoomBy(a->view, a->mx, a->my, e->pinch.scale);
+        if (a->tab->proj)
+            View_ZoomBy(a->tab->view, a->mx, a->my, e->pinch.scale);
         break;
 #endif
     case SDL_EVENT_QUIT:
@@ -1566,33 +1581,33 @@ internal void handle(App *a, SDL_Event *e) {
     case SDL_EVENT_MOUSE_MOTION:
         a->mx = e->motion.x * d;
         a->my = e->motion.y * d;
-        if (a->proj)
-            View_MouseMove(a->view, a->mx, a->my);
+        if (a->tab->proj)
+            View_MouseMove(a->tab->view, a->mx, a->my);
         break;
     case SDL_EVENT_MOUSE_BUTTON_DOWN:
         handle_mouse_down(a, &e->button);
         break;
     case SDL_EVENT_MOUSE_BUTTON_UP: {
         u32 button = view_button(e->button.button);
-        if (a->proj && (button == VButton_Left || button == VButton_Middle))
-            View_MouseUp(a->view, button, e->button.x * d, e->button.y * d);
+        if (a->tab->proj && (button == VButton_Left || button == VButton_Middle))
+            View_MouseUp(a->tab->view, button, e->button.x * d, e->button.y * d);
     } break;
     case SDL_EVENT_MOUSE_WHEEL:
-        if (a->proj) {
+        if (a->tab->proj) {
             b32 on_pad =
                 View_WheelIsPad(&a->wheel, e->wheel.which, e->wheel.x, e->wheel.y, (f64)e->wheel.timestamp / 1e9);
-            if (e->wheel.y != 0 &&
-                !(on_pad && View_WheelFinger(a->view, e->wheel.mouse_x * d, e->wheel.mouse_y * d, e->wheel.y * 10 * d)))
+            if (e->wheel.y != 0 && !(on_pad && View_WheelFinger(a->tab->view, e->wheel.mouse_x * d,
+                                                                e->wheel.mouse_y * d, e->wheel.y * 10 * d)))
                 /* (as it was turned, and not as it is heard: a slow frame between two turns is no pause of the wheel) */
-                View_Wheel(a->view, e->wheel.mouse_x * d, e->wheel.mouse_y * d, e->wheel.y, mods_held(a),
+                View_Wheel(a->tab->view, e->wheel.mouse_x * d, e->wheel.mouse_y * d, e->wheel.y, mods_held(a),
                            (f64)e->wheel.timestamp / 1e9);
             if (e->wheel.x != 0)
-                View_WheelAcross(a->view, e->wheel.mouse_x * d, e->wheel.mouse_y * d, e->wheel.x);
+                View_WheelAcross(a->tab->view, e->wheel.mouse_x * d, e->wheel.mouse_y * d, e->wheel.x);
         }
         break;
     case SDL_EVENT_TEXT_INPUT:
-        if (a->proj && !(a->mods & (SDL_KMOD_CTRL | SDL_KMOD_ALT)))
-            View_Text(a->view, Str8C(e->text.text));
+        if (a->tab->proj && !(a->mods & (SDL_KMOD_CTRL | SDL_KMOD_ALT)))
+            View_Text(a->tab->view, Str8C(e->text.text));
         break;
     case SDL_EVENT_KEY_DOWN:
         handle_key(a, &e->key);
@@ -1681,7 +1696,18 @@ internal b32 sdl_failed(void) {
     return b_false;
 }
 
-/* SDL, the window, its renderer and fonts, and the view. A script's window
+/* a map's place in the window, with no project in it yet */
+internal MapTab *tab_make(App *a) {
+    Arena *arena = ArenaAlloc(GB(1));
+    MapTab *tab = PushStruct(arena, MapTab);
+    tab->app = a;
+    tab->arena = arena;
+    tab->view = View_Make();
+    tab->groups = OutMake();
+    return tab;
+}
+
+/* SDL, the window, its renderer and fonts, and the first map's place. A script's window
  * is hidden, on SDL's dummy driver, drawn by the software renderer */
 internal b32 window_open(App *a, int width, int height) {
     if (a->scripted) /* also where the environment names a driver (SDL_VIDEODRIVER): that screen may be asleep */
@@ -1719,7 +1745,7 @@ internal b32 window_open(App *a, int width, int height) {
         return b_false;
     }
     GfxSdl_SetFallbackFinder(a->gfx, find_fallbacks);
-    a->view = View_Make();
+    a->tab = tab_make(a);
     a->density = a->scripted ? 1 : SDL_GetWindowPixelDensity(a->window);
     if (a->density <= 0)
         a->density = 1;
@@ -1728,8 +1754,8 @@ internal b32 window_open(App *a, int width, int height) {
 
 /* something moves on its own: frames back to back */
 internal b32 app_moving(App *a) {
-    b32 animating = a->proj && View_Animating(a->view);
-    b32 turning = a->job && a->job->label.size; /* the busy note turns */
+    b32 animating = a->tab->proj && View_Animating(a->tab->view);
+    b32 turning = a->tab->job && a->tab->job->label.size; /* the busy note turns */
     return animating || turning;
 }
 
@@ -1740,16 +1766,16 @@ internal b32 wait_event(App *a, SDL_Event *e) {
     if (app_moving(a) || a->dirty)
         return SDL_PollEvent(e);
     u64 now = OS_NowMs();
-    i64 wait = a->proj ? (i64)a->next_refresh - (i64)now : 1000;
-    if (a->job)
+    i64 wait = a->tab->proj ? (i64)a->tab->next_refresh - (i64)now : 1000;
+    if (a->tab->job)
         wait = 1000; /* no look before it is done, and then it wakes this */
-    f64 change = a->proj ? View_NextChange(a->view, app_now(a)) : -1;
+    f64 change = a->tab->proj ? View_NextChange(a->tab->view, app_now(a)) : -1;
     if (change >= 0 && change * 1000 < wait)
         wait = (i64)(change * 1000) + 1;
-    i64 press = a->proj ? long_press(a) : -1;
+    i64 press = a->tab->proj ? long_press(a) : -1;
     if (press >= 0 && press < wait)
         wait = press + 1;
-    if (a->proj)
+    if (a->tab->proj)
         wait = Min(wait, agents_wake(a));
     b32 got = SDL_WaitEventTimeout(e, (i32)Clamp(1, wait, 1000));
     if (change >= 0 && OS_NowMs() >= now + (u64)(change * 1000))
@@ -1759,28 +1785,28 @@ internal b32 wait_event(App *a, SDL_Event *e) {
 
 /* between frames: jobs done, a folder picked, what the view asked, the inbox, the disk */
 internal void app_work(App *a) {
-    if (a->proj)
+    if (a->tab->proj)
         long_press(a);
-    job_poll(a);
+    job_poll(a->tab);
     folder_take(a);
-    if (!a->proj)
+    if (!a->tab->proj)
         return;
-    View_FindTick(a->view, app_now(a));
-    View_PanelTick(a->view, app_now(a));
-    run_commands(a);
-    source_trouble(a);
-    agents_step(a);
-    ask_next(a);
-    if (!a->job && OS_NowMs() >= a->next_refresh) {
-        a->next_refresh = OS_NowMs() + REFRESH_MS;
-        refresh(a); /* on the worker, if the watch says anything changed */
+    View_FindTick(a->tab->view, app_now(a));
+    View_PanelTick(a->tab->view, app_now(a));
+    run_commands(a->tab);
+    source_trouble(a->tab);
+    agents_step(a->tab);
+    ask_next(a->tab);
+    if (!a->tab->job && OS_NowMs() >= a->tab->next_refresh) {
+        a->tab->next_refresh = OS_NowMs() + REFRESH_MS;
+        refresh(a->tab); /* on the worker, if the watch says anything changed */
     }
 }
 
 /* an input method (Chinese, Japanese) opens at the cursor of what is typed into */
 internal void caret_follow(App *a) {
     f32 x, y, w, h, cursor, d = a->density;
-    if (!a->proj || !View_CaretAt(a->view, &x, &y, &w, &h, &cursor))
+    if (!a->tab->proj || !View_CaretAt(a->tab->view, &x, &y, &w, &h, &cursor))
         return;
     SDL_Rect at = { (int)(x / d), (int)(y / d), (int)(w / d), (int)(h / d) };
     int in = (int)(cursor / d);
@@ -1799,11 +1825,11 @@ internal void app_frame(App *a) {
     /* nobody can see it: drawn when it is shown again */
     if (SDL_GetWindowFlags(a->window) & (SDL_WINDOW_MINIMIZED | SDL_WINDOW_OCCLUDED | SDL_WINDOW_HIDDEN))
         return;
-    a->drew_at_work = a->job != 0;
+    a->tab->drew_at_work = a->tab->job != 0;
     draw(a);
     caret_follow(a);
     SDL_RenderPresent(a->renderer);
-    fetch_wanted(a); /* what that frame lacked: drawn again when it comes */
+    fetch_wanted(a->tab); /* what that frame lacked: drawn again when it comes */
 }
 
 internal void app_loop(App *a) {
@@ -1822,10 +1848,10 @@ internal void app_loop(App *a) {
         app_work(a);
         app_frame(a);
     }
-    job_let_go(a);
-    worker_stop(a);
+    job_let_go(a->tab);
+    worker_stop(a->tab);
     SDL_HideWindow(a->window); /* (what it started may take a moment to end) */
-    agents_close(a);
+    agents_close(a->tab);
 }
 
 int main(int argc, char **argv) {
@@ -1844,37 +1870,36 @@ int main(int argc, char **argv) {
     a->arena = ArenaAlloc(GB(1));
     Settings_Load();
     Tr_Load(Settings_Get("language"));
-    a->groups = OutMake();
     a->grain_said = args.grain;
     a->scripted = args.script.size != 0;
     if (!window_open(a, args.width, args.height))
         return 1;
     settings_apply(a, b_true);
     /* at the start only: from then on the window knows better than the file, which may not take what is drawn */
-    View_SetEditorLayout(a->view, Settings_Get("editor-place"), Settings_Get("editor-size"),
+    View_SetEditorLayout(a->tab->view, Settings_Get("editor-place"), Settings_Get("editor-size"),
                          Settings_Get("editor-split"), Settings_Get("editor-panel"));
     if (args.theme >= 0) { /* --dark and --light say it for this run */
         a->dark = args.theme;
-        View_SetDark(a->view, a->dark);
+        View_SetDark(a->tab->view, a->dark);
     }
     recent_load(a);
     if (!a->scripted)
-        worker_start(a); /* before anything is opened: the window hears its user meanwhile */
+        worker_start(a->tab); /* before anything is opened: the window hears its user meanwhile */
     if (args.dir.size)
-        open_project(a, args.dir);
+        open_project(a->tab, args.dir);
 
     if (a->scripted) {
-        if (!a->proj) {
+        if (!a->tab->proj) {
             fprintf(stderr, "lopan-app: --script needs a directory\n");
             return 2;
         }
         status = script_run(a, args.script) ? 1 : 0;
-        worker_stop(a);
-        agents_close(a);
+        worker_stop(a->tab);
+        agents_close(a->tab);
     } else
         app_loop(a);
-    if (a->proj)
-        Proj_Close(a->proj); /* a remote's connection ends with quit */
+    if (a->tab->proj)
+        Proj_Close(a->tab->proj); /* a remote's connection ends with quit */
     SDL_Quit();
     return status;
 }

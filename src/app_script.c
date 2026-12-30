@@ -100,7 +100,7 @@ internal b32 save_png(SDL_Surface *shot, String8 path) {
 
 internal b32 screenshot(App *a, String8 path) {
     draw(a);
-    if (fetch_wanted(a))
+    if (fetch_wanted(a->tab))
         draw(a); /* with the texts it lacked */
     SDL_Surface *shot = SDL_RenderReadPixels(a->renderer, 0);
     if (!shot)
@@ -168,21 +168,21 @@ internal b32 sc_fail(char const *what, String8 rest) {
 
 /* where the map looks, and what is selected */
 internal b32 sc_goto(ScriptArgs *s) {
-    return View_Goto(s->a->view, s->rest) || sc_fail("no node", s->rest);
+    return View_Goto(s->a->tab->view, s->rest) || sc_fail("no node", s->rest);
 }
 internal b32 sc_pick(ScriptArgs *s) {
-    return View_Pick(s->a->view, s->rest) || sc_fail("no node", s->rest);
+    return View_Pick(s->a->tab->view, s->rest) || sc_fail("no node", s->rest);
 }
 internal b32 sc_fit(ScriptArgs *s) {
-    View_Fit(s->a->view);
+    View_Fit(s->a->tab->view);
     return b_true;
 }
 internal b32 sc_zoom(ScriptArgs *s) {
-    View_Zoom(s->a->view, s->n[0]);
+    View_Zoom(s->a->tab->view, s->n[0]);
     return b_true;
 }
 internal b32 sc_search(ScriptArgs *s) {
-    View_Search(s->a->view, s->rest);
+    View_Search(s->a->tab->view, s->rest);
     return b_true;
 }
 
@@ -201,64 +201,64 @@ internal b32 sc_key(ScriptArgs *s) {
             i = ~0u; /* another may follow, in any order */
         }
     if (Str8Match(r, Str8Lit("space")))
-        View_Text(s->a->view, Str8Lit(" "));
+        View_Text(s->a->tab->view, Str8Lit(" "));
     else
-        View_Key(s->a->view, r.size == 1 && (mods & VMod_Ctrl) ? r.str[0] : key_named(r), mods);
+        View_Key(s->a->tab->view, r.size == 1 && (mods & VMod_Ctrl) ? r.str[0] : key_named(r), mods);
     return b_true;
 }
 internal b32 sc_type(ScriptArgs *s) {
     for (usize i = 0, next; i < s->rest.size; i = next) { /* a character at a time */
         for (next = i + 1; next < s->rest.size && (s->rest.str[next] & 0xc0) == 0x80;)
             next++;
-        View_Text(s->a->view, Str8Substr(s->rest, i, next));
+        View_Text(s->a->tab->view, Str8Substr(s->rest, i, next));
     }
     return b_true;
 }
 
 /* the trail: the selection's link to a place, taken as a click on its line would */
 internal b32 sc_step(ScriptArgs *s) {
-    return View_TakeLink(s->a->view, s->rest) || sc_fail("no such place:", s->rest);
+    return View_TakeLink(s->a->tab->view, s->rest) || sc_fail("no such place:", s->rest);
 }
 
 /* the editor */
 internal b32 sc_unfold(ScriptArgs *s) {
-    View_Unfold(s->a->view);
+    View_Unfold(s->a->tab->view);
     return b_true;
 }
 internal b32 sc_page(ScriptArgs *s) {
-    View_PageGo(s->a->view, s->rest);
+    View_PageGo(s->a->tab->view, s->rest);
     return b_true;
 }
 
 /* the mouse */
 internal b32 sc_move(ScriptArgs *s) {
-    View_MouseMove(s->a->view, s->n[0], s->n[1]);
+    View_MouseMove(s->a->tab->view, s->n[0], s->n[1]);
     return b_true;
 }
 internal b32 sc_click(ScriptArgs *s) {
-    press(s->a->view, VButton_Left, s->n[0], s->n[1], 1, 0);
+    press(s->a->tab->view, VButton_Left, s->n[0], s->n[1], 1, 0);
     return b_true;
 }
 internal b32 sc_sclick(ScriptArgs *s) {
-    press(s->a->view, VButton_Left, s->n[0], s->n[1], 1, VMod_Shift);
+    press(s->a->tab->view, VButton_Left, s->n[0], s->n[1], 1, VMod_Shift);
     return b_true;
 }
 internal b32 sc_dclick(ScriptArgs *s) {
-    press(s->a->view, VButton_Left, s->n[0], s->n[1], 2, 0);
+    press(s->a->tab->view, VButton_Left, s->n[0], s->n[1], 2, 0);
     return b_true;
 }
 internal b32 sc_rclick(ScriptArgs *s) {
-    press(s->a->view, VButton_Right, s->n[0], s->n[1], 1, 0);
+    press(s->a->tab->view, VButton_Right, s->n[0], s->n[1], 1, 0);
     return b_true;
 }
 internal b32 sc_drag(ScriptArgs *s) {
-    drag(s->a->view, VButton_Left, s->n[0], s->n[1], s->n[2], s->n[3]);
+    drag(s->a->tab->view, VButton_Left, s->n[0], s->n[1], s->n[2], s->n[3]);
     return b_true;
 }
 /* what the view holds of its index: the list of it; and `hold NAME ID` makes one entry hold a node (a test's way in) */
 internal b32 sc_held(ScriptArgs *s) {
     ArenaTemp t = ScratchGet(0, 0);
-    String8 list = View_Held(s->a->view, t.arena);
+    String8 list = View_Held(s->a->tab->view, t.arena);
     fwrite(list.str, 1, list.size, stdout);
     ScratchRelease(t);
     return b_true;
@@ -266,45 +266,46 @@ internal b32 sc_held(ScriptArgs *s) {
 internal b32 sc_hold(ScriptArgs *s) {
     String8 what = s->rest;
     String8 name = Str8Eat(&what, ' ');
-    return View_HeldSet(s->a->view, name, Str8Trim(what)) || sc_fail("nothing to hold, or no such entry:", s->rest);
+    return View_HeldSet(s->a->tab->view, name, Str8Trim(what)) ||
+           sc_fail("nothing to hold, or no such entry:", s->rest);
 }
 /* the left button down and left down, then up: what happens between is the script's to say */
 internal b32 sc_press(ScriptArgs *s) {
-    View_MouseMove(s->a->view, s->n[0], s->n[1]);
-    View_MouseDown(s->a->view, VButton_Left, s->n[0], s->n[1], 1, 0);
+    View_MouseMove(s->a->tab->view, s->n[0], s->n[1]);
+    View_MouseDown(s->a->tab->view, VButton_Left, s->n[0], s->n[1], 1, 0);
     return b_true;
 }
 internal b32 sc_release(ScriptArgs *s) {
-    View_MouseUp(s->a->view, VButton_Left, s->n[0], s->n[1]);
+    View_MouseUp(s->a->tab->view, VButton_Left, s->n[0], s->n[1]);
     return b_true;
 }
 internal b32 sc_mdrag(ScriptArgs *s) {
-    drag(s->a->view, VButton_Middle, s->n[0], s->n[1], s->n[2], s->n[3]);
+    drag(s->a->tab->view, VButton_Middle, s->n[0], s->n[1], s->n[2], s->n[3]);
     return b_true;
 }
 internal b32 sc_wheel(ScriptArgs *s) {
-    View_Wheel(s->a->view, s->n[0], s->n[1], s->n[2], 0, app_now(s->a));
+    View_Wheel(s->a->tab->view, s->n[0], s->n[1], s->n[2], 0, app_now(s->a));
     return b_true;
 }
 /* wheels X Y DY TIMES: turned so many times in one go, twenty a second (each `wheel` is a second after the last) */
 internal b32 sc_wheels(ScriptArgs *s) {
     for (u32 k = 0; k < (u32)s->n[3]; k++) {
-        View_Wheel(s->a->view, s->n[0], s->n[1], s->n[2], 0, app_now(s->a));
+        View_Wheel(s->a->tab->view, s->n[0], s->n[1], s->n[2], 0, app_now(s->a));
         draw(s->a);
         s->a->clock += 0.05;
     }
     return b_true;
 }
 internal b32 sc_cwheel(ScriptArgs *s) {
-    View_Wheel(s->a->view, s->n[0], s->n[1], s->n[2], VMod_Ctrl, app_now(s->a));
+    View_Wheel(s->a->tab->view, s->n[0], s->n[1], s->n[2], VMod_Ctrl, app_now(s->a));
     return b_true;
 }
 internal b32 sc_swheel(ScriptArgs *s) {
-    View_Wheel(s->a->view, s->n[0], s->n[1], s->n[2], VMod_Shift, app_now(s->a));
+    View_Wheel(s->a->tab->view, s->n[0], s->n[1], s->n[2], VMod_Shift, app_now(s->a));
     return b_true;
 }
 internal b32 sc_menu(ScriptArgs *s) {
-    return View_MenuPick(s->a->view, s->rest) || sc_fail("no such row in the menu:", s->rest);
+    return View_MenuPick(s->a->tab->view, s->rest) || sc_fail("no such row in the menu:", s->rest);
 }
 
 /* time, the disk, the shell */
@@ -321,14 +322,14 @@ internal b32 sc_wait(ScriptArgs *s) {
 internal b32 sc_refresh(ScriptArgs *s) {
     /* a script's refresh looks now: a watch may be told what changed only
      * a moment later (FSEvents on macOS), and the script would not wait */
-    if (s->a->proj)
-        Proj_Touch(s->a->proj);
-    refresh(s->a);
-    agents_sync(s->a);
+    if (s->a->tab->proj)
+        Proj_Touch(s->a->tab->proj);
+    refresh(s->a->tab);
+    agents_sync(s->a->tab);
     return b_true;
 }
 internal b32 sc_sh(ScriptArgs *s) {
-    agents_sync(s->a); /* what was written before is there, and what is said now is heard */
+    agents_sync(s->a->tab); /* what was written before is there, and what is said now is heard */
     ArenaTemp t = ScratchGet(0, 0);
     b32 ok = system(Str8CStr(t.arena, s->rest)) == 0;
     ScratchRelease(t);
@@ -351,31 +352,31 @@ internal b32 sc_time(ScriptArgs *s) {
 
 /* what is to be seen, on stdout */
 internal b32 sc_way(ScriptArgs *s) {
-    u32 count = View_WayCount(s->a->view);
+    u32 count = View_WayCount(s->a->tab->view);
     for (u32 k = 0; k < count; k++)
-        printf("%s%.*s", k ? " -> " : "", Str8Expand(View_WayAt(s->a->view, k)));
+        printf("%s%.*s", k ? " -> " : "", Str8Expand(View_WayAt(s->a->tab->view, k)));
     printf("\n");
     return b_true;
 }
 internal b32 sc_related(ScriptArgs *s) {
-    printf("%u %u\n", View_Related(s->a->view, b_false), View_Related(s->a->view, b_true));
+    printf("%u %u\n", View_Related(s->a->tab->view, b_false), View_Related(s->a->tab->view, b_true));
     return b_true;
 }
 internal b32 sc_lit(ScriptArgs *s) {
-    printf("%.*s", Str8Expand(View_Lit(s->a->view, s->a->arena)));
+    printf("%.*s", Str8Expand(View_Lit(s->a->tab->view, s->a->arena)));
     return b_true;
 }
 /* what g offers: the grain shown first, then the pale ones, each with what would make it possible */
 internal b32 sc_grains(ScriptArgs *s) {
-    printf("%.*s\n%.*s", Str8Expand(s->a->grain), Str8Expand(View_GrainsMissing(s->a->view, s->a->arena)));
+    printf("%.*s\n%.*s", Str8Expand(s->a->tab->grain), Str8Expand(View_GrainsMissing(s->a->tab->view, s->a->arena)));
     return b_true;
 }
 internal b32 sc_pins(ScriptArgs *s) {
-    printf("%u\n", View_PinCount(s->a->view));
+    printf("%u\n", View_PinCount(s->a->tab->view));
     return b_true;
 }
 internal b32 sc_state(ScriptArgs *s) {
-    printf("%.*s", Str8Expand(View_State(s->a->view, s->a->arena)));
+    printf("%.*s", Str8Expand(View_State(s->a->tab->view, s->a->arena)));
     return b_true;
 }
 /* as if copied elsewhere: \n and \t in it are a line's end and a tab */
@@ -389,7 +390,7 @@ internal b32 sc_clipboard(ScriptArgs *s) {
  * yes there but the script) */
 internal b32 sc_reader(ScriptArgs *s) {
     String8 rest = s->rest, name = Str8Eat(&rest, '|'), session = Str8Eat(&rest, '|'), title = Str8Eat(&rest, '|');
-    return View_ReaderAsks(s->a->view, Str8Hash(s->rest) | 1, name, session, title, Str8(0, 0), rest);
+    return View_ReaderAsks(s->a->tab->view, Str8Hash(s->rest) | 1, name, session, title, Str8(0, 0), rest);
 }
 /* older: sessions of a lopan before 0.11 on this machine are in the list, too, from the next `refresh` on */
 internal b32 sc_older(ScriptArgs *s) {
@@ -401,16 +402,17 @@ internal b32 sc_older(ScriptArgs *s) {
 internal b32 sc_agent_here(ScriptArgs *s) {
     char const *claude[] = { "none", "unset", "set", "stale" }, *runs[] = { "none", "unknown", "runs", "connected" };
     String8 rest = s->rest, first = Str8Eat(&rest, ' '), second = Str8Eat(&rest, ' ');
-    agents_sync(s->a); /* (which machine the card is about is known then) */
-    AgentHere here = { .copilot = Str8Match(rest, Str8Lit("copilot")), .folder = Proj_Folders(s->a->proj).size != 0 };
-    here.history = Proj_FilesHere(s->a->proj) && under_git(Proj_Root(s->a->proj));
+    agents_sync(s->a->tab); /* (which machine the card is about is known then) */
+    AgentHere here = { .copilot = Str8Match(rest, Str8Lit("copilot")),
+                       .folder = Proj_Folders(s->a->tab->proj).size != 0 };
+    here.history = Proj_FilesHere(s->a->tab->proj) && under_git(Proj_Root(s->a->tab->proj));
     for (u32 i = 0; i < ArrayCount(claude); i++)
         if (Str8Match(first, Str8C(claude[i])))
             here.claude = (ClaudeThere)i;
     for (u32 i = 0; i < ArrayCount(runs); i++)
         if (Str8Match(second, Str8C(runs[i])))
             here.runs = (AgentThere)i;
-    View_SetAgentHere(s->a->view, here, app_now(s->a));
+    View_SetAgentHere(s->a->tab->view, here, app_now(s->a));
     return b_true;
 }
 
@@ -428,30 +430,30 @@ internal b32 sc_picked(ScriptArgs *s) {
 
 internal b32 sc_desk(ScriptArgs *s) {
     App *a = s->a;
-    if (!a->desk_wanted) {
-        agents_sync(a);
-        a->desk_wanted = b_true;
-        agents_open(a);
+    if (!a->tab->desk_wanted) {
+        agents_sync(a->tab);
+        a->tab->desk_wanted = b_true;
+        agents_open(a->tab);
     }
-    agents_sync(a);
-    for (u64 end = OS_NowMs() + 4000; !ask_next(a) && OS_NowMs() < end;) {
+    agents_sync(a->tab);
+    for (u64 end = OS_NowMs() + 4000; !ask_next(a->tab) && OS_NowMs() < end;) {
         SDL_Delay(5);
-        agents_step(a);
+        agents_step(a->tab);
     }
-    agents_step(a); /* (what was answered goes) */
+    agents_step(a->tab); /* (what was answered goes) */
     return b_true;
 }
 /* the look a window takes by itself at once, as something is awaited (VCmd_Look); none was asked for: no look */
 internal b32 sc_due(ScriptArgs *s) {
     App *a = s->a;
-    if (a->next_refresh)
+    if (a->tab->next_refresh)
         return b_true;
-    a->next_refresh = OS_NowMs() + REFRESH_MS;
-    refresh(a);
+    a->tab->next_refresh = OS_NowMs() + REFRESH_MS;
+    refresh(a->tab);
     return b_true;
 }
 internal b32 sc_typed(ScriptArgs *s) {
-    printf("%.*s\n", Str8Expand(View_Typed(s->a->view)));
+    printf("%.*s\n", Str8Expand(View_Typed(s->a->tab->view)));
     return b_true;
 }
 internal b32 sc_copied(ScriptArgs *s) {
@@ -459,11 +461,11 @@ internal b32 sc_copied(ScriptArgs *s) {
     return b_true;
 }
 internal b32 sc_value(ScriptArgs *s) {
-    printf("%.*s\n", Str8Expand(View_LayerValue(s->a->view, s->rest)));
+    printf("%.*s\n", Str8Expand(View_LayerValue(s->a->tab->view, s->rest)));
     return b_true;
 }
 internal b32 sc_print(ScriptArgs *s) {
-    printf("%.*s\n", Str8Expand(View_Selection(s->a->view)));
+    printf("%.*s\n", Str8Expand(View_Selection(s->a->tab->view)));
     return b_true;
 }
 
@@ -475,7 +477,7 @@ internal b32 sc_set(ScriptArgs *s) {
     return b_true;
 }
 internal b32 sc_layer(ScriptArgs *s) {
-    View_ToggleLayer(s->a->view, s->rest);
+    View_ToggleLayer(s->a->tab->view, s->rest);
     return b_true;
 }
 
@@ -488,18 +490,18 @@ internal b32 sc_blanks(ScriptArgs *s) {
 
 /* the project, and pictures */
 internal b32 sc_close(ScriptArgs *s) {
-    close_project(s->a);
+    close_project(s->a->tab);
     return b_true;
 }
 /* from here on slow work is done as in a window without a script */
 internal b32 sc_worker(ScriptArgs *s) {
-    if (!s->a->worker)
-        worker_start(s->a);
-    return s->a->worker != 0;
+    if (!s->a->tab->worker)
+        worker_start(s->a->tab);
+    return s->a->tab->worker != 0;
 }
 internal b32 sc_open(ScriptArgs *s) {
-    open_project(s->a, s->rest);
-    return s->a->proj != 0;
+    open_project(s->a->tab, s->rest);
+    return s->a->tab->proj != 0;
 }
 internal b32 sc_shot(ScriptArgs *s) {
     return screenshot(s->a, s->rest) || sc_fail("cannot write", s->rest);
@@ -630,7 +632,7 @@ internal int script_run(App *a, String8 script) {
         script_numbers(args.rest, args.n);
 
         draw(a); /* so that sizes and hot spots are those of this state */
-        if (fetch_wanted(a))
+        if (fetch_wanted(a->tab))
             draw(a);                    /* with the texts it lacked (a project elsewhere) */
         SDL_RenderPresent(a->renderer); /* as a window would: else the renderer keeps every frame's work queued */
 
@@ -642,19 +644,19 @@ internal int script_run(App *a, String8 script) {
             continue;
         }
         u32 flags = script_cmds[c].flags;
-        if (!a->proj && !(flags & Sc_NoProject)) {
+        if (!a->tab->proj && !(flags & Sc_NoProject)) {
             fprintf(stderr, "script: %.*s needs a project (open DIR)\n", Str8Expand(word));
             fails++;
             continue;
         }
         fails += !script_cmds[c].fn(&args);
-        if (a->proj) {
-            View_FindTick(a->view, app_now(a));
-            View_PanelTick(a->view, app_now(a));
-            run_commands(a);
-            source_trouble(a);
+        if (a->tab->proj) {
+            View_FindTick(a->tab->view, app_now(a));
+            View_PanelTick(a->tab->view, app_now(a));
+            run_commands(a->tab);
+            source_trouble(a->tab);
         }
-        if (a->proj && View_Glides(a->view))
+        if (a->tab->proj && View_Glides(a->tab->view))
             draw(a); /* (a glide begins with the frame after the wheel, and ends with the next) */
         if (!(flags & Sc_OwnClock))
             a->clock += 1.0; /* animations end */
