@@ -12,7 +12,8 @@ os.makedirs(code)
 for n in "ab":
     open(f"{code}/{n}.c", "w").write(f"int half_{n}(int x) {{\n    return x / 2;\n}}\n")
 env = {k: v for k, v in os.environ.items() if not k.startswith(("CLAUDE", "LOPAN_FROM"))}
-env.update(XDG_STATE_HOME=top + "/s", XDG_CACHE_HOME=top + "/c", XDG_CONFIG_HOME=top + "/k", CLAUDE_CODE_SESSION_ID="one")
+env.update(XDG_STATE_HOME=top + "/s", XDG_CACHE_HOME=top + "/c", XDG_CONFIG_HOME=top + "/k", CLAUDE_CODE_SESSION_ID="one",
+           CLAUDE_CONFIG_DIR=top + "/claude")  # not the user's own: lopan may be connected there, and takes another way then
 subprocess.run([lopan, "tell", code, "for the inbox to be there"], env=env, check=True)
 # a shell stands for the agent's process, which is the server's parent and the one the hooks name
 p = subprocess.Popen(["sh", "-c", '"$0" mcp "$1"; :', agent, code], stdin=subprocess.PIPE, stdout=subprocess.PIPE, env=env,
