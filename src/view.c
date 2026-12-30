@@ -176,6 +176,8 @@ enum {
     Hot_ChatReads,    /* whether that session may read this map */
     Hot_ChatDrop,     /* a message that waits: taken back */
     Hot_ChatBack,     /* ... its words put back into the line */
+    Hot_Start,        /* a button of the card for the first minute (StartDo_*) */
+    Hot_StartIdea,    /* something one could ask, into the line */
     Hot_ChatNow,      /* ... sent all the same */
     Hot_ReaderAnswer, /* may an agent read this map: Allow, No */
     Hot_ReaderSign,   /* one that may, or may not: ended, or asked about again */
@@ -667,6 +669,52 @@ typedef struct {
     u32 about_len, low_len, high_len;
 } ViewLayer;
 
+/* ---- the first minute with an agent (view_start.c) ---- */
+
+typedef enum {
+    Start_Nothing,
+    Start_Connect,    /* one runs, and is not connected: a click does it */
+    Start_Connecting, /* that is being done */
+    Start_Waiting,    /* done: its session is to come in */
+    Start_Again,      /* it did not: it has to be started again */
+    Start_Failed,
+    Start_NoAgent /* how to begin */
+} StartCard;
+
+/* what is clicked on it: one of these, or a command that is copied (start_commands) */
+enum {
+    StartDo_Claude,
+    StartDo_Continue,
+    StartDo_Remove,
+    StartDo_Copilot,
+    StartDo_SetupCopilot,
+    StartDo_Connect,
+    StartDo_Away
+};
+global char const *const start_commands[] = { "claude", "claude --continue", "lopan-agent remove claude", "copilot",
+                                              "lopan-agent setup copilot" };
+
+typedef struct {
+    ClaudeThere claude; /* as the app sees it (View_SetAgentHere) */
+    AgentThere here;
+    b32 copilot, folder, history;
+    f64 since; /* that it is so, or that it was connected */
+    enum {
+        Connect_No,
+        Connect_Runs,
+        Connect_Done,
+        Connect_Failed
+    } connect;
+    u8 why[400]; /* it failed */
+    u32 why_len;
+    b32 asked;      /* i was pressed */
+    b32 away;       /* its x was, once and for all */
+    b32 chose;      /* the user chose a session, or none: from here on they do */
+    b32 said;       /* what was changed for it stands in the empty chat */
+    StartCard card; /* the one drawn, */
+    f32 h;          /* and how much of the left side it takes; 0: none */
+} Start;
+
 /* ---- the log: what changed, what was said, what agents do (view_log.c) ---- */
 
 typedef u64 LogNo; /* the number of an entry: counted up, never given twice; 0: none */
@@ -1134,6 +1182,7 @@ struct View {
     b32 follow; /* go to each change as it arrives */
     b32 paused; /* space: the map stays as it is, nothing new comes (View_Paused) */
     Chat chat;
+    Start start;
     CaretPlace caret;       /* of the box that has the keys, as drawn last */
     b32 panels_hidden;      /* every panel put away, the map alone (the button in the corner, \\) */
     b32 touch;              /* the last input was a finger: a tap may wander further before it is a drag */
@@ -1241,6 +1290,15 @@ internal void chat_line_leave(View *v);
 internal void chat_place_settle(View *v);
 internal b32 log_shown(View *v);
 internal b32 chat_any(View *v);
+/* view_start.c */
+internal f64 start_next(View *v, f64 now);
+internal void start_choose(View *v);
+internal b32 start_ask(View *v);
+internal b32 start_click(View *v, Hot const *h);
+internal b32 start_ideas_shown(View *v);
+internal void draw_start(View *v);
+internal void draw_start_ideas(View *v, f32 x, f32 y, f32 w);
+internal void start_state(View *v, Out *o);
 internal b32 chat_on(View *v);
 internal b32 chat_writes(View *v);
 internal b32 chat_menu_under(View *v, f32 x, f32 y);
@@ -3341,6 +3399,7 @@ f64 View_NextChange(View *v, f64 now) {
     SOONER(find_next(v, now));
     SOONER(panel_next(v, now));
     SOONER(reader_next(v, now));
+    SOONER(start_next(v, now));
     if ((v->follow && (log_count(v) || v->chat.wait_count)) || v->chat.to.id_len) {
         SOONER(1.0 - fmod(now, 1.0)); /* "12s" becomes "13s" */
         LogEntry *newest = log_newest(v);
@@ -3577,6 +3636,8 @@ internal void show_all(View *v) {
 #include "view_chat.c"
 
 #include "view_reader.c"
+
+#include "view_start.c"
 
 #include "view_menu.c"
 

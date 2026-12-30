@@ -397,6 +397,22 @@ internal b32 sc_older(ScriptArgs *s) {
     return b_true;
 }
 /* desk: agents' questions are taken here, as in a window nobody drives; one is waited for, a while */
+/* agent-here none|unset|set none|unknown|runs|connected [copilot]: what there is of agents, as the window would find it */
+internal b32 sc_agent_here(ScriptArgs *s) {
+    char const *claude[] = { "none", "unset", "set" }, *runs[] = { "none", "unknown", "runs", "connected" };
+    String8 rest = s->rest, first = Str8Eat(&rest, ' '), second = Str8Eat(&rest, ' ');
+    AgentHere here = { .copilot = Str8Match(rest, Str8Lit("copilot")), .folder = Proj_Folders(s->a->proj).size != 0 };
+    here.history = Proj_FilesHere(s->a->proj) && under_git(Proj_Root(s->a->proj));
+    for (u32 i = 0; i < ArrayCount(claude); i++)
+        if (Str8Match(first, Str8C(claude[i])))
+            here.claude = (ClaudeThere)i;
+    for (u32 i = 0; i < ArrayCount(runs); i++)
+        if (Str8Match(second, Str8C(runs[i])))
+            here.runs = (AgentThere)i;
+    View_SetAgentHere(s->a->view, here, app_now(s->a));
+    return b_true;
+}
+
 internal b32 sc_desk(ScriptArgs *s) {
     App *a = s->a;
     if (!a->desk.arena)
@@ -540,7 +556,8 @@ internal struct {
     { "clipboard", sc_clipboard, 0 },
     { "reader", sc_reader, Sc_OwnClock },
     { "desk", sc_desk, Sc_OwnClock },
-    { "older", sc_older },
+    { "agent-here", sc_agent_here, 0 },
+    { "older", sc_older, 0 },
     { "copied", sc_copied, 0 },
     { "typed", sc_typed, 0 },
     { "time", sc_time, 0 },

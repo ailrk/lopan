@@ -309,6 +309,7 @@ b32 View_SetSessions(View *v, AgentSession const *all, u32 count, u32 left_out, 
         if (to)
             c->to = *to;
     }
+    start_choose(v);
     chat_give_next(v);
     u64 seen = sessions_seen(all, count, left_out, unix_now);
     b32 other = seen != c->seen;
@@ -447,6 +448,14 @@ internal void chat_begin(View *v) {
         chat_line_take(v);
         return;
     }
+    b32 asked = v->start.asked;
+    v->start.asked = b_true;
+    start_choose(v);
+    if (chat_on(v) && !c->ended)
+        return; /* there is but one here */
+    v->start.asked = asked;
+    if (start_ask(v))
+        return;
     c->menu = b_true;
     c->menu_at = 0;
     c->menu_top = 0;
@@ -498,6 +507,7 @@ internal void chat_send(View *v) {
     }
     m->entry = log_wait(v, c->to.hash, m->number, Str8(m->place, m->place_len), Str8(m->text, m->text_len), v->now);
     c->text_len = 0;
+    v->start.said = b_false;
     TextBox line = chat_box(v);
     box_anew(&line);
     log_to_newest(v);
@@ -510,9 +520,10 @@ internal void chat_menu_key(View *v, u32 key) {
     c->menu_keyed = b_true;
     if (key == VKey_Escape)
         c->menu = b_false;
-    else if (key == VKey_Enter && c->menu_at < rows)
+    else if (key == VKey_Enter && c->menu_at < rows) {
+        v->start.chose = b_true;
         chat_attach(v, c->menu_at);
-    else if ((key == VKey_Down || key == VKey_Tab) && rows)
+    } else if ((key == VKey_Down || key == VKey_Tab) && rows)
         c->menu_at = c->menu_at < rows ? (c->menu_at + 1) % rows : 0;
     else if (key == VKey_Up && rows)
         c->menu_at = c->menu_at < rows ? (c->menu_at + rows - 1) % rows : rows - 1;
@@ -576,6 +587,8 @@ internal b32 chat_text(View *v, String8 s, b32 typed) {
 
 internal b32 chat_click(View *v, Hot *h) {
     Chat *c = &v->chat;
+    if (start_click(v, h))
+        return b_true;
     switch (h->kind) {
     case Hot_ChatMenu:
         c->menu = !c->menu;
@@ -583,6 +596,7 @@ internal b32 chat_click(View *v, Hot *h) {
         c->menu_at = NONE; /* a row is lit once the pointer or the arrows are on it */
         return b_true;
     case Hot_ChatPick:
+        v->start.chose = b_true;
         chat_attach(v, h->arg);
         return b_true;
     case Hot_ChatLine:
@@ -683,14 +697,20 @@ internal void chat_draw_head(View *v, f32 x, f32 y, f32 right) {
         chat_dot(v, tx, y + U(v, 15), c->to.does, c->ended);
         tx += U(v, 16);
         room -= U(v, 16);
-        tx += text_fit(v, Font_Bold, fs, chat_name(&c->to), room - U(v, 16), &cut, buf, sizeof(buf));
+        /* what it does goes before the end of a long name: it may be a question to the user */
+        f32 sign = g->text_width(g->ctx, Font_Sans, ss, Str8Lit(" \xe2\x96\xbe")) + U(v, 8), least = U(v, 60);
+        f32 name_w = g->text_width(g->ctx, Font_Bold, fs, chat_name(&c->to));
+        String8 does = chat_does_said(v, t.arena, &c->to, c->ended, b_true);
+        if (does.size && name_w + sign + g->text_width(g->ctx, Font_Sans, ss, does) > room)
+            does = chat_does_said(v, t.arena, &c->to, c->ended, b_false);
+        f32 does_w = does.size ? g->text_width(g->ctx, Font_Sans, ss, does) : 0;
+        tx += text_fit(v, Font_Bold, fs, chat_name(&c->to), Max(Min(name_w, least), room - sign - does_w), &cut, buf,
+                       sizeof(buf));
         g->text(g->ctx, Font_Bold, fs, x + U(v, 28), base, cut, v->pal.in, 0);
         tx += g->text(g->ctx, Font_Sans, ss, tx, base, Str8Lit(" \xe2\x96\xbe"), v->pal.in, 0) + U(v, 8);
-        String8 does = chat_does_said(v, t.arena, &c->to, c->ended, b_true);
-        if (g->text_width(g->ctx, Font_Sans, ss, does) > right - nw - U(v, 14) - tx)
-            does = chat_does_said(v, t.arena, &c->to, c->ended, b_false);
-        if (does.size && right - nw - U(v, 14) - tx > U(v, 30)) {
-            text_fit(v, Font_Sans, ss, does, right - nw - U(v, 14) - tx, &cut, buf, sizeof(buf));
+        f32 left = right - nw - U(v, 14) - tx;
+        if (does.size && left > U(v, 30)) {
+            text_fit(v, Font_Sans, ss, does, left + 1, &cut, buf, sizeof(buf));
             g->text(g->ctx, Font_Sans, ss, tx, base, cut,
                     c->to.does == Chat_Asks && !c->ended ? v->pal.out : v->pal.dim, 0);
         }
@@ -1173,6 +1193,7 @@ internal void chat_state(View *v, Out *o) {
     Chat *c = &v->chat;
     char const *does[] = { "unknown", "rests", "works", "asks" };
     OutF(o, "sessions %u\nchat_others %u\n", c->count, c->other_count);
+    start_state(v, o);
     for (u32 k = c->count; k < c->count + c->pale_count; k++)
         OutF(o, "chat_pale %.*s: %.*s\n", (int)c->all[k].folder_len, (char *)c->all[k].folder, (int)c->all[k].why_len,
              (char *)c->all[k].why_not);

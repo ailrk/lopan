@@ -662,6 +662,8 @@ internal void draw_all(View *v) {
     v->chat.reads_h = 0;
     v->chat.blinks = b_false;
     v->caret.shown = b_false;
+    v->start.h = 0;
+    v->start.card = Start_Nothing;
     v->turn_count = 0;
 
     /* the map, at a slant if asked: its floor, then the blocks on it, then the lines over them */
@@ -684,6 +686,7 @@ internal void draw_all(View *v) {
         draw_layers(v);
         draw_stats(v);
         draw_change_legend(v);
+        draw_start(v);
         draw_log(v); /* before the panel of the selection: it takes what the log leaves */
         draw_info(v);
         draw_search(v);

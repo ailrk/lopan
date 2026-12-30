@@ -517,3 +517,28 @@ Click to take that out: it then gets your message, and not the map.	クリック
 Click to let it read this map, with your next message.	クリックすると、次のメッセージでこのマップを読めるようになります。
 what was copied has several lines, or tabs: nothing was added	コピーした内容に複数の行かタブがあります：何も追加していません
 too long for this box: nothing was added	この欄には長すぎます：何も追加していません
+Give me a tour of this project	このプロジェクトを案内して
+Give me a tour of this map	このマップを案内して
+What changed here last, and why?	最近ここで何が変わりましたか？その理由は？
+Copy	コピー
+Changed: ~/.claude/settings.json and ~/.claude.json. This undoes it:	変更したファイル：~/.claude/settings.json と ~/.claude.json。元に戻すには：
+Connect it, and you can write to it here, and it can show you on the map what it means.	接続すると、ここからメッセージを書けます。Claude は話している場所をマップ上に示せます。
+This changes your Claude settings: ~/.claude/settings.json and ~/.claude.json. It can be undone.	Claude の設定を変更します：~/.claude/settings.json と ~/.claude.json。元に戻せます。
+Connect it	接続する
+This takes some seconds…	数秒かかります…
+Waiting for the session to answer…	セッションの応答を待っています…
+It was open before, and needs a new start. Leave it with /exit, then go on where you were:	すでに開いていたため、起動し直す必要があります。/exit で終了し、次のコマンドで続きから再開してください：
+Try again	もう一度試す
+Connect Copilot, once:	Copilot を接続します（一度だけ）：
+Start one in a terminal, in this project's folder:	このプロジェクトのフォルダーで、ターミナルから起動してください：
+Start one in a terminal:	ターミナルから起動してください：
+It appears here by itself, and you can write to it.	起動すると自動的にここに現れ、メッセージを書けます。
+Claude Code is running here	ここで Claude Code が動作中です
+Claude Code is not connected	Claude Code は接続されていません
+Connecting…	接続中…
+Connected	接続しました
+Not connected	接続されていません
+No agent is running here	ここで動作中のエージェントはありません
+Ask it something, for example:	質問の例：
+That didn't work. In a terminal, `lopan-agent setup claude` says why.	うまくいきませんでした。ターミナルで `lopan-agent setup claude` を実行すると理由がわかります。
+This needs Claude Code 2.1.287 or later. Update it, then try again.	Claude Code 2.1.287 以降が必要です。更新してから、もう一度試してください。

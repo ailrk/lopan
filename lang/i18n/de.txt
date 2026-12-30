@@ -517,3 +517,28 @@ Click to take that out: it then gets your message, and not the map.	Klicken, um 
 Click to let it read this map, with your next message.	Klicken, damit diese Karte mit der nächsten Nachricht gelesen werden darf.
 what was copied has several lines, or tabs: nothing was added	das Kopierte hat mehrere Zeilen oder Tabulatoren: nichts wurde hinzugefügt
 too long for this box: nothing was added	zu lang für dieses Feld: nichts wurde hinzugefügt
+Give me a tour of this project	Führe mich durch dieses Projekt
+Give me a tour of this map	Führe mich durch diese Karte
+What changed here last, and why?	Was hat sich hier zuletzt geändert, und warum?
+Copy	Kopieren
+Changed: ~/.claude/settings.json and ~/.claude.json. This undoes it:	Geändert: ~/.claude/settings.json und ~/.claude.json. Das macht es rückgängig:
+Connect it, and you can write to it here, and it can show you on the map what it means.	Verbinden: Dann kannst du hier schreiben, und Claude kann dir auf der Karte zeigen, was gemeint ist.
+This changes your Claude settings: ~/.claude/settings.json and ~/.claude.json. It can be undone.	Das ändert deine Claude-Einstellungen: ~/.claude/settings.json und ~/.claude.json. Es lässt sich rückgängig machen.
+Connect it	Verbinden
+This takes some seconds…	Das dauert einige Sekunden…
+Waiting for the session to answer…	Warten auf die Antwort der Sitzung…
+It was open before, and needs a new start. Leave it with /exit, then go on where you were:	Sie war schon offen und muss neu gestartet werden. Verlasse sie mit /exit und mach dann dort weiter:
+Try again	Noch einmal
+Connect Copilot, once:	Copilot verbinden, einmal:
+Start one in a terminal, in this project's folder:	Starte einen in einem Terminal, im Ordner dieses Projekts:
+Start one in a terminal:	Starte einen in einem Terminal:
+It appears here by itself, and you can write to it.	Er erscheint hier von selbst, und du kannst ihm schreiben.
+Claude Code is running here	Claude Code läuft hier
+Claude Code is not connected	Claude Code ist nicht verbunden
+Connecting…	Wird verbunden…
+Connected	Verbunden
+Not connected	Nicht verbunden
+No agent is running here	Hier läuft kein Agent
+Ask it something, for example:	Frag etwas, zum Beispiel:
+That didn't work. In a terminal, `lopan-agent setup claude` says why.	Das ging nicht. In einem Terminal sagt `lopan-agent setup claude`, warum.
+This needs Claude Code 2.1.287 or later. Update it, then try again.	Das braucht Claude Code 2.1.287 oder neuer. Aktualisiere es und versuche es noch einmal.

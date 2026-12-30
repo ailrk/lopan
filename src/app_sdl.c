@@ -81,9 +81,13 @@ typedef struct {
     b32 no_box_new;
     f64 clock; /* scripted: the time we pretend it is */
     u64 next_refresh;
-    u64 window_number;    /* its own, for what is written to a session */
-    u64 next_sessions;    /* when to look which agents' sessions there are */
-    b32 older_too;        /* those of an older lopan as well: the list of them is open */
+    u64 window_number;       /* its own, for what is written to a session */
+    u64 next_sessions;       /* when to look which agents' sessions there are */
+    b32 older_too;           /* those of an older lopan as well: the list of them is open */
+    u64 next_start;          /* when to look what there is of agents, for who begins with one */
+    SDL_Thread *connect;     /* runs `lopan-agent setup claude`; 0: it doesn't */
+    SDL_AtomicInt connected; /* it has ended */
+    i32 connect_exit;
     String8 last_session; /* the one last written to from this map, by the agent's number */
     /* agents' questions for this map (app_reader.c) */
     Desk desk;
@@ -587,6 +591,103 @@ internal void read_sessions(App *a, b32 look) {
     ScratchRelease(t);
 }
 
+/* ---- the first minute with an agent (view_start.c) ---- */
+
+internal b32 under_git(String8 folder) {
+    ArenaTemp t = ScratchGet(0, 0);
+    b32 found = b_false;
+    for (String8 dir = folder; dir.size > 1 && !found;) {
+        found = OS_StatPath(Str8PathJoin(t.arena, dir, Str8Lit(".git"))).kind != OS_Kind_None;
+        String8 up = Str8PathDir(dir);
+        if (up.size >= dir.size)
+            break;
+        dir = up;
+    }
+    ScratchRelease(t);
+    return found;
+}
+
+/* (a window that a script drives is told by it, `agent-here`: what runs on this machine is none of the test's) */
+internal void read_start(App *a) {
+    if (a->scripted || !View_StartAsks(a->view) || OS_NowMs() < a->next_start)
+        return;
+    a->next_start = OS_NowMs() + 1000;
+    ArenaTemp t = ScratchGet(0, 0);
+    AgentHere here = { .claude = Claude_There(), .runs = Agent_None };
+    for (String8 rest = Proj_Folders(a->proj); rest.size;) {
+        String8 folder = Str8Eat(&rest, '\n');
+        here.folder = b_true;
+        here.runs = Max(here.runs, Agent_RunsIn(folder));
+    }
+    here.copilot = OS_FindProgram(t.arena, Str8Lit("copilot")).size != 0;
+    here.history = Proj_FilesHere(a->proj) && under_git(Proj_Root(a->proj));
+    if (View_SetAgentHere(a->view, here, app_now(a)))
+        a->dirty = b_true;
+    ScratchRelease(t);
+}
+
+/* lopan-agent, beside this program or on the PATH */
+internal String8 agent_program(Arena *arena) {
+#ifdef _WIN32
+    String8 name = Str8Lit("lopan-agent.exe");
+#else
+    String8 name = Str8Lit("lopan-agent");
+#endif
+    String8 beside = Str8PathJoin(arena, Str8PathDir(OS_ExePath(arena)), name);
+    return OS_StatPath(beside).kind == OS_Kind_File ? beside : OS_FindProgram(arena, Str8Lit("lopan-agent"));
+}
+
+internal i32 connect_run(b32 dry) {
+    Arena *arena = ArenaAlloc(MB(64));
+    String8 argv[] = { agent_program(arena), Str8Lit("setup"), Str8Lit("claude"), Str8Lit("--dry-run") };
+    i32 exit = 127;
+    if (argv[0].size)
+        OS_Run(arena, argv, dry ? 4 : 3, Str8(0, 0), Str8(0, 0), b_true, &exit);
+    ArenaRelease(arena);
+    return exit;
+}
+
+internal int SDLCALL connect_work(void *data) {
+    App *a = data;
+    a->connect_exit = connect_run(b_false);
+    SDL_SetAtomicInt(&a->connected, 1);
+    SDL_Event wake = { .type = SDL_EVENT_USER };
+    SDL_PushEvent(&wake);
+    return 0;
+}
+
+internal void connect_said(App *a, i32 exit, b32 set_up) {
+    String8 why = exit     ? TR("That didn't work. In a terminal, `lopan-agent setup claude` says why.")
+                  : set_up ? Str8(0, 0)
+                           : TR("This needs Claude Code 2.1.287 or later. Update it, then try again.");
+    View_Connected(a->view, why, app_now(a));
+    a->next_start = 0;
+    a->dirty = b_true;
+}
+
+/* The user's click, and nothing else, changes their settings: it takes seconds, so a thread of its own does it. A script is
+ * not the user: it is only shown how it would go */
+internal void connect_begin(App *a) {
+    if (a->scripted) {
+        connect_said(a, connect_run(b_true), b_true);
+        return;
+    }
+    if (a->connect)
+        return;
+    SDL_SetAtomicInt(&a->connected, 0);
+    a->connect = SDL_CreateThread(connect_work, "connect", a);
+    if (!a->connect)
+        connect_said(a, 127, b_false);
+}
+
+internal void connect_poll(App *a) {
+    if (!a->connect || !SDL_GetAtomicInt(&a->connected))
+        return;
+    SDL_WaitThread(a->connect, 0);
+    a->connect = 0;
+    connect_said(a, a->connect_exit, Claude_There() == Claude_SetUp);
+}
+
 internal void session_write(App *a, ViewCmd *c) {
     UserMsg m = { .number = c->number,
                   .root = Proj_Root(a->proj),
@@ -655,6 +756,7 @@ internal void settings_apply(App *a, b32 theme_too) {
     View_SetStatsFolded(a->view,
                         !Str8Match(Settings_Get("stats"), Str8Lit("open"))); /* folded unless the card was opened */
     View_SetFeedFolded(a->view, Str8Match(Settings_Get("log"), Str8Lit("folded")));
+    View_SetStartAway(a->view, Str8Match(Settings_Get("agent-card"), Str8Lit("away")));
     View_SetPanelsHidden(a->view, Str8Match(Settings_Get("panels"), Str8Lit("hidden")));
     View_SetTilted(a->view, Str8Match(Settings_Get("view"), Str8Lit("3d")));
     /* a left drag pans; on code it picks text when the settings say `left select` */
@@ -1158,6 +1260,9 @@ internal void run_commands(App *a) {
             break;
         case VCmd_Write:
             session_write(a, &c);
+            break;
+        case VCmd_Connect:
+            connect_begin(a);
             break;
         case VCmd_NoRead:
             pass_end(a, c.number);
@@ -1788,6 +1893,8 @@ internal b32 wait_event(App *a, SDL_Event *e) {
         wait = 1000;                   /* no look before it is done, and then it wakes this */
     if (a->proj && a->inbox_path.size) /* (or what a session does would be seen only with the look after that) */
         wait = Min(wait, Max(0, (i64)a->next_sessions - (i64)now));
+    if (a->proj && !a->scripted && View_StartAsks(a->view))
+        wait = Min(wait, Max(0, (i64)a->next_start - (i64)now));
     f64 change = a->proj ? View_NextChange(a->view, app_now(a)) : -1;
     if (change >= 0 && change * 1000 < wait)
         wait = (i64)(change * 1000) + 1;
@@ -1823,6 +1930,8 @@ internal void app_work(App *a) {
     source_trouble(a);
     read_inbox(a, b_false);
     read_sessions(a, b_false);
+    connect_poll(a);
+    read_start(a);
     read_asks(a);
     if (!a->job && OS_NowMs() >= a->next_refresh) {
         a->next_refresh = OS_NowMs() + REFRESH_MS;

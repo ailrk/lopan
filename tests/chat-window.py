@@ -73,7 +73,7 @@ put(method="notifications/initialized")
 hook("SessionStart", source="startup")
 time.sleep(0.7)
 script = "; ".join([
-    "refresh", "goto a.c", "type i", "state", "key enter", "type ho halvs it?", "key home", "type w", "key shift+ctrl+end", "key end",
+    "refresh", "goto a.c", "type i", "state", "type ho halvs it?", "key home", "type w", "key shift+ctrl+end", "key end",
     "key ctrl+left", "key left", "key left", "type e", do(show_other), "key enter", "refresh", "state",
     do(taken), "type first", "key enter", "type second", "key enter", "refresh", "state",
     do(answered), "state",  # it rests: the first goes
@@ -98,7 +98,8 @@ def waits(k):
 
 check("the window came to its end", len(said) == 5 and len(got) == 2)
 if len(said) == 5 and len(got) == 2:
-    check("i asks to whom", "chat_menu 1" in said[0] and "chat_typing 0" in said[0])
+    check("i goes to the line, where only one session works on the project",
+          "chat_menu 0" in said[0] and "chat_typing 1" in said[0] and "chat_to halves" in said[0])
     check("a session that has just begun is given the first message by itself", "chat_to halves" in said[1] and
           waits(1) == ["who halves it?: on its way"] and got[0]["content"] == "who halves it?")
     check("with what was selected, also when the agent points elsewhere meanwhile", got[0]["meta"]["place"] == "a.c")

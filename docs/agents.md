@@ -35,6 +35,13 @@ lives in `agents/` and can be left out of the build.
 `nix build` in `result/bin/`). After an update, run `setup` again to get
 hooks added since.
 
+**Without a terminal:** where Claude Code runs in the project's folder and
+isn't connected yet, `f` (or `i`) shows a card that offers it. The click runs
+`lopan-agent setup claude` for you; the card says before it what that changes,
+and afterwards how to undo it. It never comes without `f` or `i`, and its ×
+puts it away for good (`i` still brings it). That one runs, lopan can see on
+Linux only; elsewhere the card waits for `i`.
+
 **Recommended: set it up once for all projects, with no files in any of
 them.**
 
@@ -84,7 +91,7 @@ Under the search box, the log of follow mode has a line to write in. Press
 - What you have selected goes along ("about `pack.c`"); the × leaves it out.
 - While you write to a session, only that one talks in the log. The others
   are a number at its top, in red when one waits for your yes. Click it, or
-  the name, to choose another. lopan never changes the session by itself.
+  the name, to choose another. Once you have chosen, lopan never changes it.
 - The answer stands under your message. What Claude says at the end of its
   turn is behind `more`. A name in an answer that is one place on the map
   is a link to it.
@@ -96,8 +103,10 @@ Under the search box, the log of follow mode has a line to write in. Press
 `lopan-agent`, whatever folder it works in, so you can write from any map: of
 code, a running program, a cluster, a database. First come those that work in
 the folder the map is of (or one that its program names, [remote.md](remote.md)),
-then the one you last wrote to from this map, then the newest. That is only their order: lopan never chooses one for you. Those
-that can't be written to are pale, and say why. On Linux those that were
+then the one you last wrote to from this map, then the newest. If only
+one works in the folder of the map, it is the one you write to, without being
+chosen: with `i`, or once you follow changes with `f`. That lets it read
+nothing by itself. Those that can't be written to are pale, and say why. On Linux those that were
 started with an older lopan stand there too, with their folder: start them
 again. (On macOS and Windows lopan can't see them.)
 

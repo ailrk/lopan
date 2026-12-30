@@ -1340,7 +1340,7 @@ internal void draw_log(View *v) {
     l->w = 0;
     if (!log_shown(v) || (v->searching && !chat_on(v)))
         return;
-    f32 w = left_w(v), x = U(v, 12), y = U(v, LEFT_TOP), head = roundf(U(v, 30));
+    f32 w = left_w(v), x = U(v, 12), y = left_top(v), head = roundf(U(v, 30));
     f32 bs = U(v, 22), bx = x + w - bs - U(v, 4), by = y + U(v, 4); /* the fold button */
 
     /* A fixed share of the left side (see left_room), whatever it holds, so
@@ -1380,7 +1380,9 @@ internal void draw_log(View *v) {
     f32 foot = under.h;
     log_layout(v, w, roundf(Max(LOG_LEAST(v), h - head - foot)));
     log_draw_entries(v, x, y + head, w);
-    if (!l->count)
+    if (!l->count && start_ideas_shown(v))
+        draw_start_ideas(v, x, y + head, w);
+    else if (!l->count)
         g->text(g->ctx, Font_Sans, U(v, 12.5f), x + U(v, 12), y + head + log_pad(v) + log_line_h(v) * 0.78f,
                 chat_on(v) ? TR("Nothing said here yet.") : TR("waiting for the first change\xe2\x80\xa6"), v->pal.dim,
                 0);

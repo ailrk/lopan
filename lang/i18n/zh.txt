@@ -517,3 +517,28 @@ Click to take that out: it then gets your message, and not the map.	单击可取
 Click to let it read this map, with your next message.	单击后，它可随您的下一条消息读取此地图。
 what was copied has several lines, or tabs: nothing was added	复制的内容有多行或制表符：未添加任何内容
 too long for this box: nothing was added	此框放不下：未添加任何内容
+Give me a tour of this project	带我浏览这个项目
+Give me a tour of this map	带我浏览这张地图
+What changed here last, and why?	这里最近改了什么？为什么？
+Copy	复制
+Changed: ~/.claude/settings.json and ~/.claude.json. This undoes it:	已修改：~/.claude/settings.json 和 ~/.claude.json。撤销命令：
+Connect it, and you can write to it here, and it can show you on the map what it means.	连接后，你可以在这里给它写消息，它也能在地图上指给你看。
+This changes your Claude settings: ~/.claude/settings.json and ~/.claude.json. It can be undone.	这会修改你的 Claude 设置：~/.claude/settings.json 和 ~/.claude.json。可以撤销。
+Connect it	连接
+This takes some seconds…	需要几秒钟…
+Waiting for the session to answer…	正在等待会话响应…
+It was open before, and needs a new start. Leave it with /exit, then go on where you were:	它之前就已打开，需要重新启动。用 /exit 退出，然后从原处继续：
+Try again	重试
+Connect Copilot, once:	连接 Copilot（只需一次）：
+Start one in a terminal, in this project's folder:	在终端里、在这个项目的文件夹中启动一个：
+Start one in a terminal:	在终端里启动一个：
+It appears here by itself, and you can write to it.	它会自动出现在这里，你就可以给它写消息。
+Claude Code is running here	Claude Code 正在这里运行
+Claude Code is not connected	Claude Code 尚未连接
+Connecting…	正在连接…
+Connected	已连接
+Not connected	未连接
+No agent is running here	这里没有正在运行的智能体
+Ask it something, for example:	问它点什么，例如：
+That didn't work. In a terminal, `lopan-agent setup claude` says why.	没有成功。在终端运行 `lopan-agent setup claude` 可以看到原因。
+This needs Claude Code 2.1.287 or later. Update it, then try again.	需要 Claude Code 2.1.287 或更高版本。请更新后重试。

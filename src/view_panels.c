@@ -764,8 +764,12 @@ internal void info_shape(View *v, InfoShape *f) {
 #define LEFT_TOP 58
 #define LEFT_GAP 10
 
+/* where they begin: under the search box, or under the card that stands there (view_start.c) */
+internal f32 left_top(View *v) {
+    return U(v, LEFT_TOP) + v->start.h;
+}
 internal f32 left_room(View *v) {
-    return v->H - U(v, LEFT_TOP) - U(v, 12);
+    return v->H - left_top(v) - U(v, 12);
 }
 
 /* What the panel of the selection takes, folded: its lines. With nothing

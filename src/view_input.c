@@ -88,9 +88,9 @@ void View_MouseMove(View *v, f32 x, f32 y) {
         if (editor_move(v, x, y))
             return; /* dragged by its title, or a selection on it */
         if (v->split_drag) {
-            f32 avail = v->H - U(v, LEFT_TOP) - U(v, 12);
+            f32 avail = left_room(v);
             if (avail > 1)
-                v->split = Clamp(0.15f, (y - U(v, LEFT_TOP)) / avail, 0.85f);
+                v->split = Clamp(0.15f, (y - left_top(v)) / avail, 0.85f);
             return;
         }
         /* a finger is not as steady as a mouse: a tap may wander further */

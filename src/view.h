@@ -75,6 +75,7 @@ typedef enum {
     VCmd_Page, /* page `line` (from 1) of the node `path`, of its tab `text` if it has tabs, is to be shown (View_SetPage) */
     VCmd_Write, /* `text` to the agent's session with the mailbox `path`, about the place `key`, by `number`; line 1: not to
                  * be held till the session rests; 2: taken back, if it is still held */
+    VCmd_Connect, /* the user wants their Claude Code connected: `lopan-agent setup claude` */
     VCmd_NoRead, /* the user said No to the session `number` (its id, hashed), or took the leave out: what was written to it
                   * before gives none any more. 0: to all */
     VCmd_Panel, /* the same, and what there is to say about the cell `key` on it is */
@@ -170,9 +171,22 @@ void View_Message(View *v, String8 kind, String8 from, String8 session, u64 answ
 b32 View_SetSessions(View *v, AgentSession const *all, u32 count, u32 left_out, u64 unix_now, u64 number);
 /* what another program says of itself, to be shown: on one line, with nothing in it that turns or hides what stands beside it */
 String8 View_Said(Arena *arena, String8 s);
-void View_NotWritten(View *v, u64 number); /* VCmd_Write: the session has ended, or the disk is full */
-b32 View_ChatChooses(View *v);             /* the list of the sessions is open */
-b32 View_ChatWaits(View *v);               /* something is on its way to a session: look at the sessions often */
+/* What there is of agents, for the card that helps to begin with one (view_start.c). Looked up about once a second while
+ * View_StartAsks says that it could be shown, and not else. True: a frame is due */
+typedef struct {
+    ClaudeThere claude;
+    AgentThere runs;
+    b32 copilot; /* Copilot CLI is there */
+    b32 folder;  /* the map is of a folder on this machine */
+    b32 history; /* ... of code, with git */
+} AgentHere;
+b32 View_StartAsks(View *v);
+b32 View_SetAgentHere(View *v, AgentHere here, f64 now);
+void View_SetStartAway(View *v, b32 away);              /* the setting agent-card is away: only i brings it */
+void View_Connected(View *v, String8 why_not, f64 now); /* VCmd_Connect is done; or why not */
+void View_NotWritten(View *v, u64 number);              /* VCmd_Write: the session has ended, or the disk is full */
+b32 View_ChatChooses(View *v);                          /* the list of the sessions is open */
+b32 View_ChatWaits(View *v); /* something is on its way to a session: look at the sessions often */
 /* An agent's program wants to read this map (view_reader.c); `word`: which one, a number nobody else has. `session`:
  * its number, `title` what it is called (may be empty). The line that asks the user is shown once. False: no room for another. What it may, only the user
  * changes: by a click, or by a message to it under the sentence that says so (View_ChatMayRead) */

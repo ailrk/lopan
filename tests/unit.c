@@ -569,8 +569,10 @@ static void test_sessions(Arena *arena) {
         CHECK_STR(all[1].root, "/some/project");
     }
     /* who runs in a folder, or under it, for who only asks that */
-    CHECK(Agent_RunsIn(Str8Lit("/some/project")) == Agent_Connected && Agent_RunsIn(Str8Lit("/some")) == Agent_Connected);
-    CHECK(Agent_RunsIn(Str8Lit("/some/proj")) < Agent_Runs && Agent_RunsIn(Str8Lit("/some/project/src/deep")) < Agent_Runs);
+    CHECK(Agent_RunsIn(Str8Lit("/some/project")) == Agent_Connected &&
+          Agent_RunsIn(Str8Lit("/some")) == Agent_Connected);
+    CHECK(Agent_RunsIn(Str8Lit("/some/proj")) < Agent_Runs &&
+          Agent_RunsIn(Str8Lit("/some/project/src/deep")) < Agent_Runs);
     map.folders = Str8Lit("/some/project/src/deep");
     CHECK(Sessions_List(arena, &map, &all, &left_out) == 3 && all[1].belongs &&
           !all[2].belongs); /* they work around it */
@@ -3529,6 +3531,137 @@ static void test_paste(void) {
     free(many);
 }
 
+/* the card for the first minute: when it shows, and above all when not */
+static StartCard card_of(View *v, Gfx *g, f64 now) {
+    View_Draw(v, g, now);
+    return v->start.card;
+}
+
+static View *start_view(ClaudeThere claude, AgentThere runs) {
+    View *v = placed_view();
+    View_SetAgentHere(v, (AgentHere){ .claude = claude, .runs = runs, .folder = b_true, .history = b_true }, 1);
+    return v;
+}
+
+static void test_start_card(void) {
+    Gfx g = measured(1300, 860);
+    ClaudeThere const claudes[] = { Claude_None, Claude_NotSetUp, Claude_SetUp };
+    AgentThere const runs[] = { Agent_None, Agent_CantTell, Agent_Runs, Agent_Connected };
+    for (u32 c = 0; c < 3; c++)
+        for (u32 r = 0; r < 4; r++) {
+            /* nothing pressed: nothing, whatever runs; and the app is not asked to look */
+            View *v = start_view(claudes[c], runs[r]);
+            CHECK(card_of(v, &g, 2) == Start_Nothing && card_of(v, &g, 60) == Start_Nothing && !View_StartAsks(v));
+            /* f: only if one runs here that isn't connected */
+            View_Text(v, Str8Lit("f"));
+            StartCard card = card_of(v, &g, 61);
+            CHECK(View_StartAsks(v));
+            CHECK(card == (runs[r] != Agent_Runs ? Start_Nothing
+                           : c == 2              ? Start_Again
+                           : c == 1              ? Start_Connect
+                                                 : Start_Nothing) ||
+                  (c == 0 && runs[r] == Agent_Runs));
+            CHECK(v->log.w > 0 && v->log.y >= U(v, LEFT_TOP) + v->start.h); /* the log is there as ever, under it */
+            View_Text(v, Str8Lit("f")); /* no longer followed: it goes with the log */
+            CHECK(card_of(v, &g, 62) == Start_Nothing);
+            /* i: how to begin, or the same */
+            View_Text(v, Str8Lit("i"));
+            card = card_of(v, &g, 63);
+            CHECK(card == (runs[r] == Agent_Connected        ? Start_Nothing
+                           : c == 1 && runs[r] != Agent_None ? Start_Connect
+                           : c == 2 && runs[r] == Agent_Runs ? Start_Waiting
+                                                             : Start_NoAgent));
+            CHECK(!v->chat.typing);
+        }
+
+    /* its x: away for good while changes are followed; i brings it */
+    View *v = start_view(Claude_NotSetUp, Agent_Runs);
+    View_SetFollow(v, b_true);
+    CHECK(card_of(v, &g, 2) == Start_Connect);
+    CHECK(click_reader(v, Hot_Start, StartDo_Away) && card_of(v, &g, 3) == Start_Nothing && !View_StartAsks(v));
+    b32 kept = b_false;
+    for (ViewCmd c = View_NextCommand(v); c.kind != VCmd_None; c = View_NextCommand(v))
+        kept |=
+            c.kind == VCmd_Setting && Str8Match(c.path, Str8Lit("agent-card")) && Str8Match(c.text, Str8Lit("away"));
+    CHECK(kept);
+    View_Text(v, Str8Lit("i"));
+    CHECK(card_of(v, &g, 4) == Start_Connect);
+
+    /* the click asks for it, once; then its session is awaited, and after a while it has to be started again */
+    CHECK(click_reader(v, Hot_Start, StartDo_Connect) && View_NextCommand(v).kind == VCmd_Connect);
+    CHECK(card_of(v, &g, 5) == Start_Connecting && !click_reader(v, Hot_Start, StartDo_Connect));
+    View_Connected(v, Str8Lit("it broke"), 6);
+    CHECK(card_of(v, &g, 6) == Start_Failed && click_reader(v, Hot_Start, StartDo_Connect));
+    View_Connected(v, Str8(0, 0), 10);
+    CHECK(card_of(v, &g, 11) == Start_Waiting && View_NextChange(v, 11) <= 14);
+    CHECK(card_of(v, &g, 26) == Start_Again && click_reader(v, Hot_Start, StartDo_Continue));
+    b32 copied = b_false;
+    for (ViewCmd c = View_NextCommand(v); c.kind != VCmd_None; c = View_NextCommand(v))
+        copied |= c.kind == VCmd_Copy && Str8Match(c.text, Str8Lit("claude --continue"));
+    CHECK(copied);
+
+    /* it comes in: it is the one to write to, what was changed stands in the empty chat, and a question is a click away */
+    AgentSession s[2] = { { .id = Str8Lit("0123456789ab"),
+                            .session = Str8Lit("one"),
+                            .name = Str8Lit("halves"),
+                            .state = Str8Lit("rests"),
+                            .belongs = b_true },
+                          { .id = Str8Lit("ba9876543210"),
+                            .session = Str8Lit("two"),
+                            .name = Str8Lit("other"),
+                            .state = Str8Lit("rests"),
+                            .belongs = b_true } };
+    View_SetSessions(v, s, 1, 0, 1000, 1);
+    CHECK(card_of(v, &g, 27) == Start_Nothing && chat_on(v) && v->chat.typing && v->start.said);
+    CHECK(click_reader(v, Hot_StartIdea, 1));
+    CHECK_STR(Str8(v->chat.text, v->chat.text_len), "What changed here last, and why?");
+    View_Draw(v, &g, 28);
+    CHECK(click_reader(v, Hot_StartIdea, 0));
+    CHECK_STR(Str8(v->chat.text, v->chat.text_len), "Give me a tour of this project");
+    CHECK(!v->chat.wait_count); /* Enter sends it, not the click */
+    View_Key(v, VKey_Enter, 0);
+    CHECK(v->chat.wait_count == 1 && !v->chat.waits[0].reads && !v->start.said);
+
+    /* it comes in while setup is still at it: what was changed is said all the same */
+    v = start_view(Claude_NotSetUp, Agent_Runs);
+    View_SetFollow(v, b_true);
+    CHECK(card_of(v, &g, 2) == Start_Connect && click_reader(v, Hot_Start, StartDo_Connect));
+    View_SetSessions(v, s, 1, 0, 1000, 1);
+    CHECK(chat_on(v) && !v->chat.typing && !v->start.said);
+    View_Connected(v, Str8(0, 0), 5);
+    CHECK(v->start.said && card_of(v, &g, 100) == Start_Nothing);
+
+    /* chosen without being asked: only the one of this folder, only while changes are followed, and never the keys */
+    for (u32 k = 0; k < 5; k++) {
+        v = placed_view();
+        View_SetFollow(v, k != 0);
+        s[0].belongs = k != 1;
+        View_SetSessions(v, s, k == 2 ? 2 : 1, 0, 1000, 1);
+        if (k == 3) { /* the user wants none: that stays */
+            chat_begin(v);
+            CHECK(chat_on(v));
+            v->chat.typing = b_false;
+            Hot none = { .kind = Hot_ChatPick, .arg = v->chat.count };
+            chat_click(v, &none);
+            View_SetSessions(v, s, 1, 0, 1001, 1);
+        }
+        CHECK((chat_on(v) != 0) == (k == 4) && !v->chat.typing);
+        s[0].belongs = b_true;
+    }
+    /* ... and i goes straight to the line, where there is but one here; else it asks to whom */
+    for (u32 two = 0; two < 2; two++) {
+        v = placed_view();
+        View_SetSessions(v, s, 1 + two, 0, 1000, 1);
+        CHECK(!chat_on(v));
+        View_Text(v, Str8Lit("i"));
+        CHECK(two ? v->chat.menu && !chat_on(v) : chat_on(v) && v->chat.typing);
+    }
+    /* a map of something else: only the tour, of the map; without git the second is left out */
+    v = placed_view();
+    String8 ideas[2];
+    CHECK(start_ideas(v, ideas) == 1);
+}
+
 /* lines as they are drawn: up and down in them, their ends, the pointer; and that the cursor is always in sight */
 static void test_line_rows(void) {
     View *v = held_view();
@@ -4945,6 +5078,7 @@ int main(void) {
     test_line_keys();
     test_line_rows();
     test_paste();
+    test_start_card();
     test_boxes();
     test_chat_blinks();
     test_wheel_kind();
