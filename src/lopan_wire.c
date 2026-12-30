@@ -129,6 +129,7 @@ u32 Wire_Letter(String8 text, usize at, usize *next) {
     return letter;
 }
 
+#define CBELT_UNSAFE "written into room for the whole text, which what is left of it fits in"
 b32 Wire_TextForPeople(String8 text, u32 most, Arena *arena, String8 *out) {
     for (usize i = 0; i < text.size; i++)
         if (text.str[i] < 0x20 || text.str[i] == 0x7f)
@@ -146,3 +147,4 @@ b32 Wire_TextForPeople(String8 text, u32 most, Arena *arena, String8 *out) {
     *out = Str8(shown, size);
     return size > 0;
 }
+#undef CBELT_UNSAFE

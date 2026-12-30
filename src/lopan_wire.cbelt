@@ -12,4 +12,7 @@ Wire_Write : Fd -> String8 'a -> String8 'b -> unit
 // `out` has room for as many as are asked for
 Wire_Fields : Arena 'r ptr -> String8 'a -> String8 'r ptr -> u32 -> u32
 Wire_Put : clears Out 'o ptr -> String8 'a const ptr -> u32 -> unit
+Wire_HidesOrTurns : u32 -> b32
+Wire_Letter : String8 'a -> usize -> usize ptr -> u32
+Wire_TextForPeople : String8 'a -> u32 -> Arena 'r ptr -> String8 'r ptr -> b32
 Wire_Lines : String8 'a -> u32
