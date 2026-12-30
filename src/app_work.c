@@ -1257,12 +1257,15 @@ internal void do_undo(MapTab *tab, b32 redo) {
 
 /* ---- laying the map out afresh ---- */
 
-/* flag: nothing kept, every box placed anew. On the index the view shows:
- * the view draws its own copy of the boxes, and takes the new ones after */
+/* flag: nothing kept, every box placed anew. On a copy of the nodes: those the view draws from meanwhile stay as they are, and
+ * take the new boxes after */
 internal void arrange_work(MapTab *tab, Job *j) {
     if (Proj_Source(j->proj) & Source_LayoutGiven)
         return; /* the source's boxes are the layout */
-    Index *ix = j->old;
+    Index *ix = j->ix = PushStruct(j->arena, Index);
+    *ix = *j->old;
+    ix->nodes = PushArrayNoZero(j->arena, Node, ix->node_count);
+    MemCopy(ix->nodes, j->old->nodes, sizeof(Node) * ix->node_count);
     if (j->flag)
         for (u32 i = 0; i < ix->node_count; i++)
             ix->nodes[i].has_box = b_false;
@@ -1272,7 +1275,17 @@ internal void arrange_work(MapTab *tab, Job *j) {
 }
 
 internal void arrange_done(MapTab *tab, Job *j) {
-    Unused(j);
+    for (u32 i = 0; j->ix && i < j->ix->node_count; i++) {
+        Node *to = &j->old->nodes[i], *from = &j->ix->nodes[i];
+        to->has_box = from->has_box;
+        to->x = from->x;
+        to->y = from->y;
+        to->w = from->w;
+        to->h = from->h;
+        to->head = from->head;
+        to->ncol = from->ncol;
+        to->colw = from->colw;
+    }
     View_SetLines(tab->view, Lines_Parse(Settings_Get("lines"))); /* drawn as the boxes were made */
     View_Relaid(tab->view, app_now(tab->app));
 }
