@@ -17,13 +17,14 @@
 
 internal void draw_pins(View *v);
 
-#define RING_SECONDS 0.9
-#define RING_BEND    0.86f  /* how far a line is drawn to the middle on its way */
-#define RING_THIN    1.0f   /* pixels: what is thinner is drawn with its neighbours */
-#define RING_SLIM    14.0   /* pixels: a piece not wider than this is drawn as a stroke */
-#define RING_OPENS   4.0    /* pixels of the turn that a band has at least to show what is in it */
-#define RING_HAZE    5000   /* so many lines at most behind the selection's: the strongest */
-#define RING_SEEN    120000 /* pieces of one frame, at most */
+#define RING_SECONDS   0.9
+#define RING_BEND      0.86f  /* how far a line is drawn to the middle on its way */
+#define RING_THIN      1.0f   /* pixels: what is thinner is drawn with its neighbours */
+#define RING_SLIM      14.0   /* pixels: a piece not wider than this is drawn as a stroke */
+#define RING_OPENS     4.0    /* pixels of the turn that a band has at least to show what is in it */
+#define RING_HAZE      5000   /* so many lines at most behind the selection's: the strongest */
+#define RING_HELD_MOST 4096   /* pixels a side of the held picture */
+#define RING_SEEN      120000 /* pieces of one frame, at most */
 
 /* ---- where it is ---- */
 
@@ -43,8 +44,10 @@ internal Box64 whole_box(View *v) {
 }
 
 internal RingPiece *ring_piece(View *v, u32 i) {
-    if (!v->ring.laid.pieces || v->ring.laid.count != v->ix->node_count)
+    if (!v->ring.laid.pieces || v->ring.laid.count != v->ix->node_count) {
         v->ring.laid = Ring_Lay(v->ix_arena, v->ix);
+        v->ring.laid_no++;
+    }
     return &v->ring.laid.pieces[i];
 }
 
@@ -67,6 +70,22 @@ internal Angle angle_near(Angle a, Angle about) {
     return a - RING_TURN * floor((a - about) / RING_TURN + 0.5);
 }
 
+/* what of the ring is in a window of that size */
+internal void ring_look_through(RingSight *r, f64 w, f64 h) {
+    f64 xs[2] = { -r->cx, w - r->cx }, ys[2] = { -r->cy, h - r->cy };
+    f64 dx = xs[0] > 0 ? xs[0] : xs[1] < 0 ? xs[1] : 0, dy = ys[0] > 0 ? ys[0] : ys[1] < 0 ? ys[1] : 0;
+    r->near = sqrt(dx * dx + dy * dy) / r->k;
+    r->middle = angle_at(xs[0] + xs[1], ys[0] + ys[1]);
+    r->far = 0;
+    f64 widest = 0;
+    for (u32 c = 0; c < 4; c++) {
+        f64 x = xs[c & 1], y = ys[c >> 1];
+        r->far = Max(r->far, sqrt(x * x + y * y) / r->k);
+        widest = Max(widest, fabs(angle_near(angle_at(x, y), r->middle) - r->middle));
+    }
+    r->around = r->near > 0 ? widest : RING_TURN / 2;
+}
+
 internal RingSight ring_sight(View *v) {
     Box64 b = v->box[v->ix->root];
     Camera o = v->ring.other;
@@ -79,20 +98,8 @@ internal RingSight ring_sight(View *v) {
                     .k = s * ring_unit(v),
                     .ms = on ? o.s : v->s,
                     .mox = on ? other_ox : v->ox,
-                    .moy = on ? other_oy : v->oy,
-                    .around = RING_TURN / 2 };
-    f64 xs[2] = { -r.cx, v->W - r.cx }, ys[2] = { -r.cy, v->H - r.cy };
-    f64 dx = xs[0] > 0 ? xs[0] : xs[1] < 0 ? xs[1] : 0, dy = ys[0] > 0 ? ys[0] : ys[1] < 0 ? ys[1] : 0;
-    r.near = sqrt(dx * dx + dy * dy) / r.k;
-    r.middle = angle_at(xs[0] + xs[1], ys[0] + ys[1]);
-    f64 widest = 0;
-    for (u32 c = 0; c < 4; c++) {
-        f64 x = xs[c & 1], y = ys[c >> 1];
-        r.far = Max(r.far, sqrt(x * x + y * y) / r.k);
-        widest = Max(widest, fabs(angle_near(angle_at(x, y), r.middle) - r.middle));
-    }
-    if (r.near > 0)
-        r.around = widest;
+                    .moy = on ? other_oy : v->oy };
+    ring_look_through(&r, v->W, v->H);
     return r;
 }
 
@@ -181,7 +188,7 @@ typedef struct {
 enum {
     Rel_Out = 1,
     Rel_In = 2,
-    Rel_Own = 4, /* the selection, or in it */
+    Rel_Own = 4,  /* the selection, or in it */
     Rel_Holds = 8 /* the selection is in it */
 };
 
@@ -243,8 +250,8 @@ enum {
 };
 
 /* the points along one side of a piece; how many */
-internal u32 ring_side(RingFrame *f, RingSeen const *seen, Box64 const *b, Angle from, Angle to, RingDist dist, b32 foot,
-                       u32 count, f32 *xy) {
+internal u32 ring_side(RingFrame *f, RingSeen const *seen, Box64 const *b, Angle from, Angle to, RingDist dist,
+                       b32 foot, u32 count, f32 *xy) {
     f64 span = seen->p.a1 - seen->p.a0;
     for (u32 k = 0; k < count; k++) {
         Angle a = from + (to - from) * k / (count - 1);
@@ -322,7 +329,8 @@ internal void ring_layers(View *v, RingFrame *f, RingSeen const *seen, RingDist 
     if (v->heat && v->heat[i] >= 0 && (v->heat_own[i] || !inside_shown)) {
         f32 t = v->heat[i];
         Color c = v->heat_style != 2 ? v->pal.heat : t < 0.5f ? v->pal.kinds[0] : v->pal.kinds[5];
-        ring_fill(v, f, seen, r0, r1, Fade(c, v->heat_style == 2 ? 0.08f + 1.10f * fabsf(t - 0.5f) : 0.05f + 0.62f * t * t));
+        ring_fill(v, f, seen, r0, r1,
+                  Fade(c, v->heat_style == 2 ? 0.08f + 1.10f * fabsf(t - 0.5f) : 0.05f + 0.62f * t * t));
     }
     if (v->kind_of && v->kind_of[i] && (v->kind_own[i] || !inside_shown)) {
         if (!v->kind_own[i] && kind_words_in(v, i) > 1) {
@@ -376,6 +384,12 @@ internal Link ring_way(View *v, RingFrame *f, u32 from, u32 to) {
     return l;
 }
 
+/* two numbers as one, another for any other two */
+internal u64 ring_mix(u64 a, u64 b) {
+    u64 h = (a ^ (b + 0x9e3779b97f4a7c15ull)) * 0xff51afd7ed558ccdull;
+    return h ^ h >> 32;
+}
+
 /* the types of line that are switched on, as a number */
 internal u64 ring_types(View *v) {
     u64 h = v->show_hubs ? 2 : 1;
@@ -400,9 +414,9 @@ internal void ring_haze_gather(View *v, RingFrame *f) {
     Index *ix = v->ix;
     i32 size = (i32)floor(log2(Max(1e-12, f->at.k)));
     u64 types = ring_types(v);
-    if (v->ring.haze_of == v->ring.laid.pieces && v->ring.haze_size == size && v->ring.haze_types == types)
+    if (v->ring.haze_of == v->ring.laid_no && v->ring.haze_size == size && v->ring.haze_types == types)
         return;
-    v->ring.haze_of = v->ring.laid.pieces;
+    v->ring.haze_of = v->ring.laid_no;
     v->ring.haze_size = size;
     v->ring.haze_types = types;
     v->ring.haze_count = v->ring.haze_all = 0;
@@ -421,7 +435,8 @@ internal void ring_haze_gather(View *v, RingFrame *f) {
         if (i == NONE)
             continue;
         u32 up = N(v, i)->parent;
-        b32 up_opens = up == NONE || (stands[up] == up && ring_piece(v, up)->part < Ring_File && ring_opens(v, &then, up));
+        b32 up_opens =
+            up == NONE || (stands[up] == up && ring_piece(v, up)->part < Ring_File && ring_opens(v, &then, up));
         stands[i] = up_opens ? i : stands[up];
     }
     u32 cap = 1024, used = 0;
@@ -471,16 +486,14 @@ internal void ring_haze_gather(View *v, RingFrame *f) {
     ScratchRelease(scratch);
 }
 
-internal void ring_haze(View *v, RingFrame *f, f32 alpha) {
-    if (alpha <= 0)
-        return;
-    ring_haze_gather(v, f);
-    f32 each = v->sel.at != NONE ? 0.09f : 0.16f;
-    if (v->ring.haze_count > 2000)
-        each = Max(0.035f, each * sqrtf(2000.0f / (f32)v->ring.haze_count));
-    Color c = Fade(v->pal.ink, each * alpha);
+/* the faint lines, drawn where `f` has the ring */
+internal void ring_haze_draw(View *v, RingFrame *f, Color c) {
+    Gfx *g = v->g;
     for (u32 k = 0; k < v->ring.haze_count; k++) {
         Link l = ring_way(v, f, v->ring.haze[k].from, v->ring.haze[k].to);
+        if (Max(Max(l.ax, l.bx), l.cx) < 0 || Max(Max(l.ay, l.by), l.cy) < 0 || Min(Min(l.ax, l.bx), l.cx) > g->w ||
+            Min(Min(l.ay, l.by), l.cy) > g->h)
+            continue;
         enum {
             HAZE_STEPS = 14
         };
@@ -490,8 +503,91 @@ internal void ring_haze(View *v, RingFrame *f, f32 alpha) {
             p[q * 2] = w * w * l.ax + 2 * w * u * l.cx + u * u * l.bx;
             p[q * 2 + 1] = w * w * l.ay + 2 * w * u * l.cy + u * u * l.by;
         }
-        Gfx_Polyline(v->g, p, HAZE_STEPS, U(v, 0.9f), 0, c);
+        Gfx_Polyline(g, p, HAZE_STEPS, U(v, 0.9f), 0, c);
     }
+}
+
+/* all links, behind the selection's; the more there are, the fainter each */
+internal void ring_haze(View *v, RingFrame *f) {
+    if (f->at.near > RING_LINES)
+        return;
+    ring_haze_gather(v, f);
+    f32 each = v->sel.at != NONE ? 0.09f : 0.16f;
+    if (v->ring.haze_count > 2000)
+        each = Max(0.035f, each * sqrtf(2000.0f / (f32)v->ring.haze_count));
+    ring_haze_draw(v, f, Fade(v->pal.ink, each));
+}
+
+/* ---- the picture that is held ---- */
+
+typedef void RingDraw(View *v, RingFrame *f);
+
+/* What `draw` draws of the ring, out to `edge`, from a picture held of it: that is moved with the ring, and is larger or
+ * smaller with it while it is on its way there. It is drawn anew when that stops, when `of` is another, or when more of
+ * the ring comes into sight than it has. Without a renderer that can hold one, it is drawn as it is */
+internal void ring_show(View *v, RingFrame const *frame, RingDist edge, u64 of, RingDraw *draw, f32 alpha) {
+    if (alpha <= 0 || frame->at.near > edge)
+        return;
+    Gfx *g = v->g;
+    RingFrame f = *frame;
+    f.at.shape = 1;
+    /* what of it is in the window, in the ring's measure */
+    f64 k = f.at.k, x0 = Max(-edge, -f.at.cx / k), x1 = Min(edge, (v->W - f.at.cx) / k);
+    f64 y0 = Max(-edge, -f.at.cy / k), y1 = Min(edge, (v->H - f.at.cy) / k);
+    if (x0 >= x1 || y0 >= y1)
+        return;
+    RingHeld *h = &v->ring.held;
+    f64 hair = 0.01 / k;
+    b32 same = h->k > 0 && h->of == of && h->lost == g->held_lost;
+    b32 covers = h->x0 <= x0 + hair && h->y0 <= y0 + hair && h->x1 >= x1 - hair && h->y1 >= y1 - hair;
+    b32 on_its_way = v->zoom_to > 0 || v->flying;
+    b32 good = same && covers && (h->k == k || (on_its_way && h->k < k * 2 && h->k > k / 2));
+    if (!good && g->hold) {
+        /* with a margin, for the next steps; no larger than a renderer's pictures can be */
+        f64 more_x = Max(0.0, Min(v->W / 2, (RING_HELD_MOST - 2 - (x1 - x0) * k) / 2)) / k;
+        f64 more_y = Max(0.0, Min(v->H / 2, (RING_HELD_MOST - 2 - (y1 - y0) * k) / 2)) / k;
+        x0 = Max(-edge, x0 - more_x);
+        y0 = Max(-edge, y0 - more_y);
+        x1 = Min(edge, x1 + more_x);
+        y1 = Min(edge, y1 + more_y);
+        /* its pixels are the window's */
+        x0 = (floor(f.at.cx + x0 * k) - f.at.cx) / k;
+        y0 = (floor(f.at.cy + y0 * k) - f.at.cy) / k;
+        u32 w = (u32)ceil((x1 - x0) * k), high = (u32)ceil((y1 - y0) * k);
+        h->k = 0;
+        if (w <= RING_HELD_MOST && high <= RING_HELD_MOST && g->hold(g->ctx, w, high)) {
+            RingFrame into = f;
+            into.at.cx = -x0 * k;
+            into.at.cy = -y0 * k;
+            ring_look_through(&into.at, w, high);
+            draw(v, &into);
+            g->held(g->ctx);
+            *h = (RingHeld){ k, x0, y0, x0 + w / k, y0 + high / k, of, g->held_lost };
+            good = b_true;
+        }
+    }
+    if (!good) {
+        draw(v, &f);
+        return;
+    }
+    f64 x = f.at.cx + h->x0 * k, y = f.at.cy + h->y0 * k;
+    if (h->k == k) { /* (moved by parts of a pixel it would blur) */
+        x = floor(x + 0.5);
+        y = floor(y + 0.5);
+    }
+    g->show(g->ctx, (f32)x, (f32)y, (f32)((h->x1 - h->x0) * k), (f32)((h->y1 - h->y0) * k), alpha);
+}
+
+/* all that the ring at rest is drawn from, but for the pointer: another, and it is drawn anew */
+internal u64 ring_drawn_from(View *v) {
+    u64 h = ring_mix(v->ring.laid_no, ring_types(v));
+    h = ring_mix(h, v->sel.at);
+    h = ring_mix(h, (u64)v->in_count << 32 | v->out_count);
+    h = ring_mix(h, (u64)(v->way_count > 1) << 2 | (u64)trail_alone(v) << 1 | (u64)v->dark);
+    h = ring_mix(h, (u64)(v->ui * 1000));
+    h = ring_mix(h, (usize)v->heat ^ v->heat_style);
+    h = ring_mix(h, (usize)v->kind_of);
+    return ring_mix(h, (usize)v->marked);
 }
 
 /* the file, or what stands as one, that a node is in; the node itself, if it is in none */
@@ -502,9 +598,8 @@ internal u32 ring_file(View *v, u32 i) {
     return i;
 }
 
-/* one side of the selection's links: a line to each place, which can be clicked as on the map */
+/* one side of the selection's links: a line to each place */
 internal void ring_links(View *v, RingFrame *f, Rel const *reps, u32 count, Color color) {
-    b32 whole = f->at.shape >= 1;
     for (u32 k = 0; k < count && k < MAX_FAINT; k++) {
         Link l = ring_way(v, f, v->sel.at, reps[k].node);
         b32 strong = k < MAX_STRONG;
@@ -516,8 +611,6 @@ internal void ring_links(View *v, RingFrame *f, Rel const *reps, u32 count, Colo
             Gfx_Curve(v->g, l.ax, l.ay, l.cx, l.cy, l.bx, l.by, thick, c);
         if (strong)
             Gfx_Disc(v->g, l.bx, l.by, U(v, 2.4f), c);
-        if (whole && v->link_count < MAX_LINKS)
-            v->links[v->link_count++] = l;
     }
 }
 
@@ -589,8 +682,8 @@ internal void ring_file_name(View *v, RingFrame *f, RingSeen const *seen, Color 
     FontId font = f->rel[seen->node] & Rel_Own ? Font_Bold : Font_Sans;
     u8 buf[200];
     String8 shown;
-    text_fit(v, font, fs, display_name(v, seen->node), (f32)((seen->p.r1 - seen->p.r0) * f->at.k) - U(v, 8), &shown, buf,
-             sizeof(buf));
+    text_fit(v, font, fs, display_name(v, seen->node), (f32)((seen->p.r1 - seen->p.r0) * f->at.k) - U(v, 8), &shown,
+             buf, sizeof(buf));
     f32 dist = (f32)r0 + U(v, 4), x = (f32)(f->at.cx + sin(a) * dist), y = (f32)(f->at.cy - cos(a) * dist);
     turned_text(v, font, fs, x, y, (f32)(a - RING_TURN / 4 + (left ? RING_TURN / 2 : 0)), left, shown, ink);
 }
@@ -640,8 +733,6 @@ internal void ring_draw_file(View *v, RingFrame *f, RingSeen const *seen) {
     }
     if (!seen->open && seen->p.tall > seen->p.r1)
         ring_fill(v, f, seen, RING_BARS, seen->p.tall, Fade(v->pal.turn, 0.62f * there * t));
-    if (i != NONE && i == v->hover.at && !own)
-        ring_fill(v, f, seen, seen->p.r0, seen->p.r1, Fade(v->pal.ink, 0.1f));
     if (i != NONE && ring_width(&f->at, &seen->p) > 3)
         ring_outline(v, f, seen, seen->p.r0, seen->p.r1, 1 - 0.4f * t, Fade(v->pal.file_line, there));
 }
@@ -652,8 +743,7 @@ internal void ring_draw_bar(View *v, RingFrame *f, RingSeen const *seen) {
     u8 rel = i == NONE ? 0 : f->rel[i];
     Color c = rel & Rel_Own || rel & Rel_Out ? v->pal.out : rel & Rel_In ? v->pal.in : v->pal.turn;
     b32 pale = i == NONE || N(v, i)->private || (seen->open && !rel);
-    f32 strong = i != NONE && i == v->hover.at ? 0.6f : pale ? 0.62f : 1;
-    c = Fade(c, strong);
+    c = Fade(c, pale ? 0.62f : 1);
     if (t < 1)
         c = mix(i == NONE ? v->pal.dir[1] : leaf_color(v, N(v, i)->kind), c, t);
     ring_fill(v, f, seen, seen->p.r0, seen->p.r1, Fade(c, there));
@@ -742,10 +832,11 @@ internal void ring_tell(View *v) {
     f32 fs = U(v, 12.5f), pad = U(v, 8), h = U(v, 26);
     u8 buf[700];
     String8 shown;
-    f32 w = text_fit(v, Font_Sans, fs, Str8(text, Min(len, (int)sizeof(text) - 1)), Min(U(v, 420), v->W * 0.8f), &shown, buf,
-                     sizeof(buf)) +
+    f32 w = text_fit(v, Font_Sans, fs, Str8(text, Min(len, (int)sizeof(text) - 1)), Min(U(v, 420), v->W * 0.8f), &shown,
+                     buf, sizeof(buf)) +
             pad * 2;
-    f32 x = Clamp(U(v, 4), v->mx + U(v, 14), v->W - w - U(v, 4)), y = Clamp(U(v, 4), v->my + U(v, 16), v->H - h - U(v, 4));
+    f32 x = Clamp(U(v, 4), v->mx + U(v, 14), v->W - w - U(v, 4)),
+        y = Clamp(U(v, 4), v->my + U(v, 16), v->H - h - U(v, 4));
     g->rect(g->ctx, x, y, w, h, v->pal.panel);
     Gfx_Frame(g, x, y, w, h, 1, v->pal.panel_line);
     g->text(g->ctx, Font_Sans, fs, x + pad, y + h * 0.66f, shown, v->pal.ink, 0);
@@ -762,97 +853,161 @@ internal void ring_map_names(View *v, RingFrame *f, f32 alpha) {
         f32 h = (f32)(open ? N(v, seen->node)->head * f->at.ms : b.h * f->at.ms), w = (f32)(b.w * f->at.ms);
         if (h < U(v, 7) || w < U(v, 20))
             continue;
-        draw_name(v, seen->node, (f32)(b.x * f->at.ms + f->at.mox), (f32)(b.y * f->at.ms + f->at.moy), w, h, alpha, !open);
+        draw_name(v, seen->node, (f32)(b.x * f->at.ms + f->at.mox), (f32)(b.y * f->at.ms + f->at.moy), w, h, alpha,
+                  !open);
     }
+}
+
+/* what the selection is tied to, each side's places, and what that makes of each piece (Rel_*) */
+typedef struct {
+    Rel *reps[2]; /* what uses it; what it depends on */
+    u32 counts[2];
+} RingTies;
+
+internal b32 ring_linked(View *v) {
+    return v->sel.at != NONE && v->way_count < 2 && !trail_alone(v);
+}
+
+internal RingTies ring_ties(View *v, Arena *arena) {
+    RingTies t = { 0 };
+    if (!ring_linked(v))
+        return t;
+    t.reps[0] = links_gather(v, arena, v->in, v->in_count, &t.counts[0]);
+    t.reps[1] = links_gather(v, arena, v->out, v->out_count, &t.counts[1]);
+    return t;
+}
+
+/* the links of the selection, both sides */
+internal void ring_ties_draw(View *v, RingFrame *f) {
+    if (!ring_linked(v))
+        return;
+    ArenaTemp scratch = ScratchGet(0, 0);
+    b32 layered = layer_lines_type(v) != NONE; /* a layer's lines have its colour, and no direction */
+    RingTies ties = ring_ties(v, scratch.arena);
+    ring_links(v, f, ties.reps[0], ties.counts[0], v->pal.in);
+    ring_links(v, f, ties.reps[1], ties.counts[1], layered ? v->pal.mark : v->pal.out);
+    ScratchRelease(scratch);
+}
+
+/* where they are in this frame, to be clicked as on the map; the one under the pointer says so */
+internal void ring_ties_point(View *v, RingFrame *f) {
+    if (!ring_linked(v) || f->at.shape < 1)
+        return;
+    ArenaTemp scratch = ScratchGet(0, 0);
+    RingTies ties = ring_ties(v, scratch.arena);
+    for (u32 side = 0; side < 2; side++)
+        for (u32 k = 0; k < ties.counts[side] && k < MAX_FAINT && v->link_count < MAX_LINKS; k++)
+            v->links[v->link_count++] = ring_way(v, f, v->sel.at, ties.reps[side][k].node);
+    Link *l = !v->down && !mouse_covered(v) ? link_at(v, v->mx, v->my) : 0;
+    if (l) {
+        Gfx_Curve(v->g, l->ax, l->ay, l->cx, l->cy, l->bx, l->by, U(v, 6), Fade(v->pal.sel, 0.55f));
+        Gfx_Disc(v->g, l->bx, l->by, U(v, 6), v->pal.sel);
+    }
+    ScratchRelease(scratch);
+}
+
+/* the pieces in sight, and their names */
+internal void ring_pieces(View *v, RingFrame *f) {
+    ArenaTemp scratch = ScratchGet(0, 0);
+    f32 t = f->at.shape, map_a = Max(0, 1 - t * 2.2f), ring_a = (f32)clamp01(t * 2.2 - 1.2);
+    Box64 whole = v->box[v->ix->root];
+    f->all = PushArrayNoZero(scratch.arena, RingSeen, RING_SEEN);
+    f->count = 0;
+    f->rel = PushArray(scratch.arena, u8, v->ix->node_count + 1);
+    RingTies ties = ring_ties(v, scratch.arena);
+    for (u32 side = 0; side < 2; side++)
+        for (u32 k = 0; k < ties.counts[side]; k++) {
+            u8 what = side ? Rel_Out : Rel_In;
+            f->rel[ties.reps[side][k].node] |= what;
+            f->rel[ring_file(v, ties.reps[side][k].node)] |= what;
+        }
+    ring_collect(v, f, v->ix->root, t < 1 && sqrt(whole.w * whole.h) * f->at.ms >= OPEN_PX * v->ui);
+    if (v->sel.at != NONE) {
+        for (u32 k = 0; k < f->count; k++)
+            if (f->all[k].node != NONE && inside(v, f->all[k].node, v->sel.at))
+                f->rel[f->all[k].node] |= Rel_Own;
+        if (ring_piece(v, v->sel.at)->part >= Ring_File)
+            f->rel[ring_file(v, v->sel.at)] |= Rel_Holds;
+    }
+
+    /* what holds others under what is in it */
+    for (u32 part = Ring_Band; part <= Ring_Bar; part++)
+        for (u32 k = 0; k < f->count; k++) {
+            RingSeen *seen = &f->all[k];
+            if (seen->p.part != part)
+                continue;
+            if (part == Ring_Band)
+                ring_draw_band(v, f, seen);
+            else if (part == Ring_File)
+                ring_draw_file(v, f, seen);
+            else
+                ring_draw_bar(v, f, seen);
+        }
+    if (map_a > 0)
+        ring_map_names(v, f, map_a);
+    for (u32 k = 0; k < f->count && ring_a > 0; k++) {
+        RingSeen *seen = &f->all[k];
+        if (seen->node == NONE)
+            continue;
+        if (seen->p.part == Ring_Band)
+            ring_band_name(v, f, seen, ring_a);
+        else if (seen->p.part == Ring_File)
+            ring_file_name(v, f, seen,
+                           Fade(f->rel[seen->node] & (Rel_Own | Rel_Holds) ? v->pal.panel : v->pal.ink, ring_a));
+    }
+    v->ring.seen = f->count;
+    ScratchRelease(scratch);
+}
+
+/* the ground the lines cross */
+internal void ring_disc(View *v, RingFrame *f, f32 alpha) {
+    RingFrame still = *f;
+    still.at.shape = 1; /* (it was no box: it comes where it is) */
+    RingSeen disc = { .node = NONE, .box = v->ix->root, .p = { .a1 = RING_TURN } };
+    ring_fill(v, &still, &disc, 0, RING_BANDS, Fade(v->pal.file, alpha));
+}
+
+/* the ring at rest, without what the pointer and the selection put over it */
+internal void ring_body(View *v, RingFrame *f) {
+    ring_disc(v, f, 1);
+    ring_pieces(v, f);
+    ring_haze(v, f);
+    ring_ties_draw(v, f);
 }
 
 internal void draw_ring(View *v) {
     Gfx *g = v->g;
     ring_piece(v, v->ix->root); /* laid, if it isn't */
-    ArenaTemp scratch = ScratchGet(0, 0);
-    RingFrame f = { .at = ring_sight(v), .all = PushArrayNoZero(scratch.arena, RingSeen, RING_SEEN) };
+    RingFrame f = { .at = ring_sight(v) };
     f32 t = f.at.shape, map_a = Max(0, 1 - t * 2.2f), ring_a = (f32)clamp01(t * 2.2 - 1.2);
     v->link_count = v->arrow_count = 0;
 
-    /* the selection and what it is tied to */
-    f.rel = PushArray(scratch.arena, u8, v->ix->node_count + 1);
-    Rel *sides[2] = { 0 };
-    u32 counts[2] = { 0 };
-    b32 way = v->way_count > 1, linked = v->sel.at != NONE && !way && !trail_alone(v);
-    if (linked) {
-        sides[0] = links_gather(v, scratch.arena, v->in, v->in_count, &counts[0]);
-        sides[1] = links_gather(v, scratch.arena, v->out, v->out_count, &counts[1]);
-        for (u32 side = 0; side < 2; side++)
-            for (u32 k = 0; k < counts[side]; k++) {
-                u8 what = side ? Rel_Out : Rel_In;
-                f.rel[sides[side][k].node] |= what;
-                f.rel[ring_file(v, sides[side][k].node)] |= what;
-            }
-    }
-    b32 on_map = t < 1;
-    ring_collect(v, &f, v->ix->root, on_map && sqrt(v->box[v->ix->root].w * v->box[v->ix->root].h) * f.at.ms >= OPEN_PX * v->ui);
-    if (v->sel.at != NONE) {
-        for (u32 k = 0; k < f.count; k++)
-            if (f.all[k].node != NONE && inside(v, f.all[k].node, v->sel.at))
-                f.rel[f.all[k].node] |= Rel_Own;
-        if (ring_piece(v, v->sel.at)->part >= Ring_File)
-            f.rel[ring_file(v, v->sel.at)] |= Rel_Holds;
-    }
-
-    /* the ground of each */
-    if (map_a > 0) {
+    if (t < 1) { /* on its way */
         Box64 b = v->box[v->ix->root];
         f32 x = (f32)(b.x * f.at.ms + f.at.mox), y = (f32)(b.y * f.at.ms + f.at.moy);
         g->rect(g->ctx, x, y, (f32)(b.w * f.at.ms), (f32)(b.h * f.at.ms), Fade(v->pal.dir[0], map_a));
         Gfx_Frame(g, x, y, (f32)(b.w * f.at.ms), (f32)(b.h * f.at.ms), 1, Fade(v->pal.dir_line, map_a));
-    }
-    if (ring_a > 0) {
-        RingSeen disc = { .node = NONE, .box = v->ix->root, .p = { .a1 = RING_TURN } };
-        RingFrame still = f;
-        still.at.shape = 1; /* (it was no box: it comes where it is) */
-        ring_fill(v, &still, &disc, 0, RING_BANDS, Fade(v->pal.file, ring_a));
+        ring_disc(v, &f, ring_a);
+        ring_pieces(v, &f);
+        ring_show(v, &f, RING_LINES, ring_mix(ring_drawn_from(v), 1), ring_haze, ring_a);
+        ring_ties_draw(v, &f);
+    } else if (v->now < v->glow_until) { /* a change fades on it */
+        ring_disc(v, &f, 1);
+        ring_pieces(v, &f);
+        ring_show(v, &f, RING_LINES, ring_mix(ring_drawn_from(v), 1), ring_haze, 1);
+        ring_ties_draw(v, &f);
+    } else {
+        ring_show(v, &f, RING_EDGE, ring_drawn_from(v), ring_body, 1);
     }
 
-    /* the pieces: what holds others under what is in it */
-    for (u32 part = Ring_Band; part <= Ring_Bar; part++)
-        for (u32 k = 0; k < f.count; k++) {
-            RingSeen *seen = &f.all[k];
-            if (seen->p.part != part)
-                continue;
-            if (part == Ring_Band)
-                ring_draw_band(v, &f, seen);
-            else if (part == Ring_File)
-                ring_draw_file(v, &f, seen);
-            else
-                ring_draw_bar(v, &f, seen);
-        }
-
-    /* the names */
-    if (map_a > 0)
-        ring_map_names(v, &f, map_a);
-    if (ring_a > 0)
-        for (u32 k = 0; k < f.count; k++) {
-            RingSeen *seen = &f.all[k];
-            if (seen->node == NONE)
-                continue;
-            if (seen->p.part == Ring_Band)
-                ring_band_name(v, &f, seen, ring_a);
-            else if (seen->p.part == Ring_File)
-                ring_file_name(v, &f, seen, f.rel[seen->node] & (Rel_Own | Rel_Holds) ? v->pal.panel : v->pal.ink);
-        }
-
-    /* the lines: all of them, faint, and those of the selection over them */
-    ring_haze(v, &f, ring_a);
-    if (linked) {
-        b32 layered = layer_lines_type(v) != NONE; /* a layer's lines have its colour, and no direction */
-        ring_links(v, &f, sides[0], counts[0], v->pal.in);
-        ring_links(v, &f, sides[1], counts[1], layered ? v->pal.mark : v->pal.out);
-        Link *l = !v->down && !mouse_covered(v) ? link_at(v, v->mx, v->my) : 0;
-        if (l) {
-            Gfx_Curve(g, l->ax, l->ay, l->cx, l->cy, l->bx, l->by, U(v, 6), Fade(v->pal.sel, 0.55f));
-            Gfx_Disc(g, l->bx, l->by, U(v, 6), v->pal.sel);
-        }
+    /* what the pointer is on */
+    if (v->hover.at != NONE && t >= 1) {
+        RingPiece *p = ring_piece(v, v->hover.at);
+        RingSeen seen = { v->hover.at, v->hover.at, *p, b_false, b_false };
+        ring_fill(v, &f, &seen, p->r0, p->r1, Fade(v->pal.ink, 0.12f));
     }
+
+    ring_ties_point(v, &f);
 
     /* what is picked, lit or pinned, as on the map */
     if (v->sel.at != NONE) {
@@ -870,13 +1025,11 @@ internal void draw_ring(View *v) {
         RingSeen seen = ring_seen_of(v, v->lit[k].node);
         ring_outline(v, &f, &seen, seen.p.r0, seen.p.r1, U(v, 2), Fade(v->pal.sel, 0.35f + 0.65f * v->lit[k].share));
     }
-    if (way)
+    if (v->way_count > 1)
         ring_draw_way(v, &f);
     ring_trail(v, &f);
     if (v->pin_count)
         draw_pins(v);
-    v->ring.seen = f.count;
-    ScratchRelease(scratch);
 }
 
 /* where a node's mark stands on the screen, for what is drawn with it (a pin, the way into its pages) */
@@ -920,7 +1073,8 @@ internal u32 ring_at(View *v, f32 px, f32 py) {
                 found = c;
         }
     }
-    if (found != NONE && dist >= RING_BARS && ring_piece(v, found)->part == Ring_File && dist > ring_piece(v, found)->tall)
+    if (found != NONE && dist >= RING_BARS && ring_piece(v, found)->part == Ring_File &&
+        dist > ring_piece(v, found)->tall)
         return NONE; /* beyond all that is in it */
     return found;
 }
@@ -934,9 +1088,12 @@ internal void ring_look_at(View *v, u32 node, b32 animate) {
     fit_box(v, whole_box(v), 0, &s, &cx, &cy); /* all of it */
     Angle a = (p->a0 + p->a1) / 2;
     Box64 root = v->box[v->ix->root];
-    f64 x = root.x + root.w / 2 + sin(a) * 690 * unit, y = root.y + root.h / 2 - cos(a) * 690 * unit;
+    f64 out =
+        (p->part == Ring_Bar ? RING_BARS : 690) * unit; /* (where a bar begins: the end of its file is in sight, too) */
+    f64 x = root.x + root.w / 2 + sin(a) * out, y = root.y + root.h / 2 - cos(a) * out;
     f64 px = x * v->s + v->ox, py = y * v->s + v->oy, edge = U(v, 40);
-    f64 need = p->part == Ring_Band ? 0 : U(v, 9) / Max(1e-12, (p->a1 - p->a0) * RING_FILES * unit);
+    f64 need =
+        p->part == Ring_Band ? 0 : U(v, p->part == Ring_Bar ? 3 : 9) / Max(1e-12, (p->a1 - p->a0) * RING_FILES * unit);
     b32 seen = px > edge && py > edge && px < v->W - edge && py < v->H - edge;
     if (seen && v->s >= need * 0.75)
         return;
@@ -1013,7 +1170,6 @@ internal void ring_step(View *v) {
 /* another map, or its boxes laid out anew */
 internal void ring_anew(View *v, b32 same_project) {
     v->ring.laid = (Ring){ 0 };
-    v->ring.haze_of = 0;
     if (!same_project)
         v->ring.has_other = b_false;
 }

@@ -48,6 +48,13 @@ struct Gfx {
      * clipping is to what the clip's corners become (the 3D view tilts the map so) */
     void (*project)(void *user, f32 *x, f32 *y);
     void *project_user;
+    /* A picture kept from one frame to the next, for what is much to draw and seldom another. Between hold and held all
+     * goes into it, a surface of w by h that begins with nothing on it; hold is false if there can be none. show draws
+     * it. May be absent. held_lost counts how often it was lost (the screen's driver may drop it) */
+    b32 (*hold)(void *ctx, u32 w, u32 h);
+    void (*held)(void *ctx);
+    void (*show)(void *ctx, f32 x, f32 y, f32 w, f32 h, f32 alpha);
+    u32 held_lost;
     b32 turned; /* text stands at an angle: its letters are put between the pixels, not on them */
 };
 

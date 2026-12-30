@@ -8,13 +8,13 @@
  * compiled by itself (it uses what comes before it in that file).
  */
 
-#define MINI_SMALL  80.0f  /* the disc's radius, in interface pixels */
+#define MINI_SMALL  80.0f /* the disc's radius, in interface pixels */
 #define MINI_BIG    110.0f
-#define MINI_LEAST  46.0f  /* smaller, one place can't be told from another: then only the buttons are there */
-#define MINI_RIGHT  16.0f  /* from the window's edge to what is drawn around the disc */
+#define MINI_LEAST  46.0f /* smaller, one place can't be told from another: then only the buttons are there */
+#define MINI_RIGHT  16.0f /* from the window's edge to what is drawn around the disc */
 #define MINI_FOOT   44.0f
-#define MINI_AROUND 14.0f  /* the arcs' room around it */
-#define MINI_BUTTON 18.0f  /* a button's radius */
+#define MINI_AROUND 14.0f /* the arcs' room around it */
+#define MINI_BUTTON 18.0f /* a button's radius */
 #define MINI_LEVELS 5
 
 typedef enum {

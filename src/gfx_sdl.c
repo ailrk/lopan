@@ -50,7 +50,10 @@ typedef struct {
     int vert_count;
     int *indices;
     int index_count;
-    b32 smooth; /* the texture is read between its pixels, for text that is turned (Gfx.turned) */
+    b32 smooth;        /* the texture is read between its pixels, for text that is turned (Gfx.turned) */
+    SDL_Texture *kept; /* the picture that is held (Gfx.hold), kept_w by kept_h of it in use */
+    u32 kept_w, kept_h;
+    f32 full_w, full_h; /* the surface, while that is drawn into */
 } GfxSdl;
 
 internal void flush(GfxSdl *s) {
@@ -435,6 +438,55 @@ internal void sdl_unclip(void *ctx) {
     SDL_SetRenderClipRect(s->renderer, 0);
 }
 
+internal b32 sdl_hold(void *ctx, u32 w, u32 h) {
+    GfxSdl *s = ctx;
+    flush(s);
+    f32 tw = 0, th = 0;
+    if (s->kept)
+        SDL_GetTextureSize(s->kept, &tw, &th);
+    if (!s->kept || w > tw || h > th) { /* (one that was larger does for a smaller: a zoom makes a new one each time) */
+        if (s->kept)
+            SDL_DestroyTexture(s->kept);
+        s->kept = SDL_CreateTexture(s->renderer, SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_TARGET, (int)w, (int)h);
+        if (!s->kept)
+            return b_false;
+        /* what is blended onto nothing has its colour times its alpha */
+        SDL_SetTextureBlendMode(s->kept, SDL_BLENDMODE_BLEND_PREMULTIPLIED);
+        SDL_SetTextureScaleMode(s->kept, SDL_SCALEMODE_LINEAR);
+    }
+    if (!SDL_SetRenderTarget(s->renderer, s->kept))
+        return b_false;
+    SDL_SetRenderClipRect(s->renderer, 0);
+    SDL_SetRenderDrawColor(s->renderer, 0, 0, 0, 0);
+    SDL_RenderClear(s->renderer);
+    s->kept_w = w;
+    s->kept_h = h;
+    s->full_w = s->gfx.w;
+    s->full_h = s->gfx.h;
+    s->gfx.w = (f32)w;
+    s->gfx.h = (f32)h;
+    return b_true;
+}
+
+internal void sdl_held(void *ctx) {
+    GfxSdl *s = ctx;
+    flush(s);
+    SDL_SetRenderTarget(s->renderer, 0);
+    s->gfx.w = s->full_w;
+    s->gfx.h = s->full_h;
+}
+
+internal void sdl_show(void *ctx, f32 x, f32 y, f32 w, f32 h, f32 alpha) {
+    GfxSdl *s = ctx;
+    if (!s->kept)
+        return;
+    flush(s);
+    SDL_FRect from = { 0, 0, (f32)s->kept_w, (f32)s->kept_h }, to = { x, y, w, h };
+    SDL_SetTextureColorModFloat(s->kept, alpha, alpha, alpha);
+    SDL_SetTextureAlphaModFloat(s->kept, alpha);
+    SDL_RenderTexture(s->renderer, s->kept, &from, &to);
+}
+
 Gfx *GfxSdl_Make(SDL_Renderer *renderer, String8 const *font_paths) {
     Arena *arena = ArenaAlloc(GB(1));
     GfxSdl *s = PushStruct(arena, GfxSdl);
@@ -490,6 +542,9 @@ Gfx *GfxSdl_Make(SDL_Renderer *renderer, String8 const *font_paths) {
     s->gfx.mono_advance = sdl_mono_advance;
     s->gfx.clip = sdl_clip;
     s->gfx.unclip = sdl_unclip;
+    s->gfx.hold = sdl_hold;
+    s->gfx.held = sdl_held;
+    s->gfx.show = sdl_show;
     return &s->gfx;
 }
 

@@ -1587,6 +1587,10 @@ internal b32 handle_window(App *a, SDL_Event *e) {
         a->quit = b_true;
         return b_true;
     }
+    if (e->type == SDL_EVENT_RENDER_TARGETS_RESET || e->type == SDL_EVENT_RENDER_DEVICE_RESET) {
+        a->gfx->held_lost++;
+        return b_true;
+    }
     if (e->type != SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED && e->type != SDL_EVENT_WINDOW_DISPLAY_SCALE_CHANGED)
         return b_false;
     a->density = SDL_GetWindowPixelDensity(a->window);
@@ -1829,8 +1833,9 @@ internal b32 sdl_failed(void) {
 /* SDL, the window, its renderer and fonts, and the first map's place. A script's window
  * is hidden, on SDL's dummy driver, drawn by the software renderer */
 internal b32 window_open(App *a, int width, int height) {
+    b32 real = getenv("LOPAN_SCRIPT_RENDERER") != 0; /* a script measured with what a window draws with; none is seen */
     if (a->scripted) /* also where the environment names a driver (SDL_VIDEODRIVER): that screen may be asleep */
-        SDL_SetHintWithPriority(SDL_HINT_VIDEO_DRIVER, "dummy", SDL_HINT_OVERRIDE);
+        SDL_SetHintWithPriority(SDL_HINT_VIDEO_DRIVER, real ? "offscreen" : "dummy", SDL_HINT_OVERRIDE);
     if (a->scripted)
         SDL_SetHint(SDL_HINT_NO_SIGNAL_HANDLERS, "1");  /* there is nobody to ask: it ends at once */
     SDL_SetHint(SDL_HINT_VIDEO_ALLOW_SCREENSAVER, "1"); /* SDL is for games: else no screen goes dark or locks */
@@ -1851,7 +1856,7 @@ internal b32 window_open(App *a, int width, int height) {
         SDL_DestroySurface(icon);
     }
 #endif
-    a->renderer = SDL_CreateRenderer(a->window, a->scripted ? "software" : 0);
+    a->renderer = SDL_CreateRenderer(a->window, a->scripted && !real ? "software" : 0);
     if (!a->renderer)
         return sdl_failed();
     if (!a->scripted)

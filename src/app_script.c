@@ -344,14 +344,18 @@ internal b32 sc_sh(ScriptArgs *s) {
 /* how long a frame takes here: the best of a few, to stderr */
 internal b32 sc_time(ScriptArgs *s) {
     App *a = s->a;
-    u64 best = ~(u64)0;
+    u64 best = ~(u64)0, best_ours = ~(u64)0;
     for (u32 k = 0; k < 5; k++) {
-        u64 t0 = OS_NowMs();
+        u64 t0 = SDL_GetTicksNS();
         draw(a);
+        best_ours = Min(best_ours, SDL_GetTicksNS() - t0);
+        SDL_Rect one = { 0, 0, 1, 1 }; /* (a pixel read back is there only when all of the picture is) */
+        SDL_DestroySurface(SDL_RenderReadPixels(a->renderer, &one));
         SDL_RenderPresent(a->renderer); /* the renderer's part too: what a frame costs is both */
-        best = Min(best, OS_NowMs() - t0);
+        best = Min(best, SDL_GetTicksNS() - t0);
     }
-    fprintf(stderr, "frame %llu ms\n", (unsigned long long)best);
+    fprintf(stderr, "frame %llu ms\nframe_us %llu, up to the renderer %llu\n", (unsigned long long)best / 1000000,
+            (unsigned long long)best / 1000, (unsigned long long)best_ours / 1000);
     return b_true;
 }
 

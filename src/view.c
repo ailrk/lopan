@@ -139,6 +139,13 @@ typedef struct {
 typedef struct {
     u32 from, to, count;
 } RingTie; /* all links between two files, one way */
+/* the picture held of them (Gfx.hold): which part of the ring it is, at what size, and what it was drawn with */
+typedef struct {
+    f64 k; /* pixels for a unit of the ring; 0: there is none */
+    f64 x0, y0, x1, y1;
+    u64 of;   /* all that it was drawn from, as a number */
+    u32 lost; /* Gfx.held_lost */
+} RingHeld;
 typedef struct {
     b32 asked; /* the button is down */
     b32 on;    /* and so it is: the camera is the ring's, and the pointer on it. (Tilted, the map lies flat first) */
@@ -149,13 +156,15 @@ typedef struct {
     b32 go;       /* once the map is back, on to the selection */
     Camera other; /* the camera of the one that isn't shown */
     b32 has_other, other_fitted;
-    Ring laid; /* in ix_arena, when first asked for; empty: it isn't laid */
-    u32 seen;  /* how many pieces the last frame drew */
+    Ring laid;   /* in ix_arena, when first asked for; empty: it isn't laid */
+    u32 laid_no; /* counts how often it was */
+    u32 seen;    /* how many pieces the last frame drew */
     /* the links behind the selection's, and what they were gathered for */
     Arena *arena;
     RingTie *haze;
     u32 haze_count, haze_all;
-    RingPiece *haze_of;
+    RingHeld held;
+    u32 haze_of; /* laid_no */
     i32 haze_size;
     u64 haze_types;
 } RingView;
