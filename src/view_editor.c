@@ -56,7 +56,7 @@ internal void editor_size(View *v, f32 *w, f32 *h) {
  * box as it will stand, if the map is on its way to it */
 internal f32 editor_covers(View *v, f32 x, f32 w) {
     u32 at = v->ix ? Idx_Find(v->ix, Str8(v->editor.id, v->editor.id_len)) : NONE;
-    if (at == NONE)
+    if (at == NONE || v->ring.on)
         return 0;
     Box64 b = v->box[at];
     f64 s = v->flying ? v->fly_s1 : v->s;
@@ -1541,6 +1541,10 @@ internal void draw_box_unfold(View *v) {
     f32 by = (f32)(b.y * v->s + v->oy);
     f32 bw = (f32)(b.w * v->s);
     f32 bh = (f32)(b.h * v->s);
+    if (v->ring.on) { /* at the end of its piece */
+        ring_mark_at(v, rep(v, v->sel.at), &bx, &by);
+        bw = bh = 0;
+    }
     if (bx + bw < 0 || bx > v->W || by > v->H || by + bh < 0)
         return; /* its box is out of the window */
     ArenaTemp t = ScratchGet(0, 0);

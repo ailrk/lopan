@@ -138,8 +138,10 @@ String8 View_State(View *v, Arena *arena) {
             OutF(&o, "sel_box %.2f %.2f %.2f %.2f\n", sn->x, sn->y, sn->w, sn->h);
             /* where its middle is in the window */
             Box64 sb = cur_box(v, v->sel.at);
-            OutF(&o, "sel_at %d %d\n", (int)((sb.x + sb.w / 2) * v->s + v->ox),
-                 (int)((sb.y + sb.h / 2) * v->s + v->oy));
+            f32 sel_x = (f32)((sb.x + sb.w / 2) * v->s + v->ox), sel_y = (f32)((sb.y + sb.h / 2) * v->s + v->oy);
+            if (v->ring.on)
+                ring_middle_at(v, v->sel.at, &sel_x, &sel_y);
+            OutF(&o, "sel_at %d %d\n", (int)sel_x, (int)sel_y);
             if (v->heat && v->heat[v->sel.at] >= 0) /* with a tint on: how strong it is painted, 0 to 1 */
                 OutF(&o, "sel_tint %.2f\n", v->heat[v->sel.at]);
             /* with a kind layer on, a box with no word of its own: the words in it, as its stripes are */
@@ -266,8 +268,15 @@ String8 View_State(View *v, Arena *arena) {
             int n = info_meta(v, v->sel.at, meta, sizeof(meta));
             OutF(&o, "info_meta %.*s\n", n, meta);
         }
-        OutF(&o, "tilt %.2f\ntilt_button %d %d\nblocks %u\n", v->tilt, (int)(v->W - U(v, PANELS_BUTTON * 1.5f + 22)),
-             (int)(v->H - U(v, PANELS_BUTTON / 2 + 6)), v->pick_count);
+        f32 corner[Corner_COUNT][2];
+        for (u32 b = 0; b < Corner_COUNT; b++)
+            corner_at(v, b, &corner[b][0], &corner[b][1]);
+        OutF(&o, "tilt %.2f\ntilt_button %d %d\nblocks %u\n", v->tilt, (int)corner[Corner_Tilt][0],
+             (int)corner[Corner_Tilt][1], v->pick_count);
+        OutF(&o, "ring %.2f\nring_button %d %d\nminimap_button %d %d\n", v->ring.shape, (int)corner[Corner_Ring][0],
+             (int)corner[Corner_Ring][1], (int)corner[Corner_Size][0], (int)corner[Corner_Size][1]);
+        if (v->ring.on)
+            OutF(&o, "ring_pieces %u\nring_lines %u of %u\n", v->ring.seen, v->ring.haze_count, v->ring.haze_all);
         if (v->pick_count) {
             /* the selection's block, else the nearest, and the middle of its top: a click there picks it */
             u32 k = v->pick_count - 1;
@@ -322,14 +331,12 @@ String8 View_State(View *v, Arena *arena) {
                     break;
                 }
         }
-        if (mini_fits(v) && v->mini_size != 2 && !v->panels_hidden) {
-            f32 x, y, w, h;
-            f64 k;
-            mini_geo(v, &x, &y, &w, &h, &k);
-            OutF(&o, "minimap %d %d %d %d\n", (int)x, (int)y, (int)w, (int)h);
+        if (mini_shown(v)) {
+            MiniMap m = mini_geo(v);
+            OutF(&o, "minimap %d %d %d %d\n", (int)m.x, (int)m.y, (int)m.w, (int)m.h);
         }
-        OutF(&o, "panels_hidden %d\npanels_button %d %d\n", v->panels_hidden,
-             (int)(v->W - U(v, PANELS_BUTTON / 2 + 14)), (int)(v->H - U(v, PANELS_BUTTON / 2 + 6)));
+        OutF(&o, "panels_hidden %d\npanels_button %d %d\n", v->panels_hidden, (int)corner[Corner_Panels][0],
+             (int)corner[Corner_Panels][1]);
     }
     String8 s = Str8Copy(arena, OutString(&o));
     ArenaRelease(o.arena);
@@ -347,11 +354,15 @@ internal void draw_pins(View *v) {
             continue;
         u32 r = rep(v, at);
         Box64 b = cur_box(v, r);
-        f32 x = (f32)((b.x + b.w) * v->s + v->ox), y = (f32)(b.y * v->s + v->oy);
+        f32 x = (f32)((b.x + b.w) * v->s + v->ox), y = (f32)(b.y * v->s + v->oy), wide = (f32)(b.w * v->s);
+        if (v->ring.shape > 0) {
+            ring_mark_at(v, r, &x, &y);
+            wide = 0;
+        }
         if (x < -40 || y < -40 || x > v->W + 40 || y > v->H + 40)
             continue;
         /* a head and a point, standing on the top right corner */
-        f32 rr = U(v, 7), px = x - Min(rr * 1.4f, (f32)(b.w * v->s) / 2), py = y - rr * 0.4f;
+        f32 rr = U(v, 7), px = x - Min(rr * 1.4f, wide / 2), py = y - rr * 0.4f;
         f32 thick = U(v, 2.5f);
         Gfx_Curve(g, px, py, px, py + rr, px, py + rr * 2.2f, thick, c);
         Gfx_Disc(g, px, py - rr * 0.2f, rr, c);

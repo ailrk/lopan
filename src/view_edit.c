@@ -10,6 +10,8 @@
 internal u32 node_at(View *v, f32 px, f32 py) {
     if (!v->ix || v->ix->root == NONE)
         return NONE;
+    if (v->ring.on)
+        return ring_at(v, px, py);
     u32 at = v->ix->root;
     /* tilted: a block's top under the point, if one is; else what is on the map under it */
     u32 top = tilt_pick(v, px, py);
@@ -40,7 +42,7 @@ internal u32 node_at(View *v, f32 px, f32 py) {
 /* the hunk whose mark in the gutter (the two cells left of a column of text)
  * is under a point, or NONE; its code in *node */
 internal u32 diff_at(View *v, u32 node, f32 px, f32 py) {
-    if (node == NONE)
+    if (node == NONE || v->ring.on)
         return NONE;
     Node *n = N(v, node);
     u32 file = v->file_of[node];
@@ -84,7 +86,7 @@ internal b32 text_point(View *v, u32 node, f32 px, f32 py, b32 clamp, u32 *line,
         return b_false;
     Node *n = N(v, node);
     u32 file = v->file_of[node];
-    if (n->first_child != NONE || !n->ncol || file == NONE || v->tilt > 0)
+    if (n->first_child != NONE || !n->ncol || file == NONE || v->tilt > 0 || v->ring.on)
         return b_false;
     TextGeo t = text_geo(v, node, cur_box(v, node));
     if (t.lh < TEXT_PX * v->ui || !t.rows)
@@ -213,7 +215,7 @@ internal void draw_tsel_row(View *v, TextGeo *t, u32 file, u32 line, u32 from, S
 }
 
 internal u32 cut_at(View *v, u32 node, f32 px, f32 py) {
-    if (node == NONE || v->lines == Lines_Wrap)
+    if (node == NONE || v->lines == Lines_Wrap || v->ring.on)
         return 0;
     Node *n = N(v, node);
     u32 file = v->file_of[node];
@@ -240,7 +242,7 @@ internal u32 cut_at(View *v, u32 node, f32 px, f32 py) {
 
 /* the mention under a point of a text leaf shown as real text, or NONE */
 internal u32 ref_at(View *v, u32 node, f32 px, f32 py) {
-    if (node == NONE)
+    if (node == NONE || v->ring.on)
         return NONE;
     Node *n = N(v, node);
     u32 file = v->file_of[node];

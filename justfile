@@ -30,6 +30,7 @@ core   := common + " src/lopan_remote.c \
            src/lopan_ask.c \
            src/lopan_i18n.c \
            src/lopan_layout.c \
+           src/lopan_ring.c \
            src/lopan_label.c \
            src/lopan_page.c \
            src/lopan_links.c \

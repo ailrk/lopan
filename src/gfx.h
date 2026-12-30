@@ -48,6 +48,7 @@ struct Gfx {
      * clipping is to what the clip's corners become (the 3D view tilts the map so) */
     void (*project)(void *user, f32 *x, f32 *y);
     void *project_user;
+    b32 turned; /* text stands at an angle: its letters are put between the pixels, not on them */
 };
 
 /* shapes made from the above */

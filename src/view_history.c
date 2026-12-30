@@ -36,7 +36,7 @@
 /* where the view is, or is on its way to */
 internal Camera camera_goal(View *v) {
     if (v->flying)
-        return (Camera){ v->fly_s1, v->fly_cx1, v->fly_cy1 };
+        return (Camera){ v->fly_s1, v->fly_cx1, v->fly_cy1, v->ring.on };
     f64 s = v->s, ox = v->ox, oy = v->oy;
     if (v->zoom_to > 0) { /* the wheel's glide, at its end (View_Draw) */
         f64 k = v->zoom_to / s;
@@ -46,11 +46,12 @@ internal Camera camera_goal(View *v) {
     }
     if (s <= 0)
         return (Camera){ 0 };
-    return (Camera){ s, (v->W / 2 - ox) / s, (v->H / 2 - oy) / s };
+    return (Camera){ s, (v->W / 2 - ox) / s, (v->H / 2 - oy) / s, v->ring.on };
 }
 
 internal b32 camera_same(Camera a, Camera b) {
-    return fabs(a.s - b.s) < 1e-6 * a.s && fabs(a.cx - b.cx) * a.s < 0.5 && fabs(a.cy - b.cy) * a.s < 0.5;
+    return a.ring == b.ring && fabs(a.s - b.s) < 1e-6 * a.s && fabs(a.cx - b.cx) * a.s < 0.5 &&
+           fabs(a.cy - b.cy) * a.s < 0.5;
 }
 
 internal String8 place_id(Place *p, u32 k) {
@@ -87,7 +88,7 @@ internal void ids_keep(View *v, Place *p) {
 internal void camera_keep(View *v, Place *p, Camera c) {
     u32 of = v->ix->root;
     p->camera_of = NONE;
-    for (u32 k = 0; k < p->id_count; k++) {
+    for (u32 k = 0; k < p->id_count && !c.ring; k++) { /* (the ring is around the whole map) */
         u32 node = Idx_Find(v->ix, place_id(p, k));
         if (node == NONE)
             continue;
@@ -451,6 +452,12 @@ internal void history_show(View *v) {
     v->fling_vx = v->fling_vy = 0;
     v->zoom_to = 0;
     if (camera_back(v, p, &c)) {
+        if (c.ring != v->ring.on) { /* it was seen the other way */
+            ring_turn(v, c.ring, b_false);
+            h->moves = b_true;
+            ring_switch(v);
+            h->moves = b_false;
+        }
         fly_to(v, c.s, c.cx, c.cy);
         v->read = p->read; /* (the wheel reads on, if that is where the text was read) */
         camera_keep(v, p, c);

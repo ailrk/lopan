@@ -702,6 +702,10 @@ internal void read_span(View *v, u32 node, f64 s, f64 *cx, f64 *top, f64 *foot) 
 #define AIM_PX 16.0 /* a column of text narrower than this can't be aimed at */
 
 internal void look_at(View *v, u32 node, f64 const *spot, b32 animate) {
+    if (v->ring.on) {
+        ring_look_at(v, node, animate);
+        return;
+    }
     Node *n = N(v, node);
     f64 s, cx, cy;
     fit_box(v, focus_box(v, node), reading_scale(v), &s, &cx, &cy);

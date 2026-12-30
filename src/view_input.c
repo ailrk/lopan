@@ -84,11 +84,10 @@ internal b32 help_key(View *v, u32 key) {
 }
 
 internal void mini_move(View *v, f32 x, f32 y) {
-    f32 mx, my, mw, mh;
-    f64 k;
-    mini_geo(v, &mx, &my, &mw, &mh, &k);
-    Box64 rb = v->box[v->ix->root];
-    camera_set(v, v->s, rb.x + (x - mx) / k, rb.y + (y - my) / k);
+    MiniMap m = mini_geo(v);
+    if (v->ring.on)
+        return; /* (what a click there does is done: ring_mini_click) */
+    camera_set(v, v->s, m.root.x + (x - m.x) / m.k, m.root.y + (y - m.y) / m.k);
     v->flying = b_false;
 }
 
@@ -152,7 +151,7 @@ void View_MouseMove(View *v, f32 x, f32 y) {
             }
             return;
         }
-        b32 armed = v->edit_mode || ((v->down_mods & VMod_Alt) && map_can(v, Source_Move));
+        b32 armed = !v->ring.on && (v->edit_mode || ((v->down_mods & VMod_Alt) && map_can(v, Source_Move)));
         if (v->dragged && armed && v->moving.at == NONE && v->down_node.at != NONE &&
             N(v, v->down_node.at)->parent != NONE) {
             hold(v, &v->moving, v->down_node.at);
@@ -275,6 +274,9 @@ internal void click_hot(View *v, Hot *h, f32 x, f32 y) {
     case Hot_Tilt:
         tilt_toggle(v);
         break;
+    case Hot_Ring:
+        ring_turn(v, !v->ring.asked, b_false);
+        break;
     case Hot_Log:
         log_click(v, h->arg);
         break;
@@ -373,6 +375,8 @@ internal void click_hot(View *v, Hot *h, f32 x, f32 y) {
     case Hot_Mini:
         v->down = b_true;
         v->mini_drag = b_true;
+        if (v->ring.on)
+            ring_mini_click(v, x, y);
         mini_move(v, x, y);
         break;
     case Hot_Split:
@@ -426,7 +430,11 @@ internal void press_map(View *v, f32 x, f32 y, u32 clicks, u32 mods) {
         hold(v, &v->down_node, v->sel.at);
     if (clicks >= 2) {
         u32 at = node_at(v, x, y);
-        if (at != NONE) {
+        if (at != NONE && v->ring.on) { /* to read it: on the map */
+            select_node(v, at);
+            ring_turn(v, b_false, b_true);
+            v->down = b_false;
+        } else if (at != NONE) {
             f64 spot[2]; /* on a text, the column and the line aimed at */
             f32 fx, fy;
             tilt_unproject_at(v, x, y, stand_z(v, at), &fx, &fy);
@@ -648,7 +656,7 @@ void View_Wheel(View *v, f32 x, f32 y, f32 dy, u32 mods, f64 when) {
         return;
     if (!h && !(mods & VMod_Ctrl) && read_wheel(v, dy, when))
         return;
-    Box64 rb = v->box[v->ix->root];
+    Box64 rb = whole_box(v);
     f64 min_s = Min(v->W / rb.w, v->H / rb.h) * 0.3, max_s = 40 * v->ui;
     /* notches add up while the glide is still on its way */
     f64 from = v->zoom_to > 0 ? v->zoom_to : v->s;
@@ -698,7 +706,7 @@ b32 View_WheelFinger(View *v, f32 x, f32 y, f32 px) {
 void View_ZoomBy(View *v, f32 x, f32 y, f64 factor) {
     if (!v->ix || v->s <= 0 || factor <= 0)
         return;
-    Box64 rb = v->box[v->ix->root];
+    Box64 rb = whole_box(v);
     f64 min_s = Min(v->W / rb.w, v->H / rb.h) * 0.3, max_s = 40 * v->ui;
     f64 s = Clamp(min_s, v->s * factor, max_s), k = s / v->s;
     v->ox = x - (x - v->ox) * k;
@@ -972,7 +980,9 @@ internal void map_key(View *v, u32 key, u32 mods) {
         show_all(v);
         break;
     case VKey_Enter:
-        if (v->sel.at != NONE) {
+        if (v->sel.at != NONE && v->ring.on) {
+            ring_turn(v, b_false, b_true);
+        } else if (v->sel.at != NONE) {
             Camera was = camera_goal(v);
             look_at(v, v->sel.at, 0, b_true);
             history_viewed(v, was);

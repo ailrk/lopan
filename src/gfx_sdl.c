@@ -50,6 +50,7 @@ typedef struct {
     int vert_count;
     int *indices;
     int index_count;
+    b32 smooth; /* the texture is read between its pixels, for text that is turned (Gfx.turned) */
 } GfxSdl;
 
 internal void flush(GfxSdl *s) {
@@ -351,9 +352,14 @@ internal f32 sdl_text(void *ctx, FontId font, f32 size, f32 x, f32 y, String8 st
         sdl_text(ctx, Font_Mono, size, x + 1, y, str, c, advance);
         font = Font_Mono;
     }
+    if (s->gfx.turned != s->smooth) {
+        flush(s);
+        s->smooth = s->gfx.turned;
+        SDL_SetTextureScaleMode(s->texture, s->smooth ? SDL_SCALEMODE_LINEAR : SDL_SCALEMODE_NEAREST);
+    }
     u32 px = font_px(size);
     f32 pen = x;
-    f32 by = floorf(y + 0.5f);
+    f32 by = s->smooth ? y : floorf(y + 0.5f);
     u32 col = 0;
     for (usize at = 0; at < str.size;) {
         u32 cp = utf8_next(str, &at);
@@ -371,7 +377,7 @@ internal f32 sdl_text(void *ctx, FontId font, f32 size, f32 x, f32 y, String8 st
         if (g->w && c.a) {
             /* on a grid, a wide character in the middle of its two cells */
             f32 centre = cells > 1 ? (advance * cells - g->advance) / 2 : 0;
-            f32 gx = floorf(pen + centre + 0.5f) + g->ox, gy = by + g->oy;
+            f32 gx = (s->smooth ? pen + centre : floorf(pen + centre + 0.5f)) + g->ox, gy = by + g->oy;
             if (s->gfx.project || (gx < s->gfx.w && gx + g->w > 0 && gy < s->gfx.h && gy + g->h > 0)) {
                 f32 q[8] = { gx, gy, gx + g->w, gy, gx + g->w, gy + g->h, gx, gy + g->h };
                 push_quad(s, q, (f32)g->x / ATLAS, (f32)g->y / ATLAS, (f32)(g->x + g->w) / ATLAS,

@@ -721,6 +721,19 @@ internal b32 sc_open(ScriptArgs *s) {
 internal b32 sc_shot(ScriptArgs *s) {
     return screenshot(s->a, s->rest) || sc_fail("cannot write", s->rest);
 }
+/* film SECONDS NAME: what is seen from here on, 25 pictures a second: NAME000.bmp, NAME001.bmp, ... */
+internal b32 sc_film(ScriptArgs *s) {
+    String8 name = s->rest;
+    Str8Eat(&name, ' ');
+    ArenaTemp t = ScratchGet(0, 0);
+    b32 ok = b_true;
+    for (u32 k = 0; k < (u32)(s->n[0] * 25) && ok; k++) {
+        ok = screenshot(s->a, Str8F(t.arena, "%.*s%03u.bmp", Str8Expand(name), k));
+        s->a->clock += 0.04;
+    }
+    ScratchRelease(t);
+    return ok || sc_fail("cannot write", name);
+}
 
 enum {
     Sc_NoProject = 1, /* runs on the start screen too */
@@ -765,6 +778,7 @@ enum {
  *   older          this machine's sessions of a lopan before 0.11 are in the list, too, from the next `refresh` on
  *   copied         what was last copied            time           how long a frame takes (stderr)
  *   shot FILE      a picture (.png or .bmp)        close / open DIR   the project
+ *   film SECONDS NAME   25 pictures a second of what moves: NAME000.bmp and on
  *   picked [DIR]   as if the folder dialog had ended with that; none: it could not be shown; -, --: the user left it
  *   start          the start page: each thing on it, where, and what a click there opens
  *   recent keep    from here on what is opened is kept among the recent places, which a script's window else doesn't do
@@ -825,6 +839,7 @@ internal struct {
     { "typed", sc_typed, 0 },
     { "time", sc_time, 0 },
     { "shot", sc_shot, Sc_NoProject },
+    { "film", sc_film, Sc_OwnClock },
     { "close", sc_close, 0 },
     { "open", sc_open, Sc_NoProject },
     { "picked", sc_picked, Sc_NoProject },

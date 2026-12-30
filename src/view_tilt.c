@@ -18,7 +18,6 @@
  */
 
 internal b32 mouse_in(View *v, f32 x, f32 y, f32 w, f32 h);
-internal void square_button(View *v, f32 x, f32 y, f32 s, b32 over, b32 dim);
 
 #define TILT_ANGLE 0.56f  /* radians at full tilt: about 32 degrees */
 #define TILT_RAISE 110.0f /* how tall the tallest block is, in interface pixels */
@@ -89,9 +88,14 @@ internal b32 tilt_reading(View *v) {
     return 2 * v->s >= TEXT_PX * v->ui;
 }
 
-/* the tilt glides to what is asked: tilted while asked for and not reading */
+/* tilted while asked for, not reading, and not a ring: that lies flat */
+internal b32 tilt_wanted(View *v) {
+    return v->tilt_on && !tilt_reading(v) && !v->ring.asked && v->ring.shape <= 0;
+}
+
+/* the tilt glides to what is asked */
 internal void tilt_step(View *v, f64 dt) {
-    f32 want = v->tilt_on && !tilt_reading(v) ? 1.0f : 0.0f;
+    f32 want = tilt_wanted(v) ? 1.0f : 0.0f;
     if (v->tilt == want)
         return;
     f32 k = (f32)(1 - exp(-dt * 9.0));
@@ -389,30 +393,6 @@ internal void tilt_arc(View *v, f32 ax, f32 ay, f32 za, f32 cx, f32 cy, f32 bx, 
         seen[4] = pts[ARC_STEPS * 2];
         seen[5] = pts[ARC_STEPS * 2 + 1];
     }
-}
-
-/* the button beside the corner one: the map at a slant, or flat */
-internal void draw_tilt_button(View *v) {
-    Gfx *g = v->g;
-    f32 s = U(v, PANELS_BUTTON), x = v->W - 2 * s - U(v, 14 + 8), y = v->H - s - U(v, 6);
-    b32 over = mouse_in(v, x, y, s, s);
-    square_button(v, x, y, s, over, !v->tilt_on);
-    /* a block seen from above at a slant: its top, its front, its side */
-    Color ic = over || v->tilt_on ? v->pal.ink : v->pal.dim;
-    f32 l = x + s * 0.26f, r = x + s * 0.62f, t = y + s * 0.26f, m = y + s * 0.44f, d = s * 0.14f;
-    f32 lw = Max(1, U(v, 1.4f));
-    Gfx_Line(g, l + d, t, r + d, t, lw, ic); /* the top */
-    Gfx_Line(g, l, m, r, m, lw, ic);
-    Gfx_Line(g, l + d, t, l, m, lw, ic);
-    Gfx_Line(g, r + d, t, r, m, lw, ic);
-    Gfx_Line(g, l, m, l, m + s * 0.28f, lw, ic); /* the front */
-    Gfx_Line(g, r, m, r, m + s * 0.28f, lw, ic);
-    Gfx_Line(g, l, m + s * 0.28f, r, m + s * 0.28f, lw, ic);
-    Gfx_Line(g, r + d, t, r + d, t + s * 0.28f, lw, ic); /* the side */
-    Gfx_Line(g, r + d, t + s * 0.28f, r, m + s * 0.28f, lw, ic);
-    if (v->tilt_on)
-        g->rect(g->ctx, l + lw, m + lw, r - l - 2 * lw, s * 0.28f - 2 * lw, Fade(ic, 0.25f));
-    hot_add(v, x, y, s, s, Hot_Tilt, 0);
 }
 
 internal void tilt_toggle(View *v) {

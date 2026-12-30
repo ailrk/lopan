@@ -139,12 +139,10 @@ internal void draw_stats(View *v) {
     f32 h = v->stats_folded ? head + U(v, 2) : head + groups * gh + v->stat_count * rh + U(v, 8);
     /* no lower than the small map, where it is under the card: the rows scroll in what is left */
     f32 bottom = v->H - U(v, 12);
-    if (v->mini_size != 2 && mini_fits(v)) {
-        f32 mx, my, mw, mh;
-        f64 mk;
-        mini_geo(v, &mx, &my, &mw, &mh, &mk);
-        if (mx - U(v, 6) < x + w)
-            bottom = my - U(v, 6) - U(v, 10);
+    if (mini_shown(v)) {
+        MiniMap m = mini_geo(v);
+        if (m.cx - m.r - U(v, MINI_AROUND) < x + w)
+            bottom = m.cy - m.r - U(v, MINI_AROUND + 10);
     }
     v->stats_over = Max(0.0f, h - (bottom - y));
     v->stats_scroll = Clamp(0, v->stats_scroll, v->stats_over);

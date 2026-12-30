@@ -1,5 +1,6 @@
 #include <time.h>
 #include "view.h"
+#include "lopan_ring.h"
 
 #include <math.h>
 #include <stdlib.h>
@@ -30,6 +31,8 @@
  * where what it uses is above:
  *
  *   view_tilt     the map seen at a slant (3D)
+ *   view_mini     the minimap, and the round buttons by it
+ *   view_ring     the map as a ring
  *   view_map      the map: boxes, names, text, at every zoom
  *   view_change   the marks of a change on a box: colour, frame, sign
  *   view_layers   layers on the map, and how each is painted
@@ -129,7 +132,33 @@ typedef struct {
 } Rel; /* far: reached through others, not directly (the a key) */
 typedef struct {
     f64 s, cx, cy; /* the scale, and what is in the middle of the window */
+    b32 ring;      /* it is on the ring, not on the map (view_ring.c) */
 } Camera;
+
+/* the map as a ring (view_ring.c) */
+typedef struct {
+    u32 from, to, count;
+} RingTie; /* all links between two files, one way */
+typedef struct {
+    b32 asked; /* the button is down */
+    b32 on;    /* and so it is: the camera is the ring's, and the pointer on it. (Tilted, the map lies flat first) */
+    f32 shape; /* what is drawn: 0 the map, 1 the ring, or what is between them */
+    f32 from;
+    f64 t0;
+    b32 turning;
+    b32 go;       /* once the map is back, on to the selection */
+    Camera other; /* the camera of the one that isn't shown */
+    b32 has_other, other_fitted;
+    Ring laid; /* in ix_arena, when first asked for; empty: it isn't laid */
+    u32 seen;  /* how many pieces the last frame drew */
+    /* the links behind the selection's, and what they were gathered for */
+    Arena *arena;
+    RingTie *haze;
+    u32 haze_count, haze_all;
+    RingPiece *haze_of;
+    i32 haze_size;
+    u64 haze_types;
+} RingView;
 
 enum {
     Log_Change,
@@ -193,6 +222,7 @@ enum {
     Hot_Panels,
     Hot_Turn,
     Hot_Tilt,
+    Hot_Ring,
     Hot_StatFold,
     Hot_Stat,
     Hot_Kind,
@@ -648,6 +678,7 @@ typedef struct {
 
 typedef struct {
     Color bg, dir[3], dir_line, file, file_line, leaf_line, ink, dim, code, comment, greek, veil;
+    Color disc, mini; /* the minimap: its ground, its boxes */
     Color out, in, sel, panel, panel_line, link, glow, hover, removed,
         added;                  /* lines taken out, and new, since the last commit */
     Color turn;                 /* the arrows from the end of a column of code to the top of the next */
@@ -1349,6 +1380,7 @@ struct View {
     f32 tilt;               /* how far the map is tilted now: 0 flat, 1 all the way */
     f32 tilt_z;             /* how high what is being drawn stands, in pixels */
     f32 vx0, vy0, vx1, vy1; /* the part of the flat screen in sight (tilted, more than the window) */
+    RingView ring;
     u32 *blocks;
     u32 block_count; /* this frame's blocks, drawn after the floor, far to near */
     b32 in_block;    /* drawing a block's top: draw_node draws it, not puts it off */
@@ -1368,6 +1400,19 @@ internal b32 mouse_covered(View *v); /* view_panels.c */
 internal b32 mouse_in(View *v, f32 x, f32 y, f32 w, f32 h);
 internal Link *link_at(View *v, f32 x, f32 y);
 internal void trail_selected(View *v, u32 node); /* view_trail.c */
+/* view_ring.c */
+internal Box64 whole_box(View *v);
+internal b32 ring_shows_inside(View *v, u32 i);
+internal u32 ring_at(View *v, f32 px, f32 py);
+internal void ring_look_at(View *v, u32 node, b32 animate);
+internal void ring_turn(View *v, b32 ring, b32 to_selection);
+internal void ring_switch(View *v);
+internal void ring_step(View *v);
+internal void ring_anew(View *v, b32 same_project);
+internal void ring_mark_at(View *v, u32 i, f32 *x, f32 *y);
+internal void ring_mini_click(View *v, f32 x, f32 y);
+internal void draw_ring(View *v);
+internal b32 tilt_wanted(View *v);
 /* view_history.c: what the rest tells it, and asks of it */
 /* view_chat.c */
 internal void panels_toggle(View *v);
@@ -1630,6 +1675,8 @@ internal Palette palette(b32 dark) {
     Palette p;
     if (!dark) {
         p.bg = Rgb(0xdce7e0);
+        p.disc = Rgb(0xc3dacd);
+        p.mini = Rgb(0x7fa894);
         p.dir[0] = Rgb(0xebf2ed);
         p.dir[1] = Rgb(0xe2ebe5);
         p.dir[2] = Rgb(0xf1f6f2);
@@ -1682,6 +1729,8 @@ internal Palette palette(b32 dark) {
         p.table_row = Rgb(0xf0f5f2);
     } else {
         p.bg = Rgb(0x0d1512);
+        p.disc = Rgb(0x1d332a);
+        p.mini = Rgb(0x4f7a68);
         p.dir[0] = Rgb(0x14201b);
         p.dir[1] = Rgb(0x18261f);
         p.dir[2] = Rgb(0x111b17);
@@ -1835,6 +1884,8 @@ internal b32 is_open(View *v, u32 i) {
     Node *n = N(v, i);
     if (n->first_child == NONE)
         return b_false;
+    if (v->ring.on)
+        return ring_shows_inside(v, i);
     Box64 b = cur_box(v, i);
     return sqrt(b.w * b.h) * v->s >= OPEN_PX * v->ui;
 }
@@ -1847,6 +1898,8 @@ internal b32 inside(View *v, u32 a, u32 anc) {
 }
 
 internal b32 off_screen(View *v, u32 i) {
+    if (v->ring.on)
+        return b_false; /* (its lines run to it, wherever it is) */
     Box64 b = cur_box(v, i);
     f64 x = b.x * v->s + v->ox, y = b.y * v->s + v->oy;
     return x > v->W || y > v->H || x + b.w * v->s < 0 || y + b.h * v->s < 0;
@@ -2240,6 +2293,8 @@ internal void fly_to(View *v, f64 s, f64 cx, f64 cy) {
 internal void fly_to_box(View *v, Box64 b, f64 max_scale) {
     v->zoom_to = 0;
     f64 s, cx, cy;
+    if (v->ring.on) /* (a box of the map isn't there: all of the ring) */
+        b = whole_box(v);
     fit_box(v, b, max_scale, &s, &cx, &cy);
     fly_to(v, s, cx, cy);
 }
@@ -2818,6 +2873,16 @@ void View_Viewport(View *v, f64 *x0, f64 *y0, f64 *x1, f64 *y1, f64 *scale, f64 
     f64 fx0 = drawn ? v->vx0 : 0, fy0 = drawn ? v->vy0 : 0;
     f64 fx1 = drawn ? v->vx1 : v->W, fy1 = drawn ? v->vy1 : v->H;
     f64 s = v->s > 0 ? v->s : 1;
+    if (v->ring.on) { /* all of the map is in sight, and nothing of what is in its boxes */
+        Box64 b = v->ix ? v->box[v->ix->root] : (Box64){ 0 };
+        *x0 = b.x;
+        *y0 = b.y;
+        *x1 = b.x + b.w;
+        *y1 = b.y + b.h;
+        *scale = b.w > 0 ? v->W / b.w : s;
+        *open_px = OPEN_PX * v->ui;
+        return;
+    }
     *x0 = (fx0 - v->ox) / s;
     *y0 = (fy0 - v->oy) / s;
     *x1 = (fx1 - v->ox) / s;
@@ -3366,6 +3431,7 @@ void View_SetIndex(View *v, Project *p, Index *ix, f64 now) {
         v->chosen_len = v->shown_len = 0;
         v->layer_count = 0;
     }
+    ring_anew(v, same_project);
     lit_again(v);
     layers_rebuild(v);
     if (!same_project)
@@ -3435,6 +3501,7 @@ void View_Relaid(View *v, f64 now) {
         v->box[i].w = n->w;
         v->box[i].h = n->h;
     }
+    ring_anew(v, b_true);
     v->morphing = b_true;
     v->morph_t0 = now;
     v->now = now;
@@ -3454,7 +3521,7 @@ void View_Fit(View *v) {
     if (!v->ix || v->ix->root == NONE)
         return;
     f64 s, cx, cy;
-    fit_box(v, v->box[v->ix->root], 0, &s, &cx, &cy);
+    fit_box(v, whole_box(v), 0, &s, &cx, &cy);
     camera_set(v, s, cx, cy);
     v->flying = b_false;
     v->fitted = b_true;
@@ -3466,7 +3533,7 @@ void View_Fit(View *v) {
 /* the same, but it glides there, and is as fitted when it has arrived */
 internal void fit_glide(View *v) {
     f64 from = v->s, ox = v->ox, oy = v->oy, s, cx, cy;
-    fit_box(v, v->box[v->ix->root], 0, &s, &cx, &cy);
+    fit_box(v, whole_box(v), 0, &s, &cx, &cy);
     View_Fit(v);
     v->s = from;
     v->ox = ox;
@@ -3555,8 +3622,10 @@ b32 View_Glides(View *v) {
 b32 View_Animating(View *v) {
     if (v->flying || v->morphing || v->zoom_to > 0 || v->talk->log.glide != 0)
         return b_true;
-    if (v->tilt != (v->tilt_on && !tilt_reading(v) ? 1.0f : 0.0f))
+    if (v->tilt != (tilt_wanted(v) ? 1.0f : 0.0f))
         return b_true; /* tilting or flattening */
+    if (v->ring.turning || v->ring.asked != v->ring.on)
+        return b_true;
     if (v->fling_vx != 0 || v->fling_vy != 0)
         return b_true;
     if (v->flash_ref != NONE && v->now - v->flash_t0 < FLASH_SECONDS)
@@ -3822,12 +3891,15 @@ internal void show_all(View *v) {
 #include "view_linked.c"
 
 #include "view_panels.c"
+#include "view_mini.c"
 
 #include "view_find.c"
 
 #include "view_stats.c"
 
 #include "view_trail.c"
+
+#include "view_ring.c"
 
 #include "view_editor_text.c"
 

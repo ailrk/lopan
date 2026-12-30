@@ -368,11 +368,8 @@ internal void arrow_take(View *v, u32 i) {
     trail_take(v, v->arrow[i].node); /* a step, as a click on its line would be */
 }
 
-internal void draw_links(View *v, Rel *list, u32 count, Color color, f32 bend, b32 to_uses) {
-    Gfx *g = v->g;
-    f64 s = v->s;
-    Box64 sb = cur_box(v, v->sel.at);
-    f32 fx = (f32)((sb.x + sb.w / 2) * s + v->ox), fy = (f32)((sb.y + sb.h / 2) * s + v->oy);
+/* what one side of the selection's links leads to, each place on the screen once, the strongest first */
+internal Rel *links_gather(View *v, Arena *arena, Rel const *list, u32 count, u32 *found) {
     v->touched_count = 0;
     for (u32 i = 0; i < count; i++) {
         if (!v->type_on[list[i].type])
@@ -386,8 +383,7 @@ internal void draw_links(View *v, Rel *list, u32 count, Color color, f32 bend, b
         if (!list[i].far)
             v->acc_near[r] = 1;
     }
-    ArenaTemp scratch = ScratchGet(0, 0);
-    Rel *reps = PushArrayNoZero(scratch.arena, Rel, v->touched_count + 1);
+    Rel *reps = PushArrayNoZero(arena, Rel, v->touched_count + 1);
     for (u32 i = 0; i < v->touched_count; i++) {
         reps[i].node = v->touched[i];
         reps[i].count = v->acc[v->touched[i]];
@@ -397,8 +393,20 @@ internal void draw_links(View *v, Rel *list, u32 count, Color color, f32 bend, b
     }
     if (v->touched_count > 1)
         Sort(reps, v->touched_count, sizeof(Rel), cmp_rel, 0);
+    *found = v->touched_count;
+    return reps;
+}
+
+internal void draw_links(View *v, Rel *list, u32 count, Color color, f32 bend, b32 to_uses) {
+    Gfx *g = v->g;
+    f64 s = v->s;
+    Box64 sb = cur_box(v, v->sel.at);
+    f32 fx = (f32)((sb.x + sb.w / 2) * s + v->ox), fy = (f32)((sb.y + sb.h / 2) * s + v->oy);
+    ArenaTemp scratch = ScratchGet(0, 0);
+    u32 places;
+    Rel *reps = links_gather(v, scratch.arena, list, count, &places);
     u32 tags = 0;
-    for (u32 i = 0; i < v->touched_count; i++) {
+    for (u32 i = 0; i < places; i++) {
         u32 r = reps[i].node;
         Box64 rb = cur_box(v, r);
         f32 tx = (f32)((rb.x + rb.w / 2) * s + v->ox), ty = (f32)((rb.y + rb.h / 2) * s + v->oy);

@@ -554,27 +554,12 @@ internal void panels_toggle(View *v) {
     command(v, VCmd_Setting, Str8Lit("panels"), 1, v->panels_hidden ? Str8Lit("hidden") : Str8(0, 0));
 }
 
-internal void draw_panels_button(View *v) {
-    Gfx *g = v->g;
-    /* its right edge where the minimap's is */
-    f32 s = U(v, PANELS_BUTTON), x = v->W - s - U(v, 14), y = v->H - s - U(v, 6);
-    b32 over = mouse_in(v, x, y, s, s);
-    square_button(v, x, y, s, over, v->panels_hidden);
-    /* a window with a sidebar: filled while the panels show, an outline when they are away */
-    f32 ix = x + s * 0.24f, iy = y + s * 0.28f, iw = s * 0.52f, ih = s * 0.44f;
-    Gfx_Frame(g, ix, iy, iw, ih, Max(1, U(v, 1.5f)), over ? v->pal.ink : v->pal.dim);
-    if (!v->panels_hidden)
-        g->rect(g->ctx, ix, iy, iw * 0.32f, ih, over ? v->pal.ink : v->pal.dim);
-    hot_add(v, x, y, s, s, Hot_Panels, 0);
-}
-
 internal void draw_footer(View *v) {
     Gfx *g = v->g;
     String8 hint = TR("?  for shortcuts");
     f32 fs = U(v, 12);
-    f32 w = g->text_width(g->ctx, Font_Sans, fs, hint) + U(v, 2 * PANELS_BUTTON + 20); /* left of the corner buttons */
-    /* level with the middle of the corner button */
-    f32 base = v->H - U(v, 6 + PANELS_BUTTON / 2) + fs * 0.35f;
+    f32 w = g->text_width(g->ctx, Font_Sans, fs, hint) + v->W - corner_left(v); /* left of the corner buttons */
+    f32 base = v->H - U(v, 21) + fs * 0.35f;
     f32 left = v->W - w - U(v, 16);
     g->text(g->ctx, Font_Sans, fs, left, base, hint, v->pal.dim, 0);
     if (v->pending_count) {
@@ -659,7 +644,7 @@ internal void map_room_changed(View *v, b32 was_fitted) {
         View_Fit(v);
         return;
     }
-    if (v->sel.at == NONE || v->flying)
+    if (v->sel.at == NONE || v->flying || v->ring.on)
         return;
     Box64 b = cur_box(v, v->sel.at);
     f64 lo[2] = { b.x * v->s + v->ox, b.y * v->s + v->oy }, size[2] = { b.w * v->s, b.h * v->s };
@@ -691,24 +676,29 @@ internal void draw_all(View *v) {
     v->turn_count = 0;
 
     /* the map, at a slant if asked: its floor, then the blocks on it, then the lines over them */
-    tilt_begin(v);
-    draw_node(v, v->ix->root);
-    draw_blocks(v);
-    draw_all_links(v); /* under the selection's own, which are the strong ones */
-    if (v->sel.at != NONE)
-        draw_focus(v);
-    draw_lit(v);
-    draw_linked(v);
-    draw_trail(v);
-    if (v->pin_count)
-        draw_pins(v);
-    draw_moving(v);
-    tilt_end(v);
-    draw_turns(v);
+    if (v->ring.shape > 0) {
+        tilt_view_bounds(v);
+        draw_ring(v);
+    } else {
+        tilt_begin(v);
+        draw_node(v, v->ix->root);
+        draw_blocks(v);
+        draw_all_links(v); /* under the selection's own, which are the strong ones */
+        if (v->sel.at != NONE)
+            draw_focus(v);
+        draw_lit(v);
+        draw_linked(v);
+        draw_trail(v);
+        if (v->pin_count)
+            draw_pins(v);
+        draw_moving(v);
+        tilt_end(v);
+        draw_turns(v);
+    }
     draw_box_unfold(v); /* by the selected box, the way into its pages: on the map, under the panels */
     v->cards_left = v->W;
+    draw_mini(v); /* (it stays with its buttons when the panels go) */
     if (!v->panels_hidden) {
-        draw_mini(v);
         draw_layers(v);
         draw_stats(v);
         draw_change_legend(v);
@@ -727,8 +717,8 @@ internal void draw_all(View *v) {
         v->info_over = 0;
         v->arrow_count = 0;
     }
-    draw_panels_button(v);
-    draw_tilt_button(v);
+    if (v->ring.on)
+        ring_tell(v);
     draw_editor(v); /* over the map and its panels, wherever it was dragged */
     draw_linked_note(v);
     draw_toast(v);
@@ -840,6 +830,7 @@ void View_Draw(View *v, Gfx *g, f64 now) {
     if (v->talk->front == v)
         log_glide_step(v, Max(0.0, now - v->last_draw));
     tilt_step(v, Clamp(0.0, now - v->last_draw, 0.1)); /* the tilt glides by the time since the last frame */
+    ring_step(v);
     v->last_draw = now;
 
     draw_all(v);
