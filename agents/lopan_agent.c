@@ -27,12 +27,14 @@
  *
  * This directory can be removed: nothing in lopan refers to it.
  */
+#define _DEFAULT_SOURCE /* gethostname */
 #include "../src/lopan.h"
 #include <stdio.h>
 #include <string.h>
 #if defined(_WIN32)
 #include <io.h> /* read */
 #else
+#include <signal.h>
 #include <unistd.h>
 #endif
 #include <stdlib.h>
@@ -3179,6 +3181,8 @@ internal void handle(Mcp *m, Arena *arena, String8 line, Out *wire) {
     }
 }
 
+#include "agent_serve.c"
+
 #define IDLE_MS                                                                                                        \
     30000 /* where nobody can write to the session there is nothing to look after: how long it sleeps at most */
 #define MAIL_MS 300 /* and the mailbox */
@@ -3208,6 +3212,8 @@ int main(int argc, char **argv) {
         run_hook(hdir, from.size ? from : Str8Lit("agent"));
         return 0;
     }
+    if (Str8Match(cmd, Str8Lit("serve")))
+        return run_serve(dir);
     if (Str8Match(cmd, Str8Lit("setup")) || Str8Match(cmd, Str8Lit("remove")) || Str8Match(cmd, Str8Lit("status")))
         return setup(argc, argv);
     b32 mailbox = Str8Match(cmd, Str8Lit("mailbox"));
@@ -3222,6 +3228,9 @@ int main(int argc, char **argv) {
             "lopan-agent hook --wait [--from NAME]          the same, until the user writes to the session (Claude "
             "Code)\n"
             "hook)\n"
+            "lopan-agent serve [SECONDS]                    talk to lopan's window (stdin, stdout); it ends when "
+            "nothing was "
+            "heard for so long (60)\n"
             "lopan-agent mailbox --from NAME --session ID --pid AGENT [DIR]\n"
             "                                               hand on what the user writes to a session (stdin, stdout)\n"
             "(docs/agents.md)\n");

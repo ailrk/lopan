@@ -472,6 +472,7 @@ typedef struct {
     String8 from, place, text; /* place: a node id, path:line or path; may be empty; several: a line each */
     String8 session;           /* of which of the sender's sessions, by its id; empty: not known */
     u64 number;                /* of the message that this one answers; 0: none */
+    u64 end;                   /* read: where it ends, for who doesn't take them all at once */
 } InboxMsg;
 String8 Inbox_Path(Arena *arena, String8 root); /* root: the project's real path */
 /* ---- the interface in the user's language (lopan_i18n.c, lang/i18n/) ---- */
@@ -491,6 +492,8 @@ String8 Inbox_Root(Arena *arena,
 /* what was added since *offset (which moves on): whole lines only. An offset
  * counts from the first message there ever was: it holds when the file is cut */
 u32 Inbox_Read(Arena *arena, String8 path, u64 *offset, InboxMsg **out);
+/* the same; cut: some of it went before it was read */
+u32 Inbox_News(Arena *arena, String8 path, u64 *offset, InboxMsg **out, b32 *cut);
 u64 Inbox_End(String8 path);   /* where to start reading so as to see only what comes */
 void Inbox_Open(String8 path); /* a window reads it: writers from a directory inside the project find it */
 
@@ -622,6 +625,7 @@ typedef enum {
     Agent_Connected
 } AgentThere;
 AgentThere Agent_RunsIn(String8 folder);
+b32 Session_Open(String8 id);             /* does that mailbox stand, and can this lopan write to it? */
 b32 Session_Write(String8 id, UserMsg m); /* false: it has ended, or the disk is full */
 
 /* ---- an agent's question for a map that a window shows (lopan_desk.c, lopan_ask.c) ---- */
@@ -659,6 +663,12 @@ typedef struct {
     u32 answer_count;
 } Desk;
 b32 Desk_Open(Desk *d);
+/* the desk of that id again, after a lost connection; whoever has it still is told to end. False: it could not be had */
+b32 Desk_OpenAgain(Desk *d, String8 id);
+b32 Desk_Wanted(String8 id); /* does another want it so? */
+/* a question as it lies there, and as it crosses to the window. The number isn't in it. False: it is none */
+String8 Ask_Write(Arena *arena, MapAsk const *ask);
+b32 Ask_Read(Arena *arena, String8 text, MapAsk *ask);
 void Desk_Close(Desk *d);
 String8 Desk_Dir(Arena *arena);                    /* the folder where they arrive, to be watched */
 String8 Desk_Word(Arena *arena);                   /* a word made up, another one each time */

@@ -11,6 +11,8 @@
  *   ID.q-NUMBER  a question, `key TAB value` a line, written whole. The window takes it away as it reads it
  *   ID.a-NUMBER  the answer: HOW TAB WHAT TAB SAYS (AskPart), a line's end, the text. The agent takes it away. One that nobody fetches in ANSWER_WAITS the
  *                window does
+ *   ID.take      another `lopan-agent serve` wants the desk, for the same window: its line was cut, and the one that has the desk may not
+ *                know yet. That one ends (Desk_Wanted)
  *   r-ID.lock    held as long as the agent's program (one `lopan-agent mcp`) runs
  *
  * Each question has the reader's id and a word that it made up when it began, and the agent's session, which may change while
@@ -108,7 +110,7 @@ internal AskField const ask_fields[] = {
     NUMBER_FIELD(nth),  NUMBER_FIELD(line),
 };
 
-internal String8 ask_write(Arena *arena, MapAsk const *ask) {
+String8 Ask_Write(Arena *arena, MapAsk const *ask) {
     Out o = OutMake();
     OutStr(&o, Str8Lit("ask\t" FORMAT "\n"));
     for (u32 i = 0; i < ArrayCount(ask_fields); i++) {
@@ -127,7 +129,7 @@ internal String8 ask_write(Arena *arena, MapAsk const *ask) {
     return text;
 }
 
-internal b32 ask_read(Arena *arena, String8 text, MapAsk *ask) {
+b32 Ask_Read(Arena *arena, String8 text, MapAsk *ask) {
     MemZero(ask, sizeof(*ask));
     if (!Str8Match(Str8Eat(&text, '\n'), Str8Lit("ask\t" FORMAT)))
         return b_false;
@@ -159,6 +161,49 @@ b32 Desk_Open(Desk *d) {
         return b_false;
     }
     return b_true;
+}
+
+#define LOOK_MS 300  /* who looks whether a window stands holds the lock for a moment, too */
+#define TAKE_MS 5000 /* the one that has the desk looks for ID.take several times a second */
+
+/* the lock of a desk that there was. A looker may have taken the file away while this waited for it: a lock on that is none */
+internal isize desk_lock_again(Arena *arena, String8 id, u32 ms) {
+    String8 path = desk_file(arena, id, ".lock", Str8Lit(""));
+    for (u64 end = OS_NowMs() + ms;;) {
+        u64 now = OS_NowMs();
+        isize lock = OS_LockTake(path, now < end ? (u32)(end - now) : 0);
+        if (lock == -1 || OS_StatPath(path).kind == OS_Kind_File)
+            return lock;
+        OS_LockDrop(lock);
+    }
+}
+
+b32 Desk_OpenAgain(Desk *d, String8 id) {
+    *d = (Desk){ .lock = -1 };
+    ArenaTemp t = ScratchGet(0, 0);
+    String8 dir = maps_dir(t.arena);
+    if (is_name(id) && dir.size && OS_MakeDirPrivate(dir)) {
+        d->lock = desk_lock_again(t.arena, id, LOOK_MS);
+        if (d->lock == -1) {
+            String8 take = desk_file(t.arena, id, ".take", Str8Lit(""));
+            if (OS_FileWritePrivate(take, Str8(0, 0)))
+                d->lock = desk_lock_again(t.arena, id, TAKE_MS);
+            OS_Remove(take);
+        }
+    }
+    ScratchRelease(t);
+    if (d->lock == -1)
+        return b_false;
+    d->arena = ArenaAlloc(MB(1));
+    d->id = Str8Copy(d->arena, id);
+    return b_true;
+}
+
+b32 Desk_Wanted(String8 id) {
+    ArenaTemp t = ScratchGet(0, 0);
+    b32 wanted = OS_StatPath(desk_file(t.arena, id, ".take", Str8Lit(""))).kind == OS_Kind_File;
+    ScratchRelease(t);
+    return wanted;
 }
 
 void Desk_Close(Desk *d) {
@@ -205,7 +250,7 @@ b32 Desk_Next(Desk *d, Arena *arena, MapAsk *ask) {
         String8 path = Str8PathJoin(arena, dir, name);
         String8 text = OS_StatPath(path).size <= QUESTION_MAX ? OS_FileRead(arena, path) : Str8(0, 0);
         /* (one that can't be taken away would be answered for ever) */
-        if (!OS_Remove(path) || !ask_read(arena, text, ask) || !Reader_Runs(ask->reader))
+        if (!OS_Remove(path) || !Ask_Read(arena, text, ask) || !Reader_Runs(ask->reader))
             continue;
         ask->number = Str8Copy(arena, number);
         return b_true;
@@ -313,7 +358,7 @@ String8 *Desks_List(Arena *arena, String8 own, u32 *count) {
 
 String8 Desk_Ask(Arena *arena, String8 desk, MapAsk const *ask) {
     String8 number = random_name(arena);
-    b32 ok = is_name(desk) && OS_FileWritePrivate(desk_file(arena, desk, ".q-", number), ask_write(arena, ask));
+    b32 ok = is_name(desk) && OS_FileWritePrivate(desk_file(arena, desk, ".q-", number), Ask_Write(arena, ask));
     return ok ? number : Str8(0, 0);
 }
 

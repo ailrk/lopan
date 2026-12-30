@@ -219,6 +219,12 @@ internal b32 is_kind(String8 kind) {
 }
 
 u32 Inbox_Read(Arena *arena, String8 path, u64 *offset, InboxMsg **out) {
+    b32 cut;
+    return Inbox_News(arena, path, offset, out, &cut);
+}
+
+u32 Inbox_News(Arena *arena, String8 path, u64 *offset, InboxMsg **out, b32 *cut) {
+    *cut = b_false;
     *out = 0;
     OS_Stat st = OS_StatPath(path);
     if (st.kind != OS_Kind_File) {
@@ -227,7 +233,8 @@ u32 Inbox_Read(Arena *arena, String8 path, u64 *offset, InboxMsg **out) {
     }
     InboxFile file = inbox_file(OS_FileRead(arena, path));
     u64 end = file.before + file.messages.size;
-    if (*offset < file.before)
+    *cut = *offset < file.before;
+    if (*cut)
         *offset = file.before; /* what was cut away unread is gone */
     if (*offset > end)
         *offset = end; /* made anew by something else: which of it is new can't be told, so none is */
@@ -237,6 +244,7 @@ u32 Inbox_Read(Arena *arena, String8 path, u64 *offset, InboxMsg **out) {
     if (last == STR8_NOT_FOUND)
         return 0;
     rest = Str8Prefix(rest, last + 1);
+    u64 at = *offset;
     *offset += rest.size;
     u32 cap = 1;
     for (usize i = 0; i < rest.size; i++)
@@ -245,6 +253,7 @@ u32 Inbox_Read(Arena *arena, String8 path, u64 *offset, InboxMsg **out) {
     u32 n = 0;
     while (rest.size) {
         String8 line = Str8Eat(&rest, '\n');
+        at += line.size + 1;
         if (!line.size)
             continue;
         String8 kind = Str8Eat(&line, '\t'), time = Str8Eat(&line, '\t'), from = Str8Eat(&line, '\t'),
@@ -252,6 +261,7 @@ u32 Inbox_Read(Arena *arena, String8 path, u64 *offset, InboxMsg **out) {
         if (!is_kind(kind))
             continue;
         InboxMsg *m = &msgs[n++];
+        m->end = at;
         m->kind = Str8Copy(arena, kind);
         m->time = Str8ToU64(Str8Eat(&time, ' '), 10);
         m->session = Str8Copy(arena, session_word(Str8Eat(&time, ' ')));

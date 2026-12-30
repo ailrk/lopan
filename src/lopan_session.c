@@ -645,6 +645,16 @@ String8 Mailbox_Of(Arena *arena, String8 session) {
     return Str8(0, 0);
 }
 
+b32 Session_Open(String8 id) {
+    if (!is_box_id(id))
+        return b_false;
+    ArenaTemp t = ScratchGet(0, 0);
+    b32 open = OS_StatPath(box_file(t.arena, id, ABOUT)).kind == OS_Kind_File && box_lives(t.arena, id) &&
+               about_read(t.arena, id).can == Session_Can;
+    ScratchRelease(t);
+    return open;
+}
+
 b32 Session_Write(String8 id, UserMsg m) {
     if (!is_box_id(id))
         return b_false;
