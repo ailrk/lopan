@@ -366,6 +366,58 @@ internal u32 sessions_all(Arena *arena, AgentSession **out) {
     return n;
 }
 
+#define TOOLS_SECONDS  10 /* a session that starts brings its `lopan-agent mcp` within that */
+#define BEFORE_SECONDS 20 /* so much longer than its first hook it ran: that is no slow start */
+
+b32 Session_HasNoTools(AgentSession const *s, OS_Program const *claude, u32 claudes, OS_Program const *mcp, u32 mcps,
+                       u64 now) {
+    b32 before = b_false;
+    for (u32 k = 0; k < claudes; k++)
+        before |= claude[k].pid == s->pid && claude[k].seconds > (now - s->started) + BEFORE_SECONDS;
+    for (u32 k = 0; k < mcps; k++) {
+        b32 of_another = b_false;
+        for (u32 c = 0; c < claudes; c++)
+            of_another |= mcp[k].parent == claude[c].pid && claude[c].pid != s->pid;
+        if (!of_another && (mcp[k].parent == s->pid || Str8Match(mcp[k].folder, s->root)))
+            return b_false;
+    }
+    return before;
+}
+
+/* ... looked up among the user's programs once for each session, as it doesn't change */
+internal b32 looked_up_no_tools(AgentSession const *s) {
+    static struct {
+        u32 pid;
+        u64 started;
+        b32 none;
+    } known[SESSIONS_MOST];
+    static u32 next;
+    u64 now = OS_UnixTime();
+    if (!s->pid || !s->stays || !Str8Match(s->from, Str8Lit("claude")) || now < s->started + TOOLS_SECONDS)
+        return b_false;
+    for (u32 k = 0; k < ArrayCount(known); k++)
+        if (known[k].pid == s->pid && known[k].started == s->started)
+            return known[k].none;
+    ArenaTemp t = ScratchGet(0, 0);
+    OS_Program *claude = 0, *wrapped, *mcp;
+    u32 claudes = 0, more, mcps;
+    b32 none = b_false;
+    if (OS_RunningAs(t.arena, Str8Lit("lopan-agent"), Str8Lit("mcp"), &mcp, &mcps)) {
+        OS_RunningAs(t.arena, Str8Lit("claude"), Str8(0, 0), &claude, &claudes);
+        OS_RunningAs(t.arena, Str8Lit(".claude-wrapped"), Str8(0, 0), &wrapped, &more);
+        OS_Program *all = PushArray(t.arena, OS_Program, claudes + more + 1);
+        MemCopy(all, claude, sizeof(*all) * claudes);
+        MemCopy(all + claudes, wrapped, sizeof(*all) * more);
+        none = Session_HasNoTools(s, all, claudes + more, mcp, mcps, now);
+    }
+    ScratchRelease(t);
+    known[next].pid = s->pid;
+    known[next].started = s->started;
+    known[next].none = none;
+    next = (next + 1) % ArrayCount(known);
+    return none;
+}
+
 u32 Sessions_List(Arena *arena, SessionsOf const *map, AgentSession **out, u32 *left_out) {
     AgentSession *all;
     u32 count = sessions_all(arena, &all), n = 0;
@@ -378,6 +430,11 @@ u32 Sessions_List(Arena *arena, SessionsOf const *map, AgentSession **out, u32 *
             other |= all[k].pid == s.pid && all[k].can == Session_Can;
         if (other)
             continue;
+        b32 tools = !s.takes;
+        for (u32 k = 0; k < count && !tools; k++)
+            tools =
+                k != i && ((s.pid && all[k].pid == s.pid) || (s.session.size && Str8Match(all[k].session, s.session)));
+        s.no_tools = !tools && looked_up_no_tools(&s);
         for (String8 rest = map->folders; rest.size;) {
             String8 folder = Str8Eat(&rest, '\n');
             s.belongs |= folder.size > 1 && on_one_project(s.root, folder);

@@ -118,7 +118,8 @@ internal f32 top_row_left(View *v, b32 with_stats, f32 *y) {
         x -= U(v, LAYERS_W);
     else
         x += U(v, 10); /* no card there: the next one starts at the edge, without the gap between two */
-    if (with_stats && v->stat_count && x - U(v, 10) - U(v, STATS_W) >= search_w(v) + U(v, 24))
+    if (with_stats && v->stat_count &&
+        x - U(v, 10) - U(v, STATS_W) >= search_w(v) + mode_signs_w(v, b_false) + U(v, 24))
         x -= U(v, 10) + U(v, STATS_W);
     return x;
 }
@@ -130,7 +131,7 @@ internal void draw_stats(View *v) {
     f32 w = U(v, STATS_W), head = U(v, 26), rh = U(v, 21), gh = U(v, 20);
     /* left of the lines and layers, at their top; not over the search */
     f32 y, x = top_row_left(v, b_false, &y) - U(v, 10) - w;
-    if (x < search_w(v) + U(v, 24))
+    if (x < search_w(v) + mode_signs_w(v, b_false) + U(v, 24))
         return;
     u32 groups = 0;
     for (u32 i = 0; i < v->stat_count; i++)
@@ -153,6 +154,7 @@ internal void draw_stats(View *v) {
     v->stats_w = w;
     v->stats_h = h;
     panel(v, x, y, w, h);
+    top_card(v, x, y);
     v->surface.stats = v->surface.now;
     if (mouse_in(v, x, y, w, head))
         g->rect(g->ctx, x, y, w, head, v->pal.hover);
@@ -322,10 +324,11 @@ internal void draw_change_legend(View *v) {
     Gfx *g = v->g;
     f32 w = U(v, LEGEND_W), head = U(v, 26), rh = U(v, 21);
     f32 y, x = top_row_left(v, b_true, &y) - U(v, 10) - w;
-    if (x < search_w(v) + U(v, 24))
+    if (x < search_w(v) + mode_signs_w(v, b_false) + U(v, 24))
         return;
     f32 h = head + rows * rh + U(v, 6);
     panel(v, x, y, w, h);
+    top_card(v, x, y);
     g->text(g->ctx, Font_Sans, U(v, 12.5f), x + U(v, 12), y + head * 0.68f, TR("Changes"), v->pal.dim, 0);
     f32 ty = y + head - U(v, 2);
     String8 tip = { 0 };

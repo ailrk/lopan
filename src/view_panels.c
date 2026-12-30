@@ -141,10 +141,28 @@ internal String8 prompt_dir(View *v) {
     return N(v, d)->id;
 }
 
+/* The signs of the modes that are on (moving, following), beside the search box: whole where there is room up to the next
+ * card, else each is its key alone, which stands before its words */
+internal String8 mode_sign(u32 k, b32 whole) {
+    String8 all = k == 0 ? TR("m  moving mode") : TR("f  following mode");
+    usize end = Str8FindSubstr(all, Str8Lit("  "));
+    return whole || end == STR8_NOT_FOUND ? all : Str8Prefix(all, end);
+}
+internal b32 mode_on(View *v, u32 k) {
+    return k == 0 ? v->edit_mode : v->follow;
+}
+internal f32 mode_signs_w(View *v, b32 whole) {
+    f32 w = 0;
+    for (u32 k = 0; k < 2 && v->g; k++) /* (before the first frame nobody can measure) */
+        if (mode_on(v, k))
+            w += v->g->text_width(v->g->ctx, Font_Bold, U(v, 12), mode_sign(k, whole)) + U(v, 12) * 2 + U(v, 8);
+    return w;
+}
+
 /* The search box and the lines-and-layers panel share the top. The box
  * gives way down to 160; narrower than that, the panel goes below it. */
 internal f32 search_room(View *v) {
-    return v->W - U(v, 12 + 12 + LAYERS_W + 12);
+    return v->W - U(v, 12 + 12 + LAYERS_W + 12) - mode_signs_w(v, b_false);
 }
 internal f32 search_w(View *v) {
     return Clamp(U(v, 160), search_room(v), U(v, LEFT_W));
@@ -157,6 +175,13 @@ internal f32 left_w(View *v) {
 internal b32 layers_below(View *v) {
     return search_room(v) < U(v, 160);
 }
+/* a card was drawn there: in the row of the search box, it bounds the signs of the modes */
+internal void top_card(View *v, f32 x, f32 y) {
+    if (y < U(v, 12 + 36))
+        v->cards_left = Min(v->cards_left, x);
+}
+
+internal void tip_ask(View *v, f32 x, f32 w, f32 ry, f32 rh, String8 text);
 
 internal void draw_search(View *v) {
     Gfx *g = v->g;
@@ -220,13 +245,16 @@ internal void draw_search(View *v) {
         g->text(g->ctx, Font_Sans, fs, x + U(v, 12), y + bh * 0.64f, TR("Search   /"), v->pal.dim, 0);
     }
     f32 chip_x = x + w + U(v, 10);
+    b32 whole = chip_x + mode_signs_w(v, b_true) <= v->cards_left;
     for (u32 k = 0; k < 2; k++) {
-        if (k == 0 ? !v->edit_mode : !v->follow)
+        if (!mode_on(v, k))
             continue;
-        String8 t = k == 0 ? TR("m  moving mode") : TR("f  following mode");
+        String8 t = mode_sign(k, whole);
         f32 ts = U(v, 12), tw = g->text_width(g->ctx, Font_Bold, ts, t), pad = U(v, 12);
         Gfx_Round(g, chip_x, y + U(v, 4), tw + pad * 2, U(v, 28), U(v, CORNER), k == 0 ? v->pal.out : v->pal.turn);
         g->text(g->ctx, Font_Bold, ts, chip_x + pad, y + U(v, 23), t, v->pal.panel, 0);
+        if (!whole && mouse_in(v, chip_x, y + U(v, 4), tw + pad * 2, U(v, 28)))
+            tip_ask(v, chip_x, tw + pad * 2, y + U(v, 4), U(v, 28), mode_sign(k, b_true));
         chip_x += tw + pad * 2 + U(v, 8);
     }
 }
@@ -407,6 +435,7 @@ internal void draw_legend(View *v, f32 x, f32 y, f32 w) {
     u32 rows = legend_rows(v, d, one);
     f32 h = U(v, 30) + count * lh + (d == Draw_Tint && !one ? U(v, 22) : 0) + rows * rh + U(v, 8);
     panel(v, x, y, w, h);
+    top_card(v, x, y);
     v->layers_bottom = y + h;
     f32 ty = y + U(v, 21);
     {
@@ -522,6 +551,7 @@ internal void draw_layers(View *v) {
                 on++;
         Unused(on);
         panel(v, x, y, w, head + U(v, 2));
+        top_card(v, x, y);
         if (mouse_in(v, x, y, w, head))
             g->rect(g->ctx, x, y, w, head + U(v, 2), v->pal.hover);
         g->text(g->ctx, Font_Sans, U(v, 12.5f), x + U(v, 12), y + head * 0.68f, TR("Lines and layers"), v->pal.dim, 0);
@@ -533,6 +563,7 @@ internal void draw_layers(View *v) {
         return;
     }
     panel(v, x, y, w, h);
+    top_card(v, x, y);
     v->layers_bottom = y + h;
     if (mouse_in(v, x, y, w, head))
         g->rect(g->ctx, x, y, w, head, v->pal.hover);

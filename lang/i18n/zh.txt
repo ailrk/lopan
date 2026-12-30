@@ -545,3 +545,4 @@ start it again	请重新启动
 connect it with `lopan-agent setup copilot`	用 `lopan-agent setup copilot` 连接它
 lopan has no way to this agent yet	lopan 还没有办法联系这个智能体
 It was connected with a lopan that is gone now, or too old. Connect it again:	之前连接用的 lopan 已不存在或太旧。请再连接一次：
+It can show nothing on the map until it is started again: /exit, then `claude --continue`	重新启动之前，它无法在地图上显示任何内容：先 /exit，再运行 `claude --continue`

@@ -545,3 +545,4 @@ start it again	起動し直してください
 connect it with `lopan-agent setup copilot`	`lopan-agent setup copilot` で接続してください
 lopan has no way to this agent yet	lopan からこのエージェントへの手段はまだありません
 It was connected with a lopan that is gone now, or too old. Connect it again:	以前の接続先の lopan がなくなったか、古すぎます。もう一度接続してください：
+It can show nothing on the map until it is started again: /exit, then `claude --continue`	起動し直すまで、地図には何も表示できません：/exit のあと `claude --continue`

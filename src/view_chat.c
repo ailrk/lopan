@@ -242,7 +242,7 @@ internal u64 sessions_seen(AgentSession const *all, u32 count, u32 left_out, u64
         for (u32 i = 0; i < ArrayCount(said); i++)
             seen = seen * 1099511628211ull ^ Str8Hash(said[i]);
         u64 minutes = unix_now > a->since ? (unix_now - a->since) / 60 : 0; /* "busy for 2 min" */
-        seen = ((seen * 1099511628211ull ^ a->since) * 1099511628211ull ^ minutes) + a->belongs;
+        seen = ((seen * 1099511628211ull ^ a->since) * 1099511628211ull ^ minutes) + a->belongs + (a->no_tools ? 2 : 0);
     }
     return seen;
 }
@@ -284,6 +284,7 @@ b32 View_SetSessions(View *v, AgentSession const *all, u32 count, u32 left_out, 
         if (s.handed && (s.does != Chat_Rests || s.since != s.handed_at))
             s.handed = b_false; /* its turn began */
         s.belongs = a->belongs;
+        s.no_tools = a->no_tools;
         s.folder_len = (u32)text_cut(a->folder, sizeof(s.folder));
         MemCopy(s.folder, a->folder.str, s.folder_len);
         s.why_len = (u32)text_cut(a->why_not, sizeof(s.why_not));
@@ -760,6 +761,15 @@ internal u32 chat_reads_rows(View *v, f32 w) {
     return Max(may, not);
 }
 
+/* The session was open before lopan was set up: what it can't do yet, and what helps */
+internal u32 chat_tools_wrap(View *v, f32 w, String8 *lines, u32 most) {
+    if (!chat_on(v) || v->chat.ended || !v->chat.to.no_tools)
+        return 0;
+    return wrap_text(v, Font_Sans, U(v, 11.5f),
+                     TR("It can show nothing on the map until it is started again: /exit, then `claude --continue`"),
+                     w - U(v, 24), w - U(v, 24), lines, most);
+}
+
 /* What stands under the log, in the room there is for it. The line comes first, then the sentence, whole or not at all,
  * and what goes along */
 internal ChatFoot chat_foot(View *v, f32 w, f32 room) {
@@ -776,6 +786,11 @@ internal ChatFoot chat_foot(View *v, f32 w, f32 room) {
     f32 reads = rows ? U(v, 16) * (f32)rows + U(v, 8) : 0;
     f.reads = rows && f.h + reads <= room;
     f.h += f.reads ? reads : 0;
+    String8 lines[CHAT_READS_LINES];
+    u32 tools = chat_tools_wrap(v, w, lines, ArrayCount(lines));
+    f32 tools_h = tools ? U(v, 16) * (f32)tools + U(v, 6) : 0;
+    f.tools = tools && f.h + tools_h <= room;
+    f.h += f.tools ? tools_h : 0;
     f.about = chat_on(v) && chat_about(v).size && f.h + U(v, CHAT_ABOUT_H) <= room;
     f.h += f.about ? U(v, CHAT_ABOUT_H) : 0;
     return f;
@@ -964,6 +979,13 @@ internal void chat_draw_foot(View *v, ChatFoot const *f, f32 x, f32 y, f32 w) {
         chat_cross(v, bx, y - U(v, 1), bs, Hot_ChatAbout, 0);
         c->about_y = y + bs / 2;
         y += U(v, CHAT_ABOUT_H);
+    }
+    if (f->tools) {
+        String8 lines[CHAT_READS_LINES];
+        u32 n = chat_tools_wrap(v, w, lines, ArrayCount(lines));
+        for (u32 k = 0; k < n; k++, y += U(v, 16))
+            g->text(g->ctx, Font_Sans, U(v, 11.5f), tx, y + U(v, 12), lines[k], v->pal.dim, 0);
+        y += U(v, 6);
     }
     if (f->reads)
         y += chat_draw_reads(v, x, y, w);

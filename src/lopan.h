@@ -506,6 +506,9 @@ typedef struct {
     String8 state;
     u64 since;
     b32 not_set_up; /* it could, were lopan's hooks set up for it (or its flag given): then `takes` is false */
+    /* It was open before lopan was set up for it: it answers, and has none of lopan's tools until it is started again. Said only
+     * where that is certain (on Linux) */
+    b32 no_tools;
     b32 stays; /* its mailbox is read by one program after another, as long as the agent itself runs (Mailbox_Stay) */
     b32 takes; /* the user can write to it; and the agent's own process (0: not known) */
     u32 pid;
@@ -579,6 +582,11 @@ typedef struct {
     String8 last; /* the session last written to from this map */
 } SessionsOf;
 #define SESSIONS_MOST 64
+/* Is that a session of Claude Code that was open when lopan was set up? Its hooks came with the change of the settings, its
+ * tools only come with a new start. Its process is then older than its mailbox, and no `lopan-agent mcp` runs under it, nor
+ * one that can't be told whose it is. `now`: seconds since 1970 */
+b32 Session_HasNoTools(AgentSession const *s, OS_Program const *claude, u32 claudes, OS_Program const *mcp, u32 mcps,
+                       u64 now);
 u32 Sessions_List(Arena *arena, SessionsOf const *map, AgentSession **out,
                   u32 *left_out); /* left_out: more than that */
 /* those whose lopan-agent is too old to say that they run: found among the user's programs, where that can be done. After

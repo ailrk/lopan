@@ -545,3 +545,4 @@ start it again	neu starten
 connect it with `lopan-agent setup copilot`	verbinden mit `lopan-agent setup copilot`
 lopan has no way to this agent yet	lopan hat noch keinen Weg zu diesem Agenten
 It was connected with a lopan that is gone now, or too old. Connect it again:	Es war mit einem lopan verbunden, das nicht mehr da oder zu alt ist. Verbinde es neu:
+It can show nothing on the map until it is started again: /exit, then `claude --continue`	Bis zum Neustart kann diese Sitzung nichts auf der Karte zeigen: /exit, dann `claude --continue`

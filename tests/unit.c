@@ -595,6 +595,23 @@ static void test_claude_there(Arena *arena) {
         unsetenv("CLAUDE_CONFIG_DIR");
 }
 
+/* only one that ran long before its first hook, with no lopan-agent under it, or that may be its own, has no tools */
+static void test_no_tools(void) {
+    AgentSession s = { .pid = 10, .started = 1000, .root = Str8Lit("/p"), .stays = b_true, .takes = b_true };
+    OS_Program before[] = { { 10, 1, 500, Str8Lit("/p") }, { 20, 1, 900, Str8Lit("/p") } };
+    OS_Program with[] = { { 10, 1, 101, Str8Lit("/p") }, { 20, 1, 900, Str8Lit("/p") } };
+    CHECK(Session_HasNoTools(&s, before, 2, 0, 0, 1100));
+    CHECK(!Session_HasNoTools(&s, with, 2, 0, 0, 1100));       /* its hook came as it started: the tools may be late */
+    CHECK(!Session_HasNoTools(&s, before + 1, 1, 0, 0, 1100)); /* it isn't seen */
+    CHECK(!Session_HasNoTools(&s, 0, 0, 0, 0, 1100));
+    OS_Program own = { 11, 10, 499, Str8Lit("/elsewhere") }, others = { 21, 20, 499, Str8Lit("/p") },
+               nobodys = { 31, 30, 499, Str8Lit("/p") }, far = { 31, 30, 499, Str8Lit("/q") };
+    CHECK(!Session_HasNoTools(&s, before, 2, &own, 1, 1100)); /* an older one, which is not in the list */
+    CHECK(Session_HasNoTools(&s, before, 2, &others, 1, 1100));
+    CHECK(!Session_HasNoTools(&s, before, 2, &nobodys, 1, 1100)); /* (started by a script: may be its own) */
+    CHECK(Session_HasNoTools(&s, before, 2, &far, 1, 1100));
+}
+
 static void test_sessions(Arena *arena) {
     char tmpl[] = "/tmp/lopan-unit-XXXXXX";
     char *dir = mkdtemp(tmpl);
@@ -3601,6 +3618,48 @@ static View *start_view(ClaudeThere claude, AgentThere runs) {
     return v;
 }
 
+/* the signs of the modes stand between the search box and the first card, and cover neither */
+static struct {
+    f32 x, w;
+} g_signs[8];
+static u32 g_sign_count;
+static f32 sign_text(void *ctx, FontId font, f32 size, f32 x, f32 y, String8 s, Color c, f32 advance) {
+    f32 w = no_text(ctx, font, size, x, y, s, c, advance);
+    b32 sign = font == Font_Bold && y < 60 &&
+               (Str8HasPrefix(s, Str8Lit("f  ")) || Str8HasPrefix(s, Str8Lit("m  ")) || Str8Match(s, Str8Lit("f")) ||
+                Str8Match(s, Str8Lit("m")));
+    if (sign && g_sign_count < ArrayCount(g_signs)) {
+        g_signs[g_sign_count].x = x;
+        g_signs[g_sign_count++].w = Str8HasPrefix(s, Str8Lit("f  ")) || Str8HasPrefix(s, Str8Lit("m  ")) ? 100 : 1;
+    }
+    return w;
+}
+static void test_mode_signs(void) {
+    u32 whole = 0, letters = 0;
+    for (u32 at = 0; at < 4 * 50; at++) {
+        Gfx g = measured(260 + 24 * (f32)(at / 4), 700);
+        g.text = sign_text;
+        View *v = placed_view();
+        if (at % 2)
+            View_Text(v, Str8Lit("f"));
+        if (at % 4 >= 2)
+            View_Text(v, Str8Lit("m"));
+        View_Draw(v, &g, 1);
+        g_sign_count = 0;
+        View_Draw(v, &g, 2);
+        CHECK(g_sign_count == (u32)v->follow + (u32)v->edit_mode);
+        for (u32 k = 0; k < g_sign_count; k++) {
+            f32 pad = U(v, 12), left = g_signs[k].x - pad;
+            f32 w = mode_signs_w(v, g_signs[k].w > 1);
+            CHECK(left >= U(v, 12) + search_w(v));
+            CHECK(k || left + w - U(v, 8) <= v->cards_left);
+            whole += g_signs[k].w > 1;
+            letters += g_signs[k].w == 1;
+        }
+    }
+    CHECK(whole && letters);
+}
+
 static void test_start_card(void) {
     Gfx g = measured(1300, 860);
     ClaudeThere const claudes[] = { Claude_None, Claude_NotSetUp, Claude_SetUp, Claude_Stale };
@@ -4034,6 +4093,7 @@ static void test_chat_foot_room(void) {
                            .session = Str8Lit("one"),
                            .name = Str8Lit("called one"),
                            .state = Str8Lit("works") };
+        s.no_tools = at % 2;
         View_SetSessions(v, &s, 1, 0, 1000, 1);
         View_SetAsked(v, b_true);
         chat_attach(v, 0);
@@ -4056,6 +4116,7 @@ static void test_chat_foot_room(void) {
             CHECK(lines == 1 && end <= g.h);
             CHECK(v->log.count == n && v->log.room >= U(v, 46)); /* all that wait are in the log, which scrolls */
             CHECK(chat_reads_said(v) == (c->reads_h > 0 && f.reads));
+            CHECK(at % 2 ? f.tools || g.h < 700 : !f.tools);
             CHECK(f.reads || g.h < 700); /* it has its room, but in a very small window */
             View_Text(v, Str8Lit("one more"));
             View_Key(v, VKey_Enter, 0);
@@ -5248,6 +5309,7 @@ int main(void) {
     test_settings(arena);
     test_inbox(arena);
     test_sessions(arena);
+    test_no_tools();
     test_claude_there(arena);
     test_desk(arena);
     test_out_long(arena);
@@ -5283,6 +5345,7 @@ int main(void) {
     test_line_keys();
     test_line_rows();
     test_paste();
+    test_mode_signs();
     test_start_card();
     test_boxes();
     test_whole_name_first();

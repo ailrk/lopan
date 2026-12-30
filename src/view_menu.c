@@ -681,6 +681,7 @@ internal void draw_all(View *v) {
     tilt_end(v);
     draw_turns(v);
     draw_box_unfold(v); /* by the selected box, the way into its pages: on the map, under the panels */
+    v->cards_left = v->W;
     if (!v->panels_hidden) {
         draw_mini(v);
         draw_layers(v);

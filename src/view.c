@@ -827,6 +827,7 @@ typedef struct {
     b32 older;  /* a lopan of before 0.11 runs in it: there is nothing to tell but its folder */
     u8 folder[200], why_not[160];
     u32 folder_len, why_len; /* where it works, as it is shown; why it can't be written to */
+    b32 no_tools;            /* it can show nothing on the map until it is started again */
     b32 belongs;             /* it works on this map */
     b32 handed;              /* it was given a message, and has not begun a turn since */
     u64 handed_at;           /* its `since` then */
@@ -1043,9 +1044,10 @@ struct View {
         f32 x, w, row_y, row_h;
         f32 at_x, at_y, at_w, at_h;
     } tip;
-    f32 layers_bottom;          /* where that panel and what hangs under it ended, the last frame; 0: not drawn */
-    b32 info_folded;            /* what the selection depends on and what uses it: one line of counts */
-    f32 info_scroll, info_over; /* the lists of the panel, scrolled; how much they are too tall by */
+    f32 cards_left;    /* where the first card right of the search box begins, in this frame; W: there is none */
+    f32 layers_bottom; /* where that panel and what hangs under it ended, the last frame; 0: not drawn */
+    b32 info_folded;   /* what the selection depends on and what uses it: one line of counts */
+    f32 info_scroll, info_over;         /* the lists of the panel, scrolled; how much they are too tall by */
     f32 info_x, info_y, info_w, info_h; /* where the panel was drawn, for the wheel */
     u32 layer_count;
     f32 *heat;      /* per node, for the tint that is on: 0..1 by rank, below 0 for none */
@@ -1337,6 +1339,7 @@ typedef struct {
     f32 h;
     u32 lines; /* of the line one writes in */
     b32 reads; /* the sentence that the session may read the map */
+    b32 tools; /* that it can show nothing yet */
     b32 about; /* what goes along */
 } ChatFoot;
 internal ChatFoot chat_foot(View *v, f32 w, f32 room);
