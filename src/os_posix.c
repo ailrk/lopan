@@ -53,8 +53,8 @@
 #define OS_IS_SEP(c) ((c) == '/')
 #include "os_shared.c"
 
-/* to the end of the file: what the system gives and takes are bare pointers and numbers. What each function promises
- * stands in os.cbelt all the same */
+/* here and below: what the system gives and takes are bare pointers and numbers. What each function promises stands in
+ * os.cbelt all the same, and what needs no exemption stands outside of it */
 #define CBELT_UNSAFE "calls of the system"
 
 void OS_WriteAll(i32 fd, String8 s) {
@@ -221,6 +221,8 @@ internal b32 file_write(String8 path, String8 data, b32 is_private) {
     return ok;
 }
 
+#undef CBELT_UNSAFE
+
 b32 OS_FileWrite(String8 path, String8 data) {
     return file_write(path, data, b_false);
 }
@@ -236,6 +238,8 @@ b32 OS_MakeDirPrivate(String8 path) {
 b32 OS_FileWritePrivate(String8 path, String8 data) {
     return file_write(path, data, b_true);
 }
+
+#define CBELT_UNSAFE "calls of the system"
 
 OS_DirEntries OS_DirListKinds(Arena *arena, String8 dir) {
     OS_DirEntries result = { 0 };
@@ -676,6 +680,8 @@ u32 OS_RunMany(String8 *argv, u32 argc, String8 cwd, b32 quiet, u32 n, String8 *
     return ok;
 }
 
+#undef CBELT_UNSAFE
+
 OS_Proc OS_ProcStart(String8 *argv, u32 argc, String8 cwd, b32 quiet) {
     OS_Proc proc = { 0 };
     i32 in, out;
@@ -703,6 +709,8 @@ b32 OS_ReadWaits(i32 fd) {
     struct pollfd p = { fd, POLLIN, 0 };
     return poll(&p, 1, 0) > 0 && (p.revents & POLLIN) != 0;
 }
+
+#define CBELT_UNSAFE "calls of the system"
 
 b32 OS_Spawn(String8 *argv, u32 argc, String8 cwd) {
     ArenaTemp scratch = ScratchGet(0, 0);
@@ -760,6 +768,8 @@ b32 OS_Rename(String8 from, String8 to) {
     return rc == 0;
 }
 
+#undef CBELT_UNSAFE
+
 String8 OS_ExePath(Arena *arena) {
 #if defined(__APPLE__)
     char buf[PATH_MAX];
@@ -775,6 +785,8 @@ String8 OS_ExePath(Arena *arena) {
 b32 OS_IsAbsolute(String8 path) {
     return path.size && path.str[0] == '/';
 }
+
+#define CBELT_UNSAFE "calls of the system"
 
 String8 OS_FindProgram(Arena *arena, String8 name) {
     if (!name.size)
@@ -1039,6 +1051,8 @@ void OS_Exec(String8 *argv, u32 argc) {
     ScratchRelease(scratch);
 }
 
+#undef CBELT_UNSAFE
+
 u32 OS_CpuCount(void) {
     long n = sysconf(_SC_NPROCESSORS_ONLN);
     return n < 1 ? 1 : (u32)n;
@@ -1086,6 +1100,8 @@ i32 OS_ProcStop(OS_Proc *proc) {
     proc->pid = 0;
     return code;
 }
+
+#define CBELT_UNSAFE "calls of the system"
 
 /* ---- watching: inotify ---- */
 

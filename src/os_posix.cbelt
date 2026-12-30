@@ -1,5 +1,15 @@
 // cbelt's types for what os_posix.c keeps to itself
 
+// the system's own. (kill with 0 would end this program and all of its group: a Pid is never 0)
+kill : Pid -> i32 -> i32
+waitpid : Pid -> i32 ptr -> i32 -> i32
+close : Fd -> i32
+chmod : char const ptr -> u32 -> i32
+poll : struct pollfd ptr -> u64 -> i32 -> i32
+sysconf : i32 -> i64
+nanosleep : struct timespec const ptr -> struct timespec ptr option -> i32
+__errno_location : unit -> i32 ptr
+
 file_write : String8 'a -> String8 'b -> b32 -> b32
 // path has room for cap bytes, len of them are written: what is below is written behind it
 unsafe dir_usage : char ptr -> usize -> usize -> u32 -> u64
@@ -7,7 +17,8 @@ page_size : unit -> usize
 c_argv : Arena 'r ptr -> String8 'a ptr -> u32 -> char ptr 'r ptr 'r
 
 pipe_ours : Fd ptr -> b32
-fork_ours : unit -> Pid
+// as fork: 0 in the child, -1 if there is none
+fork_ours : unit -> i32
 descriptors_end : unit -> i32
 close_all_above_2 : i32 -> unit
 child_start : String8 'a ptr -> u32 -> String8 'b -> b32 -> b32 -> Fd ptr -> Fd ptr -> Pid option
