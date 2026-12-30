@@ -75,7 +75,8 @@ def runs(pid):
         return False
 
 
-t = Try("plain").do("wait 600")
+t = Try("plain").do("until on", "wait 600")
+t.until(lambda: t.file("runs"))
 time.sleep(0.5)
 t.add("news", "msg\tsay\t3\tclaude\ts-1\t0\t\tthe cart is mended\n")
 said = t.do("wait 500", "write one 7 look here", "wait 500", "here", "wait 300", "write ended 8 too late", "wait 300").end()
@@ -86,7 +87,7 @@ check("how it is with Claude Code there, and that there is a Copilot", "here not
 check("one for a session that has ended comes back", "refused 8 ended" in said, said)
 check("closed, the other end ends, too", t.until(lambda: not runs(t.file("runs").split()[0])))
 
-t = Try("dies", "dies-at-write").do("wait 600", "write one 7 once", "wait 300")
+t = Try("dies", "dies-at-write").do("until on", "wait 600", "write one 7 once", "wait 300")
 time.sleep(1.1)
 t.add("news", "msg\tsay\t3\tclaude\ts-1\t0\t\tmeanwhile\n")
 said = t.do("wait 2500", "write one 9 after", "wait 400").end()
@@ -94,7 +95,7 @@ check("a line that ends is found again by itself", "off gone" in said and said.c
 check("what was said meanwhile comes then, once", said.count("meanwhile") == 1, said)
 check("a message whose answer was lost is there once, and in its order", [l.split("\t")[1] for l in t.file("written").splitlines()] == ["7", "9"], t.file("written"))
 
-t = Try("killed").do("wait 600")
+t = Try("killed").do("until on", "wait 600")
 t.until(lambda: t.file("runs"))
 time.sleep(0.4)
 os.kill(int(t.file("runs").split()[0]), signal.SIGSTOP)
@@ -104,7 +105,8 @@ check("and nothing waits for it", "held up" not in said, said)
 
 t = Try("slow", "slow")
 t.add("news", "")
-t.do("wait 600")
+t.do("until on", "wait 600")
+t.until(lambda: t.file("runs"))
 time.sleep(0.4)
 t.add("news", "".join(f"msg\tsay\t3\tclaude\ts-1\t0\t\tline {k} {'x' * 900}\n" for k in range(200)))
 said = t.do("wait 2500").end()
@@ -112,21 +114,21 @@ check("a long answer in pieces is whole, and holds nothing up", said.count("msg 
 
 old = f"{top}/old/bin/lopan-agent"
 program(old, "#!/bin/sh\necho usage >&2\nexit 2\n")
-check("one of before 0.11 is told apart", "state older" in Try("older", agent=old).do("wait 600").end())
-check("a newer one, too", "state newer" in Try("newer", "newer").do("wait 600").end())
-check("none there", "state none" in Try("none", agent="/nowhere/lopan-agent").do("wait 600").end())
-check("a shell that greets is no answer", "state gone" in Try("greets", "greets").do("wait 600").end())
+check("one of before 0.11 is told apart", "state older" in Try("older", agent=old).do("until older").end())
+check("a newer one, too", "state newer" in Try("newer", "newer").do("until newer").end())
+check("none there", "state none" in Try("none", agent="/nowhere/lopan-agent").do("until none").end())
+check("a shell that greets is no answer", "state gone" in Try("greets", "greets").do("until gone").end())
 check("`no` in the settings: none is started", "state off" in Try("off", agent="no").do("wait 300").end())
 
 far = f"{top}/beside/far"
 program(far + "/lopan", "#!/bin/sh\nexit 1\n")
 t = Try("beside", agent="", lopan=far + "/lopan")
-check("the lopan-agent beside remote.NAME.lopan is taken", "on lopan-agent" in t.do("wait 600").end())
+check("the lopan-agent beside remote.NAME.lopan is taken", "on lopan-agent" in t.do("until on").end())
 path = f"PATH={top}/path/far:{os.environ['PATH']}"
 t = Try("path", agent="", lopan="/nowhere/lopan", via=f"env '{path}'")
-check("and if there is none, the one on the PATH there", "on lopan-agent" in t.do("wait 900").end())
+check("and if there is none, the one on the PATH there", "on lopan-agent" in t.do("until on").end())
 t = Try("source", agent="", lopan="/usr/bin/heappopotamus", via=f"env 'PATH={top}/source/far:{os.environ['PATH']}'")
-check("where another source stands in the settings, the PATH", "on lopan-agent" in t.do("wait 900").end())
+check("where another source stands in the settings, the PATH", "on lopan-agent" in t.do("until on").end())
 
 subprocess.run(["rm", "-rf", top])
 sys.exit(failed != 0)

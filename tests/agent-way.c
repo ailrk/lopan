@@ -1,8 +1,9 @@
 /* agent-way.c: the window's end of the line to lopan-agent (src/lopan_agents.c) driven by words on stdin, a line each, for tests:
  *
  *   agent-way HOST [desk]     HOST: as in the settings (remote.HOST); `-`: this computer
- *   write SESSION NUMBER TEXT | drop SESSION NUMBER | here | setup | again | older | map KEY | wait MS | quit
+ *   write SESSION NUMBER TEXT | drop SESSION NUMBER | here | setup | again | older | map KEY | wait MS | until STATE | quit
  *
+ * until: the line is in that state, or 20 s are over (a slow machine takes its time to start a program).
  * It prints what is new, a line each, with the ms since the start left out: a test looks for what must be there. */
 #include "../src/lopan.h"
 #include <stdio.h>
@@ -61,7 +62,8 @@ static void print_news(AgentWay *w, AgentNews *n) {
     fflush(stdout);
 }
 
-static void steps(AgentWay *w, Arena *arena, u64 ms) {
+/* state: ends as soon as the line is in it; 0: goes on for all of ms */
+static void steps(AgentWay *w, Arena *arena, u64 ms, String8 state) {
     u64 until = OS_NowMs() + ms, worst = 0;
     do {
         ArenaClear(arena);
@@ -70,8 +72,8 @@ static void steps(AgentWay *w, Arena *arena, u64 ms) {
         worst = Max(worst, OS_NowMs() - t0);
         print_news(w, n);
         OS_SleepMs(5);
-    } while (OS_NowMs() < until);
-    if (worst > 100)
+    } while (OS_NowMs() < until && !(state.size && Str8Match(state, Str8C(states[Way_State(w)]))));
+    if (worst > 400) /* (whoever waits for an answer waits longer: WAY_ANSWER_MS, WAY_NEWS_MS) */
         printf("held up for %llu ms\n", (unsigned long long)worst);
 }
 
@@ -87,7 +89,9 @@ int main(int argc, char **argv) {
     while (fgets(line, sizeof(line), stdin)) {
         String8 rest = Str8Trim(Str8C(line)), word = Str8Eat(&rest, ' ');
         if (Str8Match(word, Str8Lit("wait")))
-            steps(w, arena, Str8ToU64(rest, 10));
+            steps(w, arena, Str8ToU64(rest, 10), Str8(0, 0));
+        else if (Str8Match(word, Str8Lit("until")))
+            steps(w, arena, 20000, rest);
         else if (Str8Match(word, Str8Lit("write"))) {
             String8 session = Str8Eat(&rest, ' ');
             u64 number = Str8ToU64(Str8Eat(&rest, ' '), 10);
