@@ -1534,6 +1534,25 @@ internal String8 prompt_woken(String8 text) {
     return text;
 }
 
+/* Claude Code's terminal says of such a turn only that a hook began it: this is one line under it, with what was asked and where */
+#define NOTICE_BYTES 300
+internal void woken_notice(Arena *arena, String8 prompt) {
+    Str8Eat(&prompt, '\n'); /* the tag */
+    String8 end = Str8Lit("\n</channel>");
+    if (prompt.size >= end.size)
+        prompt.size -= end.size;
+    String8 words = Str8Copy(arena, cut(prompt, NOTICE_BYTES));
+    for (usize i = 0; i < words.size; i++)
+        if (words.str[i] < ' ' || words.str[i] == 0x7f)
+            words.str[i] = ' ';
+    Out o = OutMake();
+    OutStr(&o, Str8Lit("{\"systemMessage\":"));
+    OutJson(&o, Str8F(arena, "from lopan: %.*s%s", Str8Expand(words), words.size < prompt.size ? "\xe2\x80\xa6" : ""));
+    OutStr(&o, Str8Lit("}\n"));
+    OS_WriteAll(OS_STDOUT, OutString(&o));
+    ArenaRelease(o.arena);
+}
+
 internal void run_hook(String8 dir, String8 from) {
     Arena *arena = ArenaAlloc(GB(1));
     String8 in = OS_ReadAll(arena, OS_STDIN);
@@ -1543,8 +1562,12 @@ internal void run_hook(String8 dir, String8 from) {
         return;
     String8 event = j_str(ev, "hook_event_name");
     JVal *words = j_get(ev, "prompt");
-    if (words && words->kind == J_Str)
-        words->str = prompt_woken(words->str);
+    b32 woken = b_false;
+    if (words && words->kind == J_Str) {
+        String8 was = words->str;
+        words->str = prompt_woken(was);
+        woken = words->str.size != was.size;
+    }
     /* the project: as given, else where the agent works; only one lopan has
      * open (it made the inbox) hears anything, and elsewhere nothing happens */
     String8 where = dir.size ? dir : j_str(ev, "cwd");
@@ -1590,8 +1613,10 @@ internal void run_hook(String8 dir, String8 from) {
         (!event.size && j_get(ev, "prompt") && !j_get(ev, "toolName"))) {
         /* Claude Code reads what this prints as context for the prompt: that the
          * user watches, and how to keep them in the picture */
-        if (event.size && root.size &&
-            !of.root.size) /* (to one from the window they are in the server's instructions) */
+        if (woken)
+            woken_notice(arena, j_str(ev, "prompt"));
+        else if (event.size && root.size &&
+                 !of.root.size) /* (to one from the window they are in the server's instructions) */
             printf(
                 "lopan: the user is watching your work on lopan's map of this project. At the moments that matter "
                 "(a plan, a finding, a change done) tell them in one sentence with lopan's say tool, with place set to "
@@ -2670,11 +2695,14 @@ internal void wait_says(Mcp *m, Arena *arena, UserMsg const *u, Out *o) {
                   "by itself."));
     if (u->place.size)
         OutStr(o, Str8Lit(" place is what they have selected there."));
-    if (other)
-        OutStr(o,
-               Str8Lit(" They look at a map of something else than the code here: lopan's tools (maps, read, find, "
-                       "describe, inside, show) take the word in map for it. That word is for the tools: to the user "
-                       "it is \"this map\"."));
+    if (other) /* ("here" was the session's own folder to Haiku, three times of three, until this said what it is) */
+        OutF(o,
+             " They look at another map, and not at the code in your folder: \"here\" is what that map shows, a "
+             "database, a "
+             "cluster, a running program. So call lopan's maps first, and then read, find, describe, inside and show "
+             "with "
+             "map set to \"%.*s\". That word is for the tools: to the user it is \"this map\".",
+             Str8Expand(Str8Prefix(u->desk, MAP_NAME)));
     /* (said here, and not only when the server starts: there Haiku had forgotten it by the time it answered) */
     OutStr(o,
            Str8Lit(" If they ask to see something, or to be shown it, call lopan's show before you answer, once, with "

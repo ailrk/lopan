@@ -43,7 +43,8 @@ class Claude:
         return json.dumps(dict(more, hook_event_name=name, session_id=self.session, cwd=code)).encode()
 
     def tells(self, name, **more):
-        subprocess.run([agent, "hook", "--from", "claude"], input=self.event(name, **more), env=self.env, stdout=subprocess.DEVNULL)
+        return subprocess.run([agent, "hook", "--from", "claude"], input=self.event(name, **more), env=self.env,
+                              stdout=subprocess.PIPE).stdout.decode()
 
     def waiter(self, name, **more):
         w = subprocess.Popen([agent, "wait", "--from", "claude"], stdin=subprocess.PIPE, stderr=subprocess.PIPE, env=self.env)
@@ -102,7 +103,8 @@ code_, said = woke(first) or (None, "")
 check("a message wakes it", code_ == 2 and f'<channel source="lopan" number="{n}" place="a.c#main">\nwhy\nis this here?\n</channel>' in said)
 check("the window hears that it was handed on", until(lambda: [m for m in inbox("got") if str(n) in " ".join(m)]))
 wrapped = "<task-notification>\n<summary>Stop hook feedback</summary>\n</task-notification>\n<system-reminder>\nStop hook blocking error from command \"Stop\": " + said + "\n</system-reminder>"
-c.tells("UserPromptSubmit", prompt=wrapped)
+notice = c.tells("UserPromptSubmit", prompt=wrapped)
+check("the terminal is told in one line what was asked, and from where", notice and json.loads(notice) == {"systemMessage": "from lopan: why is this here?"})
 prompt = inbox("prompt")
 check("the prompt it becomes is the user's message, and nothing of the wrapping",
       prompt and prompt[-1][-1].startswith("<channel source=") and "feedback" not in prompt[-1][-1] and prompt[-1][-1].endswith("</channel>"))
