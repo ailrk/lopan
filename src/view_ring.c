@@ -190,11 +190,12 @@ typedef struct {
     b32 open;
 } RingSeen;
 
+Slice(RingRels, u8);
 typedef struct {
     RingSight at;
-    RingSeen *all;
     u32 count;
-    u8 *rel; /* per node: the selection depends on it, it uses the selection, it is in the selection */
+    RingSeen *all COUNTED(count); /* there is room for RING_SEEN */
+    RingRels rel; /* per node: the selection depends on it, it uses the selection, it is in the selection */
 } RingFrame;
 
 enum {
@@ -205,8 +206,10 @@ enum {
 };
 
 internal void ring_add(RingFrame *f, RingSeen seen) {
-    if (f->count < RING_SEEN)
-        f->all[f->count++] = seen;
+    if (f->count >= RING_SEEN)
+        return;
+    f->count++; /* first: the count says how far one may write */
+    f->all[f->count - 1] = seen;
 }
 
 /* the pieces of what is in `i` that are in sight, what holds others first */
@@ -448,17 +451,17 @@ internal void ring_gather_edge(View *v, RingGather *w, Edge const *edge) {
     u32 from = ring_file(v, edge->src), to = ring_file(v, edge->dst);
     if (from == to || inside(v, from, to) || inside(v, to, from))
         return;
-    u32 at = (from * 2654435761u ^ to * 40503u) & (w->cap - 1);
-    while (w->table[at].count && (w->table[at].from != from || w->table[at].to != to))
-        at = (at + 1) & (w->cap - 1);
-    if (!w->table[at].count) {
-        if (w->used * 2 >= w->cap)
+    u32 at = (from * 2654435761u ^ to * 40503u) & (u32)(w->table.count - 1);
+    while (w->table.v[at].count && (w->table.v[at].from != from || w->table.v[at].to != to))
+        at = (at + 1) & (u32)(w->table.count - 1);
+    if (!w->table.v[at].count) {
+        if (w->used * 2 >= w->table.count)
             return; /* (more pairs than can be shown by far: the strong ones are in it by now) */
         w->used++;
     }
-    w->table[at].from = from;
-    w->table[at].to = to;
-    w->table[at].count += Max(1u, edge->count);
+    w->table.v[at].from = from;
+    w->table.v[at].to = to;
+    w->table.v[at].count += Max(1u, edge->count);
 }
 
 internal u32 ring_strength(RingTie const *t) {
@@ -468,20 +471,19 @@ internal u32 ring_strength(RingTie const *t) {
 /* the strongest of what was gathered, as many as are shown */
 internal void ring_gather_best(View *v, RingGather *w) {
     u32 many[RING_STRENGTHS] = { 0 }, least = RING_STRENGTHS - 1, over = 0;
-    for (u32 k = 0; k < w->cap; k++)
-        many[ring_strength(&w->table[k])]++;
+    for (u32 k = 0; k < w->table.count; k++)
+        many[ring_strength(&w->table.v[k])]++;
     while (least > 1 && over + many[least] <= RING_HAZE)
         over += many[least--];
     u32 room = RING_HAZE - over; /* for those of the least strength: any of them */
-    RingTie *best = v->ring.haze_buf[v->ring.haze_no & 1];
+    RingTieSlice best = v->ring.haze_buf[v->ring.haze_no & 1];
     u32 n = 0;
-    for (u32 k = 0; k < w->cap && n < RING_HAZE; k++) {
-        u32 strength = w->table[k].count ? ring_strength(&w->table[k]) : 0;
+    for (u32 k = 0; k < w->table.count && n < best.count; k++) {
+        u32 strength = w->table.v[k].count ? ring_strength(&w->table.v[k]) : 0;
         if (strength > least || (strength == least && room && room--))
-            best[n++] = w->table[k];
+            best.v[n++] = w->table.v[k];
     }
-    v->ring.haze = best;
-    v->ring.haze_count = n;
+    v->ring.haze = RingTieSliceSub(best, 0, n);
     v->ring.haze_all = w->used;
     v->ring.haze_no++;
     v->ring.haze_of = w->of;
@@ -494,7 +496,7 @@ internal void ring_gather(View *v) {
     RingGather *w = &v->ring.gather;
     u64 types = ring_types(v);
     if (v->ring.haze_of != v->ring.laid_no)
-        v->ring.haze_count = v->ring.haze_all = 0; /* they were another map's */
+        v->ring.haze.count = v->ring.haze_all = 0; /* they were another map's */
     if (v->ring.haze_of == v->ring.laid_no && v->ring.haze_types == types) {
         w->doing = Gather_No;
         return;
@@ -503,15 +505,15 @@ internal void ring_gather(View *v) {
         if (!v->ring.arena) {
             v->ring.arena = ArenaAlloc(MB(256));
             for (u32 b = 0; b < 2; b++)
-                v->ring.haze_buf[b] = PushArrayNoZero(v->ring.arena, RingTie, RING_HAZE);
+                v->ring.haze_buf[b] = RingTieSliceMakeNoZero(v->ring.arena, RING_HAZE);
             v->ring.haze_end = ArenaPos(v->ring.arena);
         }
         ArenaPopTo(v->ring.arena, v->ring.haze_end);
         u32 cap = 1024;
         while (cap < ix->edge_count * 2 && cap < RING_PAIRS)
             cap *= 2;
-        *w = (RingGather){ .doing = Gather_Edges, .of = v->ring.laid_no, .types = types, .cap = cap };
-        w->table = PushArray(v->ring.arena, RingTie, cap);
+        *w = (RingGather){ .doing = Gather_Edges, .of = v->ring.laid_no, .types = types };
+        w->table = RingTieSliceMake(v->ring.arena, cap);
     }
     if (w->doing == Gather_Edges) {
         b32 small = ix->edge_count <= RING_EDGES_AT_ONCE;
@@ -531,8 +533,8 @@ internal void ring_gather(View *v) {
 /* the faint lines, drawn where `f` has the ring */
 internal void ring_haze_draw(View *v, RingFrame *f, Color c) {
     Gfx *g = v->g;
-    for (u32 k = 0; k < v->ring.haze_count; k++) {
-        Link l = ring_way(v, f, v->ring.haze[k].from, v->ring.haze[k].to);
+    for (u32 k = 0; k < v->ring.haze.count; k++) {
+        Link l = ring_way(v, f, v->ring.haze.v[k].from, v->ring.haze.v[k].to);
         if (Max(Max(l.ax, l.bx), l.cx) < 0 || Max(Max(l.ay, l.by), l.cy) < 0 || Min(Min(l.ax, l.bx), l.cx) > g->w ||
             Min(Min(l.ay, l.by), l.cy) > g->h)
             continue;
@@ -554,8 +556,8 @@ internal void ring_haze(View *v, RingFrame *f) {
     if (f->at.near > RING_LINES)
         return;
     f32 each = v->sel.at != NONE ? 0.09f : 0.16f;
-    if (v->ring.haze_count > 2000)
-        each = Max(0.035f, each * sqrtf(2000.0f / (f32)v->ring.haze_count));
+    if (v->ring.haze.count > 2000)
+        each = Max(0.035f, each * sqrtf(2000.0f / (f32)v->ring.haze.count));
     ring_haze_draw(v, f, Fade(v->pal.ink, each));
 }
 
@@ -776,7 +778,7 @@ internal void ring_file_name(View *v, RingFrame *f, RingSeen const *seen, Color 
         return;
     Angle a = (seen->p.a0 + seen->p.a1) / 2;
     b32 left = sin(a) < 0;
-    FontId font = f->rel[seen->node] & Rel_Own ? Font_Bold : Font_Sans;
+    FontId font = f->rel.v[seen->node] & Rel_Own ? Font_Bold : Font_Sans;
     u8 buf[200];
     String8 shown;
     f32 room = (f32)((seen->p.r1 - seen->p.r0) * f->at.k) - U(v, 8), largest = fs;
@@ -829,7 +831,7 @@ internal void ring_draw_band(View *v, RingFrame *f, RingSeen const *seen) {
 internal void ring_draw_file(View *v, RingFrame *f, RingSeen const *seen) {
     f32 t = f->at.shape, there = seen->on_map ? 1 : t;
     u32 i = seen->node;
-    u8 rel = i == NONE ? 0 : f->rel[i];
+    u8 rel = i == NONE ? 0 : f->rel.v[i];
     b32 own = (rel & (Rel_Own | Rel_Holds)) != 0;
     ring_fill(v, f, seen, seen->p.r0, seen->p.r1, Fade(own ? v->pal.turn : v->pal.file, there));
     if (!own) {
@@ -846,7 +848,7 @@ internal void ring_draw_file(View *v, RingFrame *f, RingSeen const *seen) {
 internal void ring_draw_bar(View *v, RingFrame *f, RingSeen const *seen) {
     f32 t = f->at.shape, there = seen->on_map ? 1 : t;
     u32 i = seen->node;
-    u8 rel = i == NONE ? 0 : f->rel[i];
+    u8 rel = i == NONE ? 0 : f->rel.v[i];
     Color c = rel & Rel_Own || rel & Rel_Out ? v->pal.out : rel & Rel_In ? v->pal.in : v->pal.turn;
     b32 pale = i == NONE || N(v, i)->private || (seen->open && !rel);
     c = Fade(c, pale ? 0.62f : 1);
@@ -1017,23 +1019,23 @@ internal void ring_pieces(View *v, RingFrame *f) {
     ArenaTemp scratch = ScratchGet(0, 0);
     f32 t = f->at.shape, map_a = Max(0, 1 - t * 2.2f), ring_a = (f32)clamp01(t * 2.2 - 1.2);
     Box64 whole = v->box[v->ix->root];
-    f->all = PushArrayNoZero(scratch.arena, RingSeen, RING_SEEN);
     f->count = 0;
-    f->rel = PushArray(scratch.arena, u8, v->ix->node_count + 1);
+    f->all = PushArrayNoZero(scratch.arena, RingSeen, RING_SEEN);
+    f->rel = RingRelsMake(scratch.arena, v->ix->node_count);
     RingTies ties = ring_ties(v, scratch.arena);
     for (u32 side = 0; side < 2; side++)
         for (u32 k = 0; k < ties.counts[side]; k++) {
             u8 what = side ? Rel_Out : Rel_In;
-            f->rel[ties.reps[side][k].node] |= what;
-            f->rel[ring_file(v, ties.reps[side][k].node)] |= what;
+            f->rel.v[ties.reps[side][k].node] |= what;
+            f->rel.v[ring_file(v, ties.reps[side][k].node)] |= what;
         }
     ring_collect(v, f, v->ix->root, t < 1 && sqrt(whole.w * whole.h) * f->at.ms >= OPEN_PX * v->ui);
     if (v->sel.at != NONE) {
         for (u32 k = 0; k < f->count; k++)
             if (f->all[k].node != NONE && inside(v, f->all[k].node, v->sel.at))
-                f->rel[f->all[k].node] |= Rel_Own;
+                f->rel.v[f->all[k].node] |= Rel_Own;
         if (ring_piece(v, v->sel.at)->part >= Ring_File)
-            f->rel[ring_file(v, v->sel.at)] |= Rel_Holds;
+            f->rel.v[ring_file(v, v->sel.at)] |= Rel_Holds;
     }
 
     /* what holds others under what is in it */
@@ -1059,7 +1061,7 @@ internal void ring_pieces(View *v, RingFrame *f) {
             ring_band_name(v, f, seen, ring_a);
         else if (seen->p.part == Ring_File)
             ring_file_name(v, f, seen,
-                           Fade(f->rel[seen->node] & (Rel_Own | Rel_Holds) ? v->pal.panel : v->pal.ink, ring_a));
+                           Fade(f->rel.v[seen->node] & (Rel_Own | Rel_Holds) ? v->pal.panel : v->pal.ink, ring_a));
     }
     v->ring.seen = f->count;
     ScratchRelease(scratch);

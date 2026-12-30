@@ -41,8 +41,8 @@ typedef struct {
 } RingPiece;
 
 typedef struct {
-    RingPiece *pieces; /* as the index's nodes; those not under its root are blank */
     u32 count;
+    RingPiece *pieces COUNTED(count); /* as the index's nodes; those not under its root are blank */
 } Ring;
 
 /* of an index whose boxes are laid out */

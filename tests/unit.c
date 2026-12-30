@@ -5243,14 +5243,14 @@ static void ring_put(void *ctx, f32 x, f32 y, f32 w, f32 h, f32 alpha) {
 
 /* draws until nothing moves any more; how many of these drew the ring anew */
 static u32 ring_rests(View *v, Gfx *g, f64 *now) {
-    u32 held = g_held;
+    u32 held_before = g_held;
     for (u32 k = 0; k < 400; k++) {
         View_Draw(v, g, *now += 0.02);
         if (k > 2 && !View_Animating(v))
             break;
     }
     CHECK(!View_Animating(v));
-    return g_held - held;
+    return g_held - held_before;
 }
 
 static void ring_press(View *v, f32 x, f32 y, u32 clicks) {
@@ -5436,14 +5436,14 @@ static void test_ring_window(void) {
     ring_rests(v, &g, &now);
     CHECK(camera_as_fitted(v) && fabs(v->s - small) < small * 1e-9);
 
-    u32 held = g_held;
+    u32 held_before = g_held;
     f64 before = v->s;
     for (u32 k = 0; k < 30; k++) {
         View_ZoomBy(v, 500, 350, 1.02);
         View_Draw(v, &g, now += 0.016);
         CHECK(View_Animating(v)); /* (the last of them is still to be drawn sharp) */
     }
-    CHECK(g_held - held <= 3);
+    CHECK(g_held - held_before <= 3);
     ring_rests(v, &g, &now);
     CHECK(v->ring.held.k == ring_sight(v).k && fabs(v->s / before - pow(1.02, 30)) < 1e-9);
 

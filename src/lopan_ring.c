@@ -86,7 +86,8 @@ internal void lay_in_file(Index *ix, RingPiece *pieces, u32 around, f64 longest)
 
 Ring Ring_Lay(Arena *arena, Index *ix) {
     u32 count = ix->node_count;
-    Ring ring = { PushArray(arena, RingPiece, count + 1), count };
+    Ring ring = { 0 };
+    MakeCounted(arena, ring.pieces, ring.count, count);
     RingPiece *pieces = ring.pieces;
     for (u32 i = 0; i < count; i++)
         pieces[i].blank = b_true;

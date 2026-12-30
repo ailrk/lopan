@@ -139,6 +139,7 @@ typedef struct {
 typedef struct {
     u32 from, to, count;
 } RingTie; /* all links between two files, one way */
+Slice(RingTieSlice, RingTie);
 /* the picture held of them (Gfx.hold): which part of the ring it is, at what size, and what it was drawn with */
 typedef struct {
     f64 k; /* pixels for a unit of the ring; 0: there is none */
@@ -148,12 +149,12 @@ typedef struct {
 } RingHeld;
 /* the links of the map being gathered, a part in each frame */
 typedef struct {
-    u32 doing;      /* Gather_* */
-    u32 of;         /* RingView.laid_no */
-    u64 types;      /* of these types of line */
-    u32 next;       /* the edge to go on with */
-    RingTie *table; /* by both ends */
-    u32 cap, used;
+    u32 doing;          /* Gather_* */
+    u32 of;             /* RingView.laid_no */
+    u64 types;          /* of these types of line */
+    u32 next;           /* the edge to go on with */
+    RingTieSlice table; /* by both ends; its count is a power of two */
+    u32 used;
 } RingGather;
 typedef struct {
     b32 asked; /* the button is down */
@@ -170,11 +171,11 @@ typedef struct {
     u32 seen;    /* how many pieces the last frame drew */
     /* the links behind the selection's, and what they were gathered for */
     Arena *arena;
-    RingTie *haze, *haze_buf[2];
+    RingTieSlice haze, haze_buf[2];
     usize haze_end; /* of these, in the arena: behind it is what gather needs */
     u32 haze_no;    /* counts how often they were others */
     RingGather gather;
-    u32 haze_count, haze_all;
+    u32 haze_all;
     RingHeld held;
     f64 last_k;  /* RingSight.k of the frame before */
     b32 scaling; /* it was another then: fingers pinch, the wheel turns */

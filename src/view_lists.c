@@ -276,7 +276,7 @@ String8 View_State(View *v, Arena *arena) {
         OutF(&o, "ring %.2f\nring_button %d %d\nminimap_button %d %d\n", v->ring.shape, (int)corner[Corner_Ring][0],
              (int)corner[Corner_Ring][1], (int)corner[Corner_Size][0], (int)corner[Corner_Size][1]);
         if (v->ring.on)
-            OutF(&o, "ring_pieces %u\nring_lines %u of %u\n", v->ring.seen, v->ring.haze_count, v->ring.haze_all);
+            OutF(&o, "ring_pieces %u\nring_lines %u of %u\n", v->ring.seen, (u32)v->ring.haze.count, v->ring.haze_all);
         if (v->pick_count) {
             /* the selection's block, else the nearest, and the middle of its top: a click there picks it */
             u32 k = v->pick_count - 1;
