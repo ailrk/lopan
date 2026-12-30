@@ -134,14 +134,12 @@
           LOPAN_CODE = lopan-code;
           LOPAN_CODE_BUILT = lopan-code.packages.${pkgs.stdenv.hostPlatform.system}.lopan-code;
           LOPAN_FONTS = "${pkgs.dejavu_fonts}/share/fonts/truetype";
-          nativeCheckInputs = [ pkgs.git pkgs.python3 pkgs.ps ];
           buildPhase = ''
             runHook preBuild
             just cc=$CC dist dist/lopan
             runHook postBuild
           '';
-          doCheck = true;
-          checkPhase = "just cc=$CC one && sh tests/run.sh dist/lopan && sh tests/golden.sh dist/lopan && just cc=$CC props";
+          doCheck = false; # who installs it runs no tests: checks.tests does
           installPhase = ''
             install -Dm755 dist/lopan $out/bin/lopan
             install -Dm755 dist/lopan-code $out/bin/lopan-code
@@ -235,6 +233,16 @@
             echo "lopan on http://localhost:''${1:-8000}"
             exec ${pkgs.python3}/bin/python3 -m http.server "''${1:-8000}" --directory ${self.packages.${pkgs.system}.web}
           ''}";
+        };
+      });
+
+      # the tests: the same package, built here with every test run on it (nix flake check, and CI)
+      checks = forAll (pkgs: {
+        tests = self.packages.${pkgs.stdenv.hostPlatform.system}.lopan.overrideAttrs {
+          pname = "lopan-tests";
+          nativeCheckInputs = [ pkgs.git pkgs.python3 pkgs.ps ];
+          doCheck = true;
+          checkPhase = "just cc=$CC one && sh tests/run.sh dist/lopan && sh tests/golden.sh dist/lopan && just cc=$CC props";
         };
       });
 

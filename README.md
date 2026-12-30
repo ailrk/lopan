@@ -288,6 +288,7 @@ nix develop            # needs flakes turned on; or: direnv allow
 just build             # -> dist/lopan, dist/lopan-app, dist/lopan-code, dist/lopan-ts
 just test
 just all               # everything: the programs and the web app
+nix flake check        # the tests, as CI runs them; `nix build` runs none
 
 dist/lopan ~/repo/some-project        # open the map in a window
 dist/lopan                            # no directory: pick one, or a recent one
