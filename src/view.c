@@ -2266,7 +2266,8 @@ internal void fit_box(View *v, Box64 b, f64 max_scale, f64 *s, f64 *cx, f64 *cy)
     f64 left, right;
     free_span(v, max_scale > 0, W, &left, &right);
 
-    f64 sc = Min((W - left - right) * 0.84 / b.w, H * 0.84 / b.h);
+    /* (a source may give its map no size: such a box is taken as a letter large, there is no scale to it else) */
+    f64 sc = Min((W - left - right) * 0.84 / Max(b.w, 1.0), H * 0.84 / Max(b.h, 1.0));
     if (max_scale > 0 && sc > max_scale)
         sc = max_scale;
 

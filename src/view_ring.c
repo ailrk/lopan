@@ -31,7 +31,7 @@ internal void draw_pins(View *v);
 /* how many of the map's units one of the ring's is: the ring is about as large as the map */
 internal f64 ring_unit(View *v) {
     Box64 b = v->box[v->ix->root];
-    return Max(b.w, b.h) / (2 * RING_EDGE);
+    return Max(1.0, Max(b.w, b.h)) / (2 * RING_EDGE);
 }
 
 /* the box the camera is fitted to: the ring's is a little smaller than the ring, as that needs less air around it */

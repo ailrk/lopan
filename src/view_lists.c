@@ -296,7 +296,8 @@ String8 View_State(View *v, Arena *arena) {
             OutF(&o, "link_mid %d %d\n", (int)((l->ax + 2 * l->cx + l->bx) / 4),
                  (int)((l->ay + 2 * l->cy + l->by) / 4));
         }
-        OutF(&o, "camera %d %d\n", (int)((v->W / 2 - v->ox) / v->s), (int)((v->H / 2 - v->oy) / v->s));
+        if (v->s > 0) /* (before the first frame there is no camera) */
+            OutF(&o, "camera %d %d\n", (int)((v->W / 2 - v->ox) / v->s), (int)((v->H / 2 - v->oy) / v->s));
         if (v->sel.at != NONE) {
             f32 lit_a;
             Color lit_c;

@@ -51,7 +51,7 @@ internal MiniMap mini_geo(View *v) {
     MiniMap m = { .r = mini_radius(v), .root = v->box[v->ix->root] };
     m.cx = v->W - U(v, MINI_RIGHT + MINI_AROUND) - m.r;
     m.cy = v->H - U(v, MINI_FOOT + MINI_AROUND) - m.r;
-    m.k = m.r * 1.24 / Max(m.root.w, m.root.h);
+    m.k = m.r * 1.24 / Max(1.0, Max(m.root.w, m.root.h));
     m.w = (f32)(m.root.w * m.k);
     m.h = (f32)(m.root.h * m.k);
     m.x = m.cx - m.w / 2;
@@ -275,8 +275,9 @@ internal u32 mini_level(View *v, String8 *name) {
     if (v->ring.asked)
         return 0;
     Box64 root = v->box[v->ix->root];
-    f64 x0 = clamp01((-v->ox / v->s - root.x) / root.w), x1 = clamp01(((v->W - v->ox) / v->s - root.x) / root.w);
-    f64 y0 = clamp01((-v->oy / v->s - root.y) / root.h), y1 = clamp01(((v->H - v->oy) / v->s - root.y) / root.h);
+    f64 wide = Max(root.w, 1.0), high = Max(root.h, 1.0);
+    f64 x0 = clamp01((-v->ox / v->s - root.x) / wide), x1 = clamp01(((v->W - v->ox) / v->s - root.x) / wide);
+    f64 y0 = clamp01((-v->oy / v->s - root.y) / high), y1 = clamp01(((v->H - v->oy) / v->s - root.y) / high);
     if ((x1 - x0) * (y1 - y0) >= 0.8)
         return 0;
     /* the innermost box around the window's middle that is large in it */
