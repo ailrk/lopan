@@ -1,11 +1,14 @@
 """The line under the follow log: a message goes from the window to a session and its answer comes back. This script plays
 the session; the hooks are lopan-agent's own.
 
-    python3 -I tests/chat-window.py dist/lopan-agent dist/lopan dist/lopan-app
+    python3 -I tests/chat-window.py dist/lopan-agent dist/lopan dist/lopan-app [twice]
+
+twice: the project is open in two maps of the window, each with a lopan-agent of its own. All is said and handed on once all the same.
 """
 import json, os, subprocess, sys, tempfile, threading, time
 
 agent, lopan, app = map(os.path.abspath, sys.argv[1:4])
+twice = sys.argv[4:] == ["twice"]
 top = os.path.realpath(tempfile.mkdtemp(prefix="lopan-chat-window-"))
 code, failed, steps = top + "/code", 0, []
 os.makedirs(code)
@@ -73,7 +76,7 @@ ask("initialize", {"protocolVersion": "2025-06-18", "clientInfo": {"name": "clau
 put(method="notifications/initialized")
 hook("SessionStart", source="startup")
 time.sleep(0.7)
-script = "; ".join([
+script = "; ".join([f"tab {code}", "refresh", "tab 1"] * twice + [
     "refresh", "goto a.c", "type i", "state", "type ho halvs it?", "key home", "type w", "key shift+ctrl+end", "key end",
     "key ctrl+left", "key left", "key left", "type e", do(show_other), "key enter", "refresh", "state",
     do(taken), "type first", "key enter", "type second", "key enter", "refresh", "state",
@@ -83,6 +86,7 @@ threading.Thread(target=work, daemon=True).start()
 r = subprocess.run([app, code, "--size", "1200x800", "--script", script], env=env, capture_output=True, text=True, timeout=120)
 p.stdin.close()
 p.wait(10)
+more = p.stdout.read()
 # what each `state` said: the lines of the chat
 said = [[l for l in part.splitlines() if l.startswith(("chat_", "last ", "feed "))] for part in r.stdout.split("sessions ")[1:]]
 
@@ -97,6 +101,7 @@ def waits(k):
     return [l[11:] for l in said[k] if l.startswith("chat_waits ")]
 
 
+check("nothing was handed on twice", "claude/channel" not in more)
 check("the window came to its end", len(said) == 5 and len(got) == 2)
 if len(said) == 5 and len(got) == 2:
     check("i goes to the line, where only one session works on the project",

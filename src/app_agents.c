@@ -615,7 +615,7 @@ internal i64 agents_wake(MapTab *tab) {
     if (tab->sides[0].way)
         most = 100;
 #endif
-    if (tab->sides[0].way)
+    if (tab->sides[0].way && tab->app->tab == tab) /* (the list is of the map in front: sessions_show) */
         most = Min(most, Max(0, (i64)tab->next_sessions - (i64)OS_NowMs()));
     return most;
 }

@@ -3453,6 +3453,13 @@ X
     if command -v python3 >/dev/null 2>&1; then
         said=$(python3 -I "$here/chat-window.py" "$agent" "$lopan" "$app" 2>&1) && rc=0 || rc=$?
         check "app: what is written under the log reaches the session, and its answer comes back ($(echo "$said" | grep -v '^ok'))" '[ "$rc" = 0 ]'
+        said=$(python3 -I "$here/chat-window.py" "$agent" "$lopan" "$app" twice 2>&1) && rc=0 || rc=$?
+        check "app: ... and once, though the project is open in two maps of the window ($(echo "$said" | grep -v '^ok'))" '[ "$rc" = 0 ]'
+    fi
+    if [ -x "$agent" ]; then
+        mkdir -p "$t/told"; echo 'int a;' > "$t/told/a.c"; tell="sh $lopan tell $t/told --from bob"
+        out=$("$app" "$t/told" --script "worker window; turns 1; tab $t/told; turns 1; $tell to both; turns 1; state; tab 1; $tell again; turns 1; state; tab $m; turns 1; $tell and behind; turns 1; state" 2>/dev/null | grep '^feed ' | tr '\n' ' ')
+        check "app: what is told to a project open in two maps stands in the log once (got: $out)" '[ "$out" = "feed 1 feed 2 feed 3 " ]'
     fi
     # many long steps of an agent's, one entry of the log: opened, each leads to its own place
     long=$(printf 'x%.0s' $(seq 1 190))
