@@ -69,7 +69,7 @@ static bool web_wait(SDL_Event *e, Sint32 ms) {
 }
 
 /* what the page says: inbox lines it appends to WEB_TELL (Module.lopanTell,
- * which also wakes the wait above), read with the project's own inbox */
+ * which also wakes the wait above), read with the news of the agents */
 #define WEB_TELL "/tmp/lopan-tell"
 static u64 web_tell_at;
 
@@ -91,19 +91,22 @@ static b32 web_told(void) {
     return st.kind == OS_Kind_File && st.size > web_tell_at;
 }
 
-static u32 web_inbox_read(Arena *arena, String8 path, u64 *offset, InboxMsg **out) {
-    InboxMsg *mine, *page;
-    u32 n = Inbox_Read(arena, path, offset, &mine);
-    u32 m = Inbox_Read(arena, Str8Lit(WEB_TELL), &web_tell_at, &page);
+/* What is new from the agents here: a page has none, as it can start no lopan-agent. What the page itself says takes their place */
+static AgentNews *web_way_step(AgentWay *w, Arena *arena) {
+    AgentNews *first = Way_Step(w, arena), **end = &first;
+    if (Way_Host(w).size || !web_told()) return first;
+    while (*end) end = &(*end)->next;
+    InboxMsg *page;
+    u32 n = Inbox_Read(arena, Str8Lit(WEB_TELL), &web_tell_at, &page);
     /* all of it read: emptied, so it never grows */
     if (web_tell_at && OS_StatPath(Str8Lit(WEB_TELL)).size == web_tell_at) { OS_FileWrite(Str8Lit(WEB_TELL), Str8(0, 0)); web_tell_at = 0; }
-    if (!m) { *out = mine; return n; }
-    if (!n) { *out = page; return m; }
-    InboxMsg *all = PushArray(arena, InboxMsg, n + m);
-    memcpy(all, mine, sizeof(InboxMsg) * n);
-    memcpy(all + n, page, sizeof(InboxMsg) * m);
-    *out = all;
-    return n + m;
+    for (u32 i = 0; i < n; i++) {
+        *end = PushStruct(arena, AgentNews);
+        (*end)->kind = News_Msg;
+        (*end)->msg = page[i];
+        end = &(*end)->next;
+    }
+    return first;
 }
 
 /* after each frame drawn: the selection, if it changed, to the page */
@@ -168,8 +171,7 @@ static void web_no_dialog(SDL_DialogFileCallback cb, void *data, SDL_Window *w, 
 #define SDL_RenderPresent(r)     web_present((r), a)       /* each call has its App as `a` */
 #define SDL_CreateWindow         web_window
 #define SDL_ShowOpenFolderDialog web_no_dialog
-#define Inbox_Read               web_inbox_read
-#define OS_WatchPoll(w)          (web_told() ? 1 : OS_WatchPoll(w))
+#define Way_Step                 web_way_step
 #include "../src/app_sdl.c"
 
 EM_JS(void, web_selected, (const char *id, const char *kind, const char *name, int line0, int line1), {

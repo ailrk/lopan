@@ -40,14 +40,13 @@ internal String8 side_session(App *a, Arena *arena, u32 side, String8 session) {
 
 internal void side_open(App *a, u32 k, WayMap map) {
     AgentSide *s = &a->sides[k];
-    if (!s->arena)
-        s->arena = ArenaAlloc(MB(16));
     s->files = map.files;
     /* (a window that a script drives has no desk, unless it says so: nobody could say yes there but the script) */
     map.desk = map.files || (a->scripted && !a->desk_wanted) ? Str8(0, 0) : Str8Lit("new");
     if (Way_Open(s->way, &map))
         return; /* the same again: its sessions stand there until it says more */
-    ArenaClear(s->arena);
+    if (s->arena)
+        ArenaClear(s->arena);
     s->all = 0;
     s->count = s->left_out = 0;
 }
@@ -63,17 +62,17 @@ internal void side_close(App *a, u32 k) {
 /* what was allowed for the last map is not for the next */
 internal void agents_forget(App *a) {
     readers_end(a);
-    ArenaClear(a->news_held);
+    if (a->news_held)
+        ArenaClear(a->news_held);
     a->held = a->held_last = 0;
     a->connecting = Connecting_No;
     a->next_sessions = a->next_start = 0;
 }
 
 internal void agents_open(App *a) {
-    if (!a->news_arena) {
-        a->news_arena = ArenaAlloc(MB(64));
-        a->news_held = ArenaAlloc(MB(64));
-    }
+    /* (in a page what is reserved is gone: more is taken only when there is something to put there) */
+    if (!a->news_arena)
+        a->news_arena = ArenaAlloc(GB(1));
     agents_forget(a);
     ArenaTemp t = ScratchGet(0, 0);
     WayMap there = { 0 },
@@ -163,6 +162,8 @@ internal void message_came(App *a, u32 side, InboxMsg m) {
         message_show(a, &m);
         return;
     }
+    if (!a->news_held)
+        a->news_held = ArenaAlloc(MB(64));
     Arena *arena = a->news_held;
     HeldMsg *h = PushStruct(arena, HeldMsg);
     h->msg = (InboxMsg){ .kind = Str8Copy(arena, m.kind),
@@ -192,6 +193,8 @@ internal void held_show(App *a) {
 
 internal void sessions_came(App *a, u32 k, AgentNews const *n) {
     AgentSide *s = &a->sides[k];
+    if (!s->arena)
+        s->arena = ArenaAlloc(MB(16));
     Arena *arena = s->arena;
     ArenaClear(arena);
     s->all = PushArray(arena, AgentSession, n->count + 1);

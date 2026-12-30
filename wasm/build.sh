@@ -95,9 +95,8 @@ font DejaVuSansMono-Bold.ttf "$stage/lang/fonts/mono-bold.ttf"
 
 # dist/viewer_html.h, which the export page is made from
 mkdir -p dist; ${CC:-cc} -O1 tools/embed.c -o dist/embed; ./dist/embed src/viewer.html viewer_html > dist/viewer_html.h
-core="src/base_string.c src/base_hash.c src/base_intern.c src/base_sort.c src/lopan_index.c src/lopan_wire.c src/lopan_table.c src/lopan_settings.c src/lopan_remote.c
-      src/lopan_group.c src/lopan_layer.c src/lopan_inbox.c src/lopan_session.c src/lopan_desk.c src/lopan_ask.c src/lopan_i18n.c src/lopan_layout.c src/lopan_label.c src/lopan_page.c src/lopan_trail.c
-      src/lopan_html.c src/gfx.c src/gfx_sdl.c src/view.c"
+# the justfile's list, so that there is one; the arenas and the system are the page's own (see `web`)
+core="$(just --evaluate core | sed 's|src/base_cbelt\.c||; s|src/os_[a-z]*\.c||') src/gfx.c src/gfx_sdl.c src/view.c"
 # what reads the code is asked by a call: a browser starts no program
 code="$(sh tools/lopan-code-files.sh "$lopan_code") $lopan_code/src/in_here.c"
 web="wasm/arena_wasm.c wasm/os_wasm.c $lopan_code/wasm/ts_wasm.c wasm/app_wasm.c"

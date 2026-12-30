@@ -238,6 +238,18 @@ try {
   await sleep(2000);
   await stillRuns('the map came');
 
+  // a page that embeds lopan talks to the map (Module.lopanTell): it goes to the place, and says that one is selected
+  await evaluate("window.selectedNow = ''; window.addEventListener('lopan-select', e => { window.selectedNow = e.detail.id; })");
+  const place = await evaluate("Module.FS.readFile('/tmp/lopan-places', { encoding: 'utf8' }).split('\\n').map(l => l.split('\\t')).find(f => f[1] === 'file')[0]");
+  await evaluate(`Module.lopanTell('focus', ${JSON.stringify(place)}, '', 'the page')`);
+  let selected = '';
+  for (let i = 0; i < 50 && selected !== place; i++) {
+    await sleep(100);
+    selected = await evaluate('window.selectedNow');
+  }
+  if (selected !== place) await fail(`the page told the map to go to ${place}, and it did not (selected: ${selected || 'nothing'})`);
+  await stillRuns('the page told the map something');
+
   await findRows();                               // the first layer, run
   await click(600, 450);                          // a place selected
   await sleep(1000);
