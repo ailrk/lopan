@@ -1,9 +1,17 @@
 #include "lopan_index.h"
+#include "../third_party/cbelt/cbelt.h"
 
 #include <math.h>
 #include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
+
+/* nodes by their numbers; a byte for each of something; texts */
+Slice(IdxNodes, u32);
+Slice(IdxParents, u32);
+Slice(IdxMarks, u8);
+Slice(IdxTexts, String8);
+GrowingArray(IdxTextArray, IdxTexts, String8);
 
 /* ---- output ---- */
 
@@ -12,6 +20,8 @@ Out OutMake(void) {
     return o;
 }
 
+#define CBELT_UNSAFE                                                                                                   \
+    "bytes written one behind the other: the arena is the text, and a buffer has room for what a number takes"
 void OutFlush(Out *o) {
     if (!o->to || !o->arena->pos)
         return;
@@ -75,6 +85,7 @@ void OutU32(Out *o, u32 v) {
     u8 buf[12];
     OutStr(o, Str8(buf, PutU64(buf, v) - buf));
 }
+#undef CBELT_UNSAFE
 
 void OutField(Out *o, String8 s) {
     /* the four bytes that are written escaped; the rest, nearly all, pass at one look each */
@@ -85,52 +96,53 @@ void OutField(Out *o, String8 s) {
         if (!esc)
             continue;
         OutStr(o, Str8Substr(s, from, i));
-        OutStr(o, Str8(esc, 2));
+        OutStr(o, Str8Literal(esc));
         from = i + 1;
     }
     OutStr(o, Str8Substr(s, from, s.size));
 }
 
-/* length of the valid UTF-8 sequence at p (0 if it isn't one) */
-internal u32 utf8_len(u8 const *p, usize left) {
-    u8 c = p[0];
+/* length of the valid UTF-8 sequence s begins with (0 if it isn't one) */
+internal u32 utf8_len(String8 s) {
+    u8 c = s.str[0];
     u32 n = c < 0x80 ? 1 : (c & 0xe0) == 0xc0 ? 2 : (c & 0xf0) == 0xe0 ? 3 : (c & 0xf8) == 0xf0 ? 4 : 0;
-    if (!n || n > left)
+    if (!n || n > s.size)
         return 0;
     for (u32 i = 1; i < n; i++)
-        if ((p[i] & 0xc0) != 0x80)
+        if ((s.str[i] & 0xc0) != 0x80)
             return 0;
     return n;
 }
 
 void OutJson(Out *o, String8 s) {
+    static u8 const digits[] = "0123456789abcdef";
     OutStr(o, Str8Lit("\""));
     usize from = 0;
     for (usize i = 0; i < s.size;) {
         u8 c = s.str[i];
-        char esc[8];
-        int en = 0;
+        u8 code[] = { '\\', 'u', '0', '0', digits[c >> 4], digits[c & 15] };
+        String8 esc = { 0 };
         u32 len = 1;
         if (c == '"')
-            en = snprintf(esc, sizeof(esc), "\\\"");
+            esc = Str8Lit("\\\"");
         else if (c == '\\')
-            en = snprintf(esc, sizeof(esc), "\\\\");
+            esc = Str8Lit("\\\\");
         else if (c == '\n')
-            en = snprintf(esc, sizeof(esc), "\\n");
+            esc = Str8Lit("\\n");
         else if (c == '\t')
-            en = snprintf(esc, sizeof(esc), "\\t");
+            esc = Str8Lit("\\t");
         else if (c < 0x20 || c == '<' || c == 0x7f)
-            en = snprintf(esc, sizeof(esc), "\\u%04x", c);
+            esc = Str8Of(code);
         else if (c >= 0x80) {
-            len = utf8_len(s.str + i, s.size - i);
+            len = utf8_len(Str8Skip(s, i));
             if (!len) {
                 len = 1;
-                en = snprintf(esc, sizeof(esc), "?");
+                esc = Str8Lit("?");
             }
         }
-        if (en) {
+        if (esc.size) {
             OutStr(o, Str8Substr(s, from, i));
-            OutStr(o, Str8(esc, en));
+            OutStr(o, esc);
             from = i + len;
         }
         i += len;
@@ -139,9 +151,11 @@ void OutJson(Out *o, String8 s) {
     OutStr(o, Str8Lit("\""));
 }
 
+#define CBELT_UNSAFE "the arena is the text"
 String8 OutString(Out *o) {
     return Str8(o->arena->base, o->arena->pos);
 }
+#undef CBELT_UNSAFE
 
 /* ---- building ---- */
 
@@ -155,12 +169,6 @@ Index *Idx_Make(void) {
     ix->label_arena = ArenaAlloc(GB(1));
     ix->box_arena = ArenaAlloc(GB(2));
     ix->ref_arena = ArenaAlloc(GB(4));
-    ix->nodes = (Node *)ix->node_arena->base;
-    ix->edges = (Edge *)ix->edge_arena->base;
-    ix->attrs = (Attr *)ix->attr_arena->base;
-    ix->labels = (Label *)ix->label_arena->base;
-    ix->boxes = (Box *)ix->box_arena->base;
-    ix->refs = (Ref *)ix->ref_arena->base;
     ix->root = NODE_NONE;
     return ix;
 }
@@ -177,7 +185,8 @@ void Idx_Release(Index *ix) {
 }
 
 void Idx_AddRef(Index *ix, String8 type, String8 src, u32 line, u32 col, String8 name, String8 dst, b32 guess) {
-    Ref *r = GrowStruct(ix->ref_arena, Ref);
+    PushCountedInPlace(ix->ref_arena, ix->refs, ix->ref_count);
+    Ref *r = &ix->refs[ix->ref_count - 1];
     r->type = Intern_Keep(&ix->strings, type);
     r->src_id = Intern_Id(&ix->strings, src);
     r->name = Intern_Keep(&ix->strings, name);
@@ -185,7 +194,6 @@ void Idx_AddRef(Index *ix, String8 type, String8 src, u32 line, u32 col, String8
     r->line = line;
     r->col = col;
     r->guess = guess;
-    ix->ref_count++;
 }
 
 enum {
@@ -223,7 +231,8 @@ internal EdgeType type_of(String8 type) {
 
 void Idx_AddNode(Index *ix, String8 id, String8 parent, String8 kind, String8 name, String8 hash, u32 line0,
                  u32 line1) {
-    Node *n = GrowStruct(ix->node_arena, Node);
+    PushCountedInPlace(ix->node_arena, ix->nodes, ix->node_count);
+    Node *n = &ix->nodes[ix->node_count - 1];
     n->id = Intern_Keep(&ix->strings, id);
     n->parent_id = Intern_Keep(&ix->strings, parent);
     n->kind = Intern_Keep(&ix->strings, kind);
@@ -233,11 +242,11 @@ void Idx_AddNode(Index *ix, String8 id, String8 parent, String8 kind, String8 na
     n->line0 = line0;
     n->line1 = line1;
     n->added = ix->adding != 0;
-    ix->node_count++;
 }
 
 void Idx_AddEdge(Index *ix, String8 type, String8 src, String8 dst, u32 count, String8 how) {
-    Edge *e = GrowStruct(ix->edge_arena, Edge);
+    PushCountedInPlace(ix->edge_arena, ix->edges, ix->edge_count);
+    Edge *e = &ix->edges[ix->edge_count - 1];
     e->type = Intern_Keep(&ix->strings, type);
     e->type_id = (u8)type_of(type);
     e->src_id = Intern_Id(&ix->strings, src);
@@ -245,30 +254,30 @@ void Idx_AddEdge(Index *ix, String8 type, String8 src, String8 dst, u32 count, S
     e->how = Intern_Keep(&ix->strings, how);
     e->count = count;
     e->added = ix->adding != 0;
-    ix->edge_count++;
 }
 
 void Idx_AddAttr(Index *ix, String8 id, String8 key, String8 value) {
-    Attr *a = GrowStruct(ix->attr_arena, Attr);
+    PushCountedInPlace(ix->attr_arena, ix->attrs, ix->attr_count);
+    Attr *a = &ix->attrs[ix->attr_count - 1];
     a->id = Intern_Id(&ix->strings, id);
     a->key = Intern_Keep(&ix->strings, key);
     a->value = Intern_Keep(&ix->strings, value);
     a->added = ix->adding != 0;
-    ix->attr_count++;
 }
 
 void Idx_AddLabel(Index *ix, String8 id, String8 hash, String8 text) {
-    Label *l = GrowStruct(ix->label_arena, Label);
+    PushCountedInPlace(ix->label_arena, ix->labels, ix->label_count);
+    Label *l = &ix->labels[ix->label_count - 1];
     l->id = Intern_Keep(&ix->strings, id);
     l->hash = Str8Copy(ix->arena, hash);
     l->text = Str8Copy(ix->arena, text);
-    ix->label_count++;
 }
 
 /* ---- what went wrong ---- */
 
 /* the first thing wrong is kept; later ones are its consequences, mostly */
 internal void idx_fail(Index *ix, char const *fmt, ...) __attribute__((format(printf, 2, 3)));
+#define CBELT_UNSAFE "text formatted into a buffer; what is too long is cut"
 internal void idx_fail(Index *ix, char const *fmt, ...) {
     if (ix->error.size) {
         return;
@@ -280,17 +289,20 @@ internal void idx_fail(Index *ix, char const *fmt, ...) {
     va_end(args);
     ix->error = Str8Copy(ix->arena, Str8(buf, Clamp(0, n, (int)sizeof(buf) - 1)));
 }
+#undef CBELT_UNSAFE
 
 String8 Idx_Error(Index *ix) {
     return ix->error;
 }
 
 void Idx_ClearError(Index *ix) {
-    ix->error = Str8(0, 0);
+    ix->error = (String8){ 0 };
 }
 
 /* ---- reading ---- */
 
+#define CBELT_UNSAFE                                                                                                   \
+    "strtod wants a text that ends in a 0; and a number that is read is a line where the format says so"
 internal f64 to_f64(String8 s) {
     char buf[64];
     usize n = Min(s.size, sizeof(buf) - 1);
@@ -298,6 +310,10 @@ internal f64 to_f64(String8 s) {
     buf[n] = 0;
     return strtod(buf, 0);
 }
+internal u32 to_line(String8 s) {
+    return (u32)Str8ToU64(s, 10);
+}
+#undef CBELT_UNSAFE
 
 void Idx_Parse(Index *ix, String8 text, String8 where) {
     u32 line_no = 0;
@@ -306,11 +322,13 @@ void Idx_Parse(Index *ix, String8 text, String8 where) {
     ArenaTemp tmp = ScratchGet(0, 0);
     u64 tmp_from = tmp.arena->pos;
     while (text.size) {
+#define CBELT_UNSAFE "of the line before nothing is needed any more"
         ArenaPopTo(tmp.arena, tmp_from);
+#undef CBELT_UNSAFE
         String8 line = Str8Eat(&text, '\n');
         line_no++;
         if (line.size && line.str[line.size - 1] == '\r')
-            line.size--;
+            line = Str8Chop(line, 1);
         if (!line.size)
             continue;
         /* most lines escape nothing: asked once of the line, not of each field */
@@ -340,11 +358,11 @@ void Idx_Parse(Index *ix, String8 text, String8 where) {
             break;
         }
         if (Str8Match(r, Str8Lit("n")) && nf >= 8) {
-            Idx_AddNode(ix, f[1], f[2], f[3], f[7], f[4], (u32)Str8ToU64(f[5], 10), (u32)Str8ToU64(f[6], 10));
+            Idx_AddNode(ix, f[1], f[2], f[3], f[7], f[4], to_line(f[5]), to_line(f[6]));
         } else if (Str8Match(r, Str8Lit("e")) && nf >= 6) {
             Idx_AddEdge(ix, f[1], f[2], f[3], (u32)Str8ToU64(f[4], 10), f[5]);
         } else if (Str8Match(r, Str8Lit("r")) && nf >= 7) {
-            Idx_AddRef(ix, f[1], f[2], (u32)Str8ToU64(f[3], 10), (u32)Str8ToU64(f[4], 10), f[5], f[6],
+            Idx_AddRef(ix, f[1], f[2], to_line(f[3]), (u32)Str8ToU64(f[4], 10), f[5], f[6],
                        nf > 7 && Str8FindByte(f[7], 'g') != STR8_NOT_FOUND);
         } else if (Str8Match(r, Str8Lit("a")) && nf >= 4) {
             Idx_AddAttr(ix, f[1], f[2], f[3]);
@@ -360,7 +378,8 @@ void Idx_Parse(Index *ix, String8 text, String8 where) {
             /* nan and inf are no place: one would spread to all that is laid out beside it, and be saved with them */
             if (!numbers)
                 continue;
-            Box *b = GrowStruct(ix->box_arena, Box);
+            PushCountedInPlace(ix->box_arena, ix->boxes, ix->box_count);
+            Box *b = &ix->boxes[ix->box_count - 1];
             b->id = Intern_Keep(&ix->strings, f[1]);
             b->x = at[0];
             b->y = at[1];
@@ -372,7 +391,6 @@ void Idx_Parse(Index *ix, String8 text, String8 where) {
              * gone through when the text is drawn */
             b->ncol = (u32)Min(Str8ToU64(f[7], 10), (u64)BOX_COLUMNS_MAX);
             b->colw = (u32)Min(Str8ToU64(f[8], 10), (u64)BOX_COLUMN_WIDTH_MAX);
-            ix->box_count++;
         } else if (r.size == 1 && (r.str[0] == 'n' || r.str[0] == 'e' || r.str[0] == 'a' || r.str[0] == 'l' ||
                                    r.str[0] == 'b' || r.str[0] == 'r')) {
             idx_fail(ix, "%.*s:%u: too few fields in `%.*s` record", Str8Expand(where), line_no, Str8Expand(r));
@@ -384,62 +402,65 @@ void Idx_Parse(Index *ix, String8 text, String8 where) {
 
 /* ---- an index held, and changed ---- */
 
+#define CBELT_UNSAFE "count ids, as the caller says"
+/* a mark at the number of each of these ids */
+internal IdxMarks ids_marked(Index *ix, Arena *arena, String8 const *ids, u32 count) {
+    /* all of them first, then the table: one that is new here has a number past those there were */
+    for (u32 i = 0; i < count; i++)
+        Intern_Id(&ix->strings, ids[i]);
+    IdxMarks marks = IdxMarksMake(arena, ix->strings.count + 1);
+    for (u32 i = 0; i < count; i++)
+        marks.v[Intern_Id(&ix->strings, ids[i])] = 1;
+    return marks;
+}
+#undef CBELT_UNSAFE
+
 void Idx_Drop(Index *ix, String8 const *ids, u32 count) {
     ArenaTemp t = ScratchGet(0, 0);
-    /* the ids first, then the table: one that is new here has a number past those there were */
-    u32 *gone_ids = PushArrayNoZero(t.arena, u32, count + 1);
-    for (u32 i = 0; i < count; i++)
-        gone_ids[i] = Intern_Id(&ix->strings, ids[i]);
-    u8 *gone = PushArray(t.arena, u8, ix->strings.count + 1);
-    for (u32 i = 0; i < count; i++)
-        gone[gone_ids[i]] = 1;
+    IdxMarks gone = ids_marked(ix, t.arena, ids, count);
 
     u32 kept = 0;
     for (u32 i = 0; i < ix->node_count; i++)
-        if (!gone[Intern_Id(&ix->strings, ix->nodes[i].id)])
+        if (!gone.v[Intern_Id(&ix->strings, ix->nodes[i].id)])
             ix->nodes[kept++] = ix->nodes[i];
-    ix->node_count = kept;
-    ArenaPopTo(ix->node_arena, kept * sizeof(Node));
+    CutCountedInPlace(ix->node_arena, ix->nodes, ix->node_count, kept);
     kept = 0;
     for (u32 i = 0; i < ix->edge_count; i++)
-        if (!gone[ix->edges[i].src_id])
+        if (!gone.v[ix->edges[i].src_id])
             ix->edges[kept++] = ix->edges[i];
-    ix->edge_count = kept;
-    ArenaPopTo(ix->edge_arena, kept * sizeof(Edge));
+    CutCountedInPlace(ix->edge_arena, ix->edges, ix->edge_count, kept);
     kept = 0;
     for (u32 i = 0; i < ix->ref_count; i++)
-        if (!gone[ix->refs[i].src_id])
+        if (!gone.v[ix->refs[i].src_id])
             ix->refs[kept++] = ix->refs[i];
-    ix->ref_count = kept;
-    ArenaPopTo(ix->ref_arena, kept * sizeof(Ref));
+    CutCountedInPlace(ix->ref_arena, ix->refs, ix->ref_count, kept);
     kept = 0;
     for (u32 i = 0; i < ix->attr_count; i++)
-        if (!gone[ix->attrs[i].id])
+        if (!gone.v[ix->attrs[i].id])
             ix->attrs[kept++] = ix->attrs[i];
-    ix->attr_count = kept;
-    ArenaPopTo(ix->attr_arena, kept * sizeof(Attr));
+    CutCountedInPlace(ix->attr_arena, ix->attrs, ix->attr_count, kept);
     kept = 0;
     for (u32 i = 0; i < ix->label_count; i++)
-        if (!gone[Intern_Id(&ix->strings, ix->labels[i].id)])
+        if (!gone.v[Intern_Id(&ix->strings, ix->labels[i].id)])
             ix->labels[kept++] = ix->labels[i];
-    ix->label_count = kept;
-    ArenaPopTo(ix->label_arena, kept * sizeof(Label));
+    CutCountedInPlace(ix->label_arena, ix->labels, ix->label_count, kept);
     kept = 0;
     for (u32 i = 0; i < ix->box_count; i++)
-        if (!gone[Intern_Id(&ix->strings, ix->boxes[i].id)])
+        if (!gone.v[Intern_Id(&ix->strings, ix->boxes[i].id)])
             ix->boxes[kept++] = ix->boxes[i];
-    ix->box_count = kept;
-    ArenaPopTo(ix->box_arena, kept * sizeof(Box));
+    CutCountedInPlace(ix->box_arena, ix->boxes, ix->box_count, kept);
     ScratchRelease(t);
 }
 
+#define CBELT_UNSAFE "each arena is copied as one block, and what pointed into the one points as far into the other"
 /* a string kept once, in the copy of the block they are all in */
 internal String8 moved(String8 s, u8 const *from, u8 *to) {
     return s.size ? Str8(to + (s.str - from), s.size) : s;
 }
 
-internal void copy_records(Arena *to, Arena *from) {
+internal void *copy_records(Arena *to, Arena *from) {
     MemCopy(ArenaPushPackedNoZero(to, from->pos, 8), from->base, from->pos);
+    return to->base;
 }
 
 void Idx_Copy(Index *ix, Index *from) {
@@ -449,18 +470,18 @@ void Idx_Copy(Index *ix, Index *from) {
     u8 *once_now = ix->strings.list ? ix->strings.text->base : 0;
     ix->error = Str8Copy(ix->arena, from->error);
 
-    copy_records(ix->node_arena, from->node_arena);
-    copy_records(ix->edge_arena, from->edge_arena);
-    copy_records(ix->attr_arena, from->attr_arena);
-    copy_records(ix->label_arena, from->label_arena);
-    copy_records(ix->box_arena, from->box_arena);
-    copy_records(ix->ref_arena, from->ref_arena);
     ix->node_count = from->node_count;
+    ix->nodes = (Node *)copy_records(ix->node_arena, from->node_arena);
     ix->edge_count = from->edge_count;
+    ix->edges = (Edge *)copy_records(ix->edge_arena, from->edge_arena);
     ix->attr_count = from->attr_count;
+    ix->attrs = (Attr *)copy_records(ix->attr_arena, from->attr_arena);
     ix->label_count = from->label_count;
+    ix->labels = (Label *)copy_records(ix->label_arena, from->label_arena);
     ix->box_count = from->box_count;
+    ix->boxes = (Box *)copy_records(ix->box_arena, from->box_arena);
     ix->ref_count = from->ref_count;
+    ix->refs = (Ref *)copy_records(ix->ref_arena, from->ref_arena);
     for (u32 i = 0; i < ix->node_count; i++) {
         Node *n = &ix->nodes[i];
         n->id = moved(n->id, once, once_now);
@@ -489,11 +510,12 @@ void Idx_Copy(Index *ix, Index *from) {
     for (u32 i = 0; i < ix->box_count; i++)
         ix->boxes[i].id = moved(ix->boxes[i].id, once, once_now);
 }
+#undef CBELT_UNSAFE
 
 Index *Idx_Bare(Index *from) {
     Index *ix = Idx_Make();
     Idx_Copy(ix, from);
-    ix->error = Str8(0, 0); /* told once */
+    ix->error = (String8){ 0 }; /* told once */
     u32 kept = 0;
     for (u32 i = 0; i < ix->node_count; i++) {
         Node n = ix->nodes[i], as_came = { 0 };
@@ -510,28 +532,23 @@ Index *Idx_Bare(Index *from) {
         u32 up = n.parent;
         while (up != NODE_NONE && from->nodes[up].added)
             up = from->nodes[up].parent;
-        as_came.parent_id = up == n.parent || up == NODE_NONE
-                                ? n.parent_id
-                                : moved(from->nodes[up].id, from->strings.text->base, ix->strings.text->base);
+        as_came.parent_id =
+            up == n.parent || up == NODE_NONE ? n.parent_id : Intern_Keep(&ix->strings, from->nodes[up].id);
         ix->nodes[kept++] = as_came;
     }
-    ix->node_count = kept;
-    ArenaPopTo(ix->node_arena, kept * sizeof(Node));
+    CutCountedInPlace(ix->node_arena, ix->nodes, ix->node_count, kept);
     kept = 0;
     for (u32 i = 0; i < ix->edge_count; i++)
         if (!ix->edges[i].added)
             ix->edges[kept++] = ix->edges[i];
-    ix->edge_count = kept;
-    ArenaPopTo(ix->edge_arena, kept * sizeof(Edge));
+    CutCountedInPlace(ix->edge_arena, ix->edges, ix->edge_count, kept);
     kept = 0;
     for (u32 i = 0; i < ix->attr_count; i++)
         if (!ix->attrs[i].added)
             ix->attrs[kept++] = ix->attrs[i];
-    ix->attr_count = kept;
-    ArenaPopTo(ix->attr_arena, kept * sizeof(Attr));
-    ix->label_count = ix->box_count = 0;
-    ArenaPopTo(ix->label_arena, 0);
-    ArenaPopTo(ix->box_arena, 0);
+    CutCountedInPlace(ix->attr_arena, ix->attrs, ix->attr_count, kept);
+    CutCountedInPlace(ix->label_arena, ix->labels, ix->label_count, 0);
+    CutCountedInPlace(ix->box_arena, ix->boxes, ix->box_count, 0);
     return ix;
 }
 
@@ -553,10 +570,12 @@ Index *Idx_Repack(Index *ix) {
         Idx_AddAttr(now, Idx_Id(ix, ix->attrs[i].id), ix->attrs[i].key, ix->attrs[i].value);
     for (u32 i = 0; i < ix->label_count; i++)
         Idx_AddLabel(now, ix->labels[i].id, ix->labels[i].hash, ix->labels[i].text);
-    copy_records(now->box_arena, ix->box_arena);
-    now->box_count = ix->box_count;
-    for (u32 i = 0; i < now->box_count; i++)
-        now->boxes[i].id = Intern_Keep(&now->strings, ix->boxes[i].id);
+    for (u32 i = 0; i < ix->box_count; i++) {
+        Box b = ix->boxes[i];
+        String8 id = Intern_Keep(&now->strings, b.id);
+        PushCountedInPlace(now->box_arena, now->boxes, now->box_count);
+        now->boxes[i] = (Box){ id, b.x, b.y, b.w, b.h, b.head, b.ncol, b.colw };
+    }
     now->error = Str8Copy(now->arena, ix->error);
     Idx_Release(ix);
     return now;
@@ -646,7 +665,7 @@ void Idx_LinkLabels(Index *ix) {
     /* labels: one written for this version of the node wins */
     Sort(ix->labels, ix->label_count, sizeof(Label), cmp_label, 0);
     for (u32 i = 0; i < ix->node_count; i++) {
-        ix->nodes[i].label = Str8(0, 0);
+        ix->nodes[i].label = (String8){ 0 };
         ix->nodes[i].label_stale = b_false;
     }
     u32 orphans = 0;
@@ -692,14 +711,13 @@ internal void index_nodes(Index *ix) {
         }
         ix->nodes[kept++] = ix->nodes[i];
     }
-    ix->node_count = kept;
-    ArenaPopTo(ix->node_arena,
-               (usize)ix->node_count * sizeof(Node)); /* what is added after this goes where the array now ends */
+    /* what is added after this goes where the array now ends */
+    CutCountedInPlace(ix->node_arena, ix->nodes, ix->node_count, kept);
 
-    ix->table_size = 16;
-    while (ix->table_size < ix->node_count * 2)
-        ix->table_size *= 2;
-    ix->table = PushArrayNoZero(ix->arena, u32, ix->table_size);
+    u32 size = 16;
+    while (size < ix->node_count * 2)
+        size *= 2;
+    MakeCounted(ix->arena, ix->table, ix->table_size, size);
     for (u32 i = 0; i < ix->table_size; i++)
         ix->table[i] = NODE_NONE;
     for (u32 i = 0; i < ix->node_count; i++) {
@@ -709,9 +727,8 @@ internal void index_nodes(Index *ix) {
         ix->table[at] = i;
     }
     /* and by the number of its id: edges, mentions and attributes give their ends so */
-    ix->node_of_id_count = ix->strings.count;
-    ix->node_of_id = PushArrayNoZero(ix->arena, u32, ix->node_of_id_count + 1);
-    for (u32 k = 0; k <= ix->node_of_id_count; k++)
+    MakeCounted(ix->arena, ix->node_of_id, ix->node_of_id_count, ix->strings.count);
+    for (u32 k = 0; k < ix->node_of_id_count; k++)
         ix->node_of_id[k] = NODE_NONE;
     for (u32 i = 0; i < ix->node_count; i++) {
         u32 id = Intern_Id(&ix->strings, ix->nodes[i].id);
@@ -763,7 +780,7 @@ internal void apply_groups(Index *ix) {
             exists = Str8Match(ix->nodes[k].id, gid);
         String8 parent_id = parent->id;
         if (!exists)
-            Idx_AddNode(ix, gid, parent_id, Str8Lit("group"), a->value, Str8(0, 0), 0, 0);
+            Idx_AddNode(ix, gid, parent_id, Str8Lit("group"), a->value, (String8){ 0 }, 0, 0);
         ix->nodes[at].parent_id = gid; /* (Idx_AddNode does not move the array) */
         any = b_true;
     }
@@ -778,9 +795,11 @@ void Idx_LinkAttrs(Index *ix) {
     u32 known = 0;
     for (u32 i = 0; i < ix->attr_count; i++) {
         Attr a = ix->attrs[i];
-        a.node = Idx_FindId(ix, a.id);
-        if (a.node != NODE_NONE)
-            ix->attrs[known++] = a;
+        u32 node = Idx_FindId(ix, a.id);
+        if (node == NODE_NONE)
+            continue;
+        a.node = node;
+        ix->attrs[known++] = a;
     }
     Sort(ix->attrs, known, sizeof(Attr), cmp_attr, 0);
     u32 out = 0;
@@ -809,13 +828,12 @@ void Idx_LinkAttrs(Index *ix) {
         if (a.node == ix->root && Str8Match(a.key, Str8Lit("view")))
             ix->interface = Str8Match(a.value, Str8Lit("interface"));
     }
-    ix->attr_count = out;
-    ArenaPopTo(ix->attr_arena,
-               (usize)ix->attr_count * sizeof(Attr)); /* what is added after this goes where the array now ends */
+    /* what is added after this goes where the array now ends */
+    CutCountedInPlace(ix->attr_arena, ix->attrs, ix->attr_count, out);
 }
 
 /* each node's children, from the parents given (in id order) */
-internal void link_children(Index *ix, u32 const *parent) {
+internal void link_children(Index *ix, IdxParents parent) {
     for (u32 i = 0; i < ix->node_count; i++) {
         Node *n = &ix->nodes[i];
         n->parent = n->first_child = n->last_child = n->next_sibling = NODE_NONE;
@@ -823,7 +841,7 @@ internal void link_children(Index *ix, u32 const *parent) {
         n->depth = 0;
     }
     for (u32 i = 0; i < ix->node_count; i++) {
-        u32 p = parent[i];
+        u32 p = parent.v[i];
         if (p == NODE_NONE) {
             continue;
         }
@@ -840,17 +858,19 @@ internal void link_children(Index *ix, u32 const *parent) {
 }
 
 /* each node's depth, from the root down; how many nodes the root reaches */
-internal u32 link_depths(Index *ix, u8 *reached) {
+internal IdxNodes pre_order(Index *ix, Arena *arena);
+internal u32 link_depths(Index *ix, IdxMarks reached) {
     ArenaTemp scratch = ScratchGet(&ix->arena, 1);
-    u32 *order = Idx_PreOrder(ix, scratch.arena);
-    u32 count = 0;
-    for (u32 k = 0; k < ix->node_count && order[k] != NODE_NONE; k++, count++) {
-        Node *n = &ix->nodes[order[k]];
-        reached[order[k]] = 1;
+    IdxNodes order = pre_order(ix, scratch.arena);
+    for (u32 k = 0; k < order.count; k++) {
+        u32 at = order.v[k];
+        Node *n = &ix->nodes[at];
+        reached.v[at] = 1;
         if (n->parent != NODE_NONE) {
             n->depth = ix->nodes[n->parent].depth + 1;
         }
     }
+    u32 count = (u32)order.count;
     ScratchRelease(scratch);
     return count;
 }
@@ -865,47 +885,45 @@ internal void link_tree(Index *ix) {
         return;
     }
     ArenaTemp scratch = ScratchGet(&ix->arena, 1);
-    u32 *parent = PushArrayNoZero(scratch.arena, u32, ix->node_count + 1);
-    for (u32 i = 0; i < ix->node_count && ix->root == NODE_NONE; i++) {
-        if (!ix->nodes[i].parent_id.size) {
-            ix->root = i;
-        }
-    }
-    if (ix->root == NODE_NONE) {
+    IdxParents parent = IdxParentsMakeNoZero(scratch.arena, ix->node_count);
+    u32 root = 0;
+    while (root < ix->node_count && ix->nodes[root].parent_id.size)
+        root++;
+    if (root == ix->node_count) {
         idx_fail(ix, "no root node (a node with an empty parent)");
-        ix->root = 0;
+        root = 0;
     }
+    ix->root = root;
     for (u32 i = 0; i < ix->node_count; i++) {
         Node *n = &ix->nodes[i];
-        parent[i] = NODE_NONE;
-        if (i == ix->root) {
+        parent.v[i] = NODE_NONE;
+        if (i == root) {
             continue;
         }
         if (!n->parent_id.size) {
-            idx_fail(ix, "two root nodes: %.*s and %.*s", Str8Expand(ix->nodes[ix->root].id), Str8Expand(n->id));
-            parent[i] = ix->root;
+            idx_fail(ix, "two root nodes: %.*s and %.*s", Str8Expand(ix->nodes[root].id), Str8Expand(n->id));
+            parent.v[i] = root;
             continue;
         }
         u32 p = Idx_Find(ix, n->parent_id);
         if (p == NODE_NONE || p == i) {
             idx_fail(ix, "node %.*s: parent %.*s does not exist", Str8Expand(n->id), Str8Expand(n->parent_id));
-            p = ix->root;
+            p = root;
         }
-        parent[i] = p;
+        parent.v[i] = p;
     }
     link_children(ix, parent);
 
     /* a ring of parents is not reached from the root: each of its nodes goes under the root */
-    u8 *reached = PushArray(scratch.arena, u8, ix->node_count + 1);
+    IdxMarks reached = IdxMarksMake(scratch.arena, ix->node_count);
     if (link_depths(ix, reached) != ix->node_count) {
         idx_fail(ix, "the nodes do not form one tree (a cycle of parents)");
         for (u32 i = 0; i < ix->node_count; i++) {
-            if (!reached[i]) {
-                parent[i] = ix->root;
+            if (!reached.v[i]) {
+                parent.v[i] = root;
             }
         }
         link_children(ix, parent);
-        MemZero(reached, ix->node_count);
         link_depths(ix, reached);
     }
     ScratchRelease(scratch);
@@ -923,11 +941,9 @@ void Idx_Link(Index *ix) {
      * first, so a group in a group is made from its inner group's hash as
      * it now is (not as it was read) */
     ArenaTemp order_scratch = ScratchGet(&ix->arena, 1);
-    u32 *order = Idx_PreOrder(ix, order_scratch.arena);
-    for (u32 k = ix->node_count; k-- > 0;) {
-        if (order[k] == NODE_NONE)
-            continue;
-        Node *n = &ix->nodes[order[k]];
+    IdxNodes order = pre_order(ix, order_scratch.arena);
+    for (usize k = order.count; k-- > 0;) {
+        Node *n = &ix->nodes[order.v[k]];
         if (n->kind_id != Kind_Group)
             continue;
         HashCtx ctx;
@@ -950,17 +966,18 @@ void Idx_Link(Index *ix) {
     u32 dropped = 0;
     for (u32 i = 0; i < ix->edge_count; i++) {
         Edge e = ix->edges[i];
-        e.src = Idx_FindId(ix, e.src_id);
-        e.dst = Idx_FindId(ix, e.dst_id);
-        if (e.src == NODE_NONE || e.dst == NODE_NONE) {
+        u32 src = Idx_FindId(ix, e.src_id), dst = Idx_FindId(ix, e.dst_id);
+        if (src == NODE_NONE || dst == NODE_NONE) {
             /* LOPAN_DEBUG: the first few by name, for tracing where they came from */
             if (dropped < 3 && OS_Env("LOPAN_DEBUG").size)
                 OS_EPrintF("dropped edge %.*s -> %.*s (%s missing)\n", Str8Expand(Intern_Str(&ix->strings, e.src_id)),
                            Str8Expand(Intern_Str(&ix->strings, e.dst_id)),
-                           e.src == NODE_NONE ? "its source" : "its target");
+                           src == NODE_NONE ? "its source" : "its target");
             dropped++;
             continue;
         }
+        e.src = src;
+        e.dst = dst;
         ix->edges[kept++] = e;
     }
     if (dropped && (!ix->open_edges || OS_Env("LOPAN_DEBUG").size))
@@ -968,25 +985,24 @@ void Idx_Link(Index *ix) {
     {
         /* each type's rank among the types there are, by name */
         ArenaTemp tt = ScratchGet(&ix->arena, 1);
-        String8 *types = PushArrayNoZero(tt.arena, String8, kept + 1);
-        u32 type_count = 0;
+        IdxTextArray types = { 0 };
         for (u32 i = 0; i < kept; i++) {
             Edge *e = &ix->edges[i];
-            if (type_count && Str8Match(types[type_count - 1], e->type))
+            if (types.count && Str8Match(types.v[types.count - 1], e->type))
                 continue; /* edges come in runs of one type */
-            u32 t = 0;
-            while (t < type_count && !Str8Match(types[t], e->type))
+            usize t = 0;
+            while (t < types.count && !Str8Match(types.v[t], e->type))
                 t++;
-            if (t == type_count)
-                types[type_count++] = e->type;
+            if (t == types.count)
+                IdxTextArrayPush(tt.arena, &types, e->type);
         }
-        Sort(types, type_count, sizeof(String8), cmp_str8, 0);
+        Sort(types.v, types.count, sizeof(String8), cmp_str8, 0);
         for (u32 i = 0; i < kept; i++) {
             Edge *e = &ix->edges[i];
-            u32 lo = 0, hi = type_count;
+            u32 lo = 0, hi = (u32)types.count;
             while (lo < hi) {
                 u32 mid = (lo + hi) / 2;
-                if (Str8Cmp(types[mid], e->type) < 0)
+                if (Str8Cmp(types.v[mid], e->type) < 0)
                     lo = mid + 1;
                 else
                     hi = mid;
@@ -1004,23 +1020,22 @@ void Idx_Link(Index *ix) {
         }
         ix->edges[out++] = ix->edges[i];
     }
-    ix->edge_count = out;
-    ArenaPopTo(ix->edge_arena,
-               (usize)ix->edge_count * sizeof(Edge)); /* what is added after this goes where the array now ends */
+    /* what is added after this goes where the array now ends */
+    CutCountedInPlace(ix->edge_arena, ix->edges, ix->edge_count, out);
 
     /* mentions: by the file position they are written at */
     kept = 0;
     for (u32 i = 0; i < ix->ref_count; i++) {
         Ref r = ix->refs[i];
-        r.src = Idx_FindId(ix, r.src_id);
-        r.dst = Idx_FindId(ix, r.dst_id);
-        if (r.src == NODE_NONE || r.dst == NODE_NONE)
+        u32 src = Idx_FindId(ix, r.src_id), dst = Idx_FindId(ix, r.dst_id);
+        if (src == NODE_NONE || dst == NODE_NONE)
             continue;
+        r.src = src;
+        r.dst = dst;
         ix->refs[kept++] = r;
     }
-    ix->ref_count = kept;
-    ArenaPopTo(ix->ref_arena,
-               (usize)ix->ref_count * sizeof(Ref)); /* what is added after this goes where the array now ends */
+    /* what is added after this goes where the array now ends */
+    CutCountedInPlace(ix->ref_arena, ix->refs, ix->ref_count, kept);
     Sort(ix->refs, ix->ref_count, sizeof(Ref), cmp_ref, 0);
 
     Idx_LinkAttrs(ix);
@@ -1044,10 +1059,10 @@ void Idx_Link(Index *ix) {
         n->colw = b->colw;
     }
     /* given to the nodes, the records are done with: linking again must not put back a box the layout has since moved */
-    ix->box_count = 0;
-    ArenaClear(ix->box_arena);
+    CutCountedInPlace(ix->box_arena, ix->boxes, ix->box_count, 0);
 }
 
+#define CBELT_UNSAFE "what is deeper than something has a parent, and two of one depth meet at the root at last"
 u32 Idx_PartWays(Index *ix, u32 a, u32 b, u32 *under_a, u32 *under_b) {
     u32 pa = NODE_NONE, pb = NODE_NONE;
     while (ix->nodes[a].depth > ix->nodes[b].depth) {
@@ -1068,18 +1083,16 @@ u32 Idx_PartWays(Index *ix, u32 a, u32 b, u32 *under_a, u32 *under_b) {
     *under_b = pb;
     return a;
 }
+#undef CBELT_UNSAFE
 
-u32 *Idx_PreOrder(Index *ix, Arena *arena) {
-    u32 *order = PushArrayNoZero(arena, u32, ix->node_count + 1);
-    for (u32 i = 0; i <= ix->node_count; i++)
-        order[i] = NODE_NONE;
-    if (ix->root == NODE_NONE)
-        return order;
+/* the nodes the root reaches, those that hold others first (there is room for one more than there are nodes) */
+internal IdxNodes pre_order(Index *ix, Arena *arena) {
+    IdxNodes order = IdxNodesMakeNoZero(arena, (usize)ix->node_count + 1);
     u32 count = 0, at = ix->root;
     /* walk without a stack: down to the first child, else to the next
      * sibling of the nearest ancestor that has one */
     while (at != NODE_NONE && count < ix->node_count) {
-        order[count++] = at;
+        order.v[count++] = at;
         Node *n = &ix->nodes[at];
         if (n->first_child != NODE_NONE) {
             at = n->first_child;
@@ -1090,8 +1103,18 @@ u32 *Idx_PreOrder(Index *ix, Arena *arena) {
         if (at != NODE_NONE)
             at = ix->nodes[at].next_sibling;
     }
-    return order;
+    return IdxNodesSub(order, 0, count);
 }
+
+#define CBELT_UNSAFE "pre_order made room for one more than there are nodes"
+u32 *Idx_PreOrder(Index *ix, Arena *arena) {
+    IdxNodes order = pre_order(ix, arena);
+    u32 *all = order.v;
+    for (usize i = order.count; i <= ix->node_count; i++)
+        all[i] = NODE_NONE;
+    return all;
+}
+#undef CBELT_UNSAFE
 
 String8 Idx_Attr(Index *ix, u32 node, String8 key) {
     u32 lo = 0, hi = ix->attr_count;
@@ -1106,7 +1129,7 @@ String8 Idx_Attr(Index *ix, u32 node, String8 key) {
     }
     if (lo < ix->attr_count && ix->attrs[lo].node == node && Str8Match(ix->attrs[lo].key, key))
         return ix->attrs[lo].value;
-    return Str8(0, 0);
+    return (String8){ 0 };
 }
 
 internal b32 is_in(Index *ix, u32 at, u32 node) {
@@ -1137,9 +1160,10 @@ b32 Idx_IsLayer(Index *ix, String8 name) {
     if (ix->root == NODE_NONE || name.size > 100)
         return b_false;
     u8 buf[128];
-    MemCopy(buf, "layer:", 6);
-    MemCopy(buf + 6, name.str, name.size);
-    return Idx_Attr(ix, ix->root, Str8(buf, 6 + name.size)).size != 0;
+    String8 lead = Str8Lit("layer:"), key = Str8Of(buf);
+    Str8Put(key, 0, lead);
+    Str8Put(key, lead.size, name);
+    return Idx_Attr(ix, ix->root, Str8Prefix(key, lead.size + name.size)).size != 0;
 }
 
 /* ---- writing ---- */
@@ -1167,6 +1191,7 @@ internal b32 part_row(IdxAt *at, u32 list, u32 count, Out *o, u64 end) {
     return o->arena->pos < end;
 }
 
+#define CBELT_UNSAFE "two numbers and three tabs have room in 32 bytes"
 /* two numbers, each between tabs: without printf, as a big index has millions of them */
 internal void write_numbers(Out *o, u32 a, u32 b) {
     u8 buf[32], *p = buf;
@@ -1177,14 +1202,26 @@ internal void write_numbers(Out *o, u32 a, u32 b) {
     *p++ = '\t';
     OutStr(o, Str8(buf, p - buf));
 }
+#undef CBELT_UNSAFE
+
+#define CBELT_UNSAFE "a byte, and a row, for each node"
+/* of: whose records are written; 0: all */
+internal b32 left_out(u8 const *of, u32 node) {
+    return of && !of[node];
+}
+/* in the lists that have a row for each node */
+internal u32 node_of_row(IdxAt const *at) {
+    return at->row;
+}
+#undef CBELT_UNSAFE
 
 b32 Idx_WritePart(Index *ix, Out *o, u32 what, u8 const *of, IdxAt *at, u64 most) {
     u64 end = most ? o->arena->pos + most : ~(u64)0;
     OutStr(o, Str8Lit("lopan\t1\n"));
     for (; part_row(at, Part_Nodes, what & Idx_Nodes ? ix->node_count : 0, o, end); at->row++) {
-        u32 i = at->row;
+        u32 i = node_of_row(at);
         Node *n = &ix->nodes[i];
-        if (of && !of[i])
+        if (left_out(of, i))
             continue;
         OutStr(o, Str8Lit("n\t"));
         OutField(o, n->id);
@@ -1201,7 +1238,7 @@ b32 Idx_WritePart(Index *ix, Out *o, u32 what, u8 const *of, IdxAt *at, u64 most
     for (; part_row(at, Part_Attrs, what & Idx_Attrs ? ix->attr_count : 0, o, end); at->row++) {
         u32 i = at->row;
         Attr *a = &ix->attrs[i];
-        if (of && !of[a->node])
+        if (left_out(of, a->node))
             continue;
         OutStr(o, Str8Lit("a\t"));
         OutField(o, Idx_Id(ix, a->id));
@@ -1214,7 +1251,7 @@ b32 Idx_WritePart(Index *ix, Out *o, u32 what, u8 const *of, IdxAt *at, u64 most
     for (; part_row(at, Part_Edges, what & Idx_Edges ? ix->edge_count : 0, o, end); at->row++) {
         u32 i = at->row;
         Edge *e = &ix->edges[i];
-        if (of && !of[e->src])
+        if (left_out(of, e->src))
             continue;
         OutStr(o, Str8Lit("e\t"));
         OutField(o, e->type);
@@ -1231,7 +1268,7 @@ b32 Idx_WritePart(Index *ix, Out *o, u32 what, u8 const *of, IdxAt *at, u64 most
     for (; part_row(at, Part_Refs, what & Idx_Refs ? ix->ref_count : 0, o, end); at->row++) {
         u32 i = at->row;
         Ref *r = &ix->refs[i];
-        if (of && !of[r->src])
+        if (left_out(of, r->src))
             continue;
         OutStr(o, Str8Lit("r\t"));
         OutField(o, r->type);
@@ -1257,9 +1294,9 @@ b32 Idx_WritePart(Index *ix, Out *o, u32 what, u8 const *of, IdxAt *at, u64 most
         OutStr(o, Str8Lit("\n"));
     }
     for (; part_row(at, Part_Boxes, what & Idx_Boxes ? ix->node_count : 0, o, end); at->row++) {
-        u32 i = at->row;
+        u32 i = node_of_row(at);
         Node *n = &ix->nodes[i];
-        if (!n->has_box || (of && !of[i]))
+        if (!n->has_box || left_out(of, i))
             continue;
         OutStr(o, Str8Lit("b\t"));
         OutField(o, n->id);
@@ -1277,6 +1314,7 @@ b32 Idx_WritePart(Index *ix, Out *o, u32 what, u8 const *of, IdxAt *at, u64 most
     return at->list == Part_End;
 }
 
+#define CBELT_UNSAFE "memory given back to the system, by its place and size"
 void Idx_Spare(Index *ix, IdxAt const *at) {
     struct {
         u32 list, count;
@@ -1292,6 +1330,7 @@ void Idx_Spare(Index *ix, IdxAt const *at) {
             OS_MemSpare(lists[i].rows, rows * lists[i].size);
     }
 }
+#undef CBELT_UNSAFE
 
 void Idx_WriteOf(Index *ix, Out *o, u32 what, u8 const *of) {
     IdxAt at = { 0 };

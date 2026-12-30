@@ -266,12 +266,20 @@ static void test_index_held(Arena *arena) {
     CHECK(parts > 3 && !Idx_Error(joined).size);
     CHECK(Str8Match(linked_text(arena, joined), want));
 
+    /* records taken off the end by the count alone: the next goes where they were, and none is lost */
+    Index *cut = Idx_Make();
+    Idx_AddAttr(cut, Str8Lit("a"), Str8Lit("one"), Str8Lit("1"));
+    Idx_AddAttr(cut, Str8Lit("a"), Str8Lit("two"), Str8Lit("2"));
+    cut->attr_count = 1;
+    Idx_AddAttr(cut, Str8Lit("a"), Str8Lit("three"), Str8Lit("3"));
+    CHECK(cut->attr_count == 2 && Str8Match(cut->attrs[1].key, Str8Lit("three")));
+
     /* with nothing left in it */
     String8 all[] = { Str8Lit("."), Str8Lit("a"), Str8Lit("b\tc"), Str8Lit("new") };
     Idx_Drop(held, all, ArrayCount(all));
     CHECK(!held->node_count && !held->edge_count && !held->ref_count && !held->attr_count && !held->label_count &&
           !held->box_count);
-    Index *each[] = { held, whole, from_text, copy, after, packed, joined };
+    Index *each[] = { held, whole, from_text, copy, after, packed, joined, cut };
     for (u32 i = 0; i < ArrayCount(each); i++)
         Idx_Release(each[i]);
 }
@@ -416,6 +424,12 @@ static void test_inbox(Arena *arena) {
 
 /* what is printed comes whole, however long: at the buffer's size, one before and one after, and far beyond it */
 static void test_out_long(Arena *arena) {
+    /* a JSON string: what has to be escaped is, UTF-8 passes, a byte that is none is a ? */
+    Out json = OutMake();
+    OutJson(&json, Str8Lit("a\"\\\n\t\a<\x7f\xc3\xa9\xff"));
+    CHECK(Str8Match(OutString(&json), Str8Lit("\"a\\\"\\\\\\n\\t\\u0007\\u003c\\u007f\xc3\xa9?\"")));
+    ArenaRelease(json.arena);
+
     u8 *a = PushArrayNoZero(arena, u8, 100000);
     memset(a, 'a', 100000);
     u32 sizes[] = { 0, 509, 510, 511, 512, 513, 100000 };

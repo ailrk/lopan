@@ -138,23 +138,24 @@ typedef struct {
     b32 adding;  /* what is added from now on is lopan's own and not its source's (layers, groups, labels): Idx_Bare */
     u64 version; /* of its source's index (Proj_IndexNew); 0: not known */
     String8 error; /* the first thing wrong in what was read or linked (Idx_Error) */
-    u32 *node_of_id;
-    u32 node_of_id_count; /* a node by the number of its id in strings (Idx_FindId) */
+    u32 node_of_id_count;
+    u32 *node_of_id COUNTED(node_of_id_count); /* a node by the number of its id in strings (Idx_FindId) */
+    /* the records, each kind in an arena of its own, where they grow in place: none ever moves */
     Arena *node_arena, *edge_arena, *attr_arena, *label_arena, *box_arena, *ref_arena;
-    Node *nodes;
     u32 node_count;
-    Edge *edges;
+    Node *nodes COUNTED(node_count);
     u32 edge_count;
-    Ref *refs;
+    Edge *edges COUNTED(edge_count);
     u32 ref_count;
-    Attr *attrs;
+    Ref *refs COUNTED(ref_count);
     u32 attr_count;
-    Label *labels;
+    Attr *attrs COUNTED(attr_count);
     u32 label_count;
-    Box *boxes;
+    Label *labels COUNTED(label_count);
     u32 box_count;
-    u32 *table;
-    u32 table_size; /* id -> node */
+    Box *boxes COUNTED(box_count);
+    u32 table_size;
+    u32 *table COUNTED(table_size); /* id -> node */
     u32 root;
     /* ids, a line each, of nodes that only came into sight in this index (a
      * remote's delta: shown): no change, so no glow; empty for most */

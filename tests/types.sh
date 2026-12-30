@@ -5,7 +5,7 @@
 set -eu
 cd "$(dirname "$0")/.."
 files="src/base_hash.c src/base_intern.c src/base_sort.c src/base_string.c src/os_posix.c
-src/lopan_settings.c src/lopan_table.c src/lopan_wire.c"
+src/lopan_index.c src/lopan_settings.c src/lopan_table.c src/lopan_wire.c"
 
 lint=${CBELT_LINT:-cbelt}
 if ! command -v "$lint" >/dev/null 2>&1; then
