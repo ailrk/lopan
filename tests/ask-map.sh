@@ -334,7 +334,7 @@ if [ -r /proc/self/cmdline ]; then
     "$app" "$t/shop" --with "$source" --size 1300x860 --script "older; refresh; type i; state" 2> "$t/err" > "$t/said"
     got="$(sed -n "s|^sessions |can |p; s|^chat_pale .*/\([a-z]*\): |\1: |p" "$t/said" | grep "^can\|^plain\|^flagged\|^older" | tr "\n" ";")"
     check "not set up Claude can't be written to, and one of an older lopan is there with its folder (got: $got)" \
-        '[ "$got" = "can 1;plain: connect it with \`lopan-agent setup claude\`;older: Started with an older lopan: start them again;" ]'
+        '[ "$got" = "can 1;plain: not set up yet: see below;older: Started with an older lopan: start them again;" ]'
     "$app" "$t/shop" --with "$source" --size 1300x860 --script "refresh; type i; state" 2> "$t/err" > "$t/said"
     check "a window that a script drives doesn't look for the older by itself" '! grep -q "^chat_pale.*older" "$t/said"'
     touch "$t/enough"

@@ -1047,9 +1047,12 @@ internal u32 chat_rows(View *v, Arena *arena, f32 w, ChatRow *rows) {
     }
     if (chat_on(v))
         ROW(ChatRow_None, c->count, Str8(0, 0), 26);
-    if (c->pale_count || c->other_count)
-        ROW(ChatRow_Heading, 0, TR("Can't be written to"), 26);
     ChatSession *pale = c->all + c->count;
+    u32 older = 0;
+    for (u32 k = 0; k < c->pale_count; k++)
+        older += pale[k].older;
+    if (c->pale_count > older || c->other_count)
+        ROW(ChatRow_Heading, 0, TR("Can't be written to"), 26);
     for (u32 k = 0; k < c->pale_count; k++)
         if (!pale[k].older)
             ROW(ChatRow_Pale, c->count + k, Str8(0, 0), 40);
@@ -1058,14 +1061,26 @@ internal u32 chat_rows(View *v, Arena *arena, f32 w, ChatRow *rows) {
             Str8F(arena, TRF("%.*s: can't be written to from here"),
                   Str8Expand(Str8(c->others[k].name, c->others[k].name_len))),
             20);
-    for (u32 k = 0, before = 0; k < c->pale_count; k++) /* (often many: a line each) */
-        if (pale[k].older) {
-            if (!before++)
-                ROW(ChatRow_Heading, 0, Str8(pale[k].why_not, pale[k].why_len), 26);
-            String8 folder;
-            folder_fit(v, U(v, 11.5f), Str8(pale[k].folder, pale[k].folder_len), w - U(v, 40), &folder, arena);
-            ROW(ChatRow_Said, 0, Str8Cat2(arena, Str8Lit("    "), folder), 18);
-        }
+    for (u32 k = 0, before = 0; k < c->pale_count; k++) { /* (often many: a line for each folder) */
+        if (!pale[k].older)
+            continue;
+        if (!before++)
+            ROW(ChatRow_Heading, 0, Str8(pale[k].why_not, pale[k].why_len), 26);
+        String8 folder = Str8(pale[k].folder, pale[k].folder_len);
+        u32 same = 0, first = NONE;
+        for (u32 j = 0; j < c->pale_count; j++)
+            if (pale[j].older && Str8Match(folder, Str8(pale[j].folder, pale[j].folder_len))) {
+                first = Min(first, j);
+                same++;
+            }
+        if (first != k)
+            continue;
+        folder_fit(v, U(v, 11.5f), folder, w - U(v, same > 1 ? 70 : 40), &folder, arena);
+        ROW(ChatRow_Said, 0,
+            same > 1 ? Str8F(arena, "    %.*s  \xc3\x97 %u", Str8Expand(folder), same)
+                     : Str8Cat2(arena, Str8Lit("    "), folder),
+            18);
+    }
     if (c->left_out)
         ROW(ChatRow_Said, 0, Str8F(arena, TRF("%u more run, too many for this list"), c->left_out), 20);
     /* what to do, then; or where one looks for a session that isn't here */

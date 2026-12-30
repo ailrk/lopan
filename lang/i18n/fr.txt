@@ -489,7 +489,7 @@ No agent's session runs that lopan knows of	lopan ne voit aucune session d'agent
 Sessions in other folders	Sessions dans d'autres dossiers
 Claude Code needs `lopan-agent setup claude`, once.	Claude Code a besoin de `lopan-agent setup claude`, une fois.
 A session that was open before that, or before lopan was updated: start it again.	Une session ouverte avant cela, ou avant une mise à jour de lopan : relancez-la.
-connect it with `lopan-agent setup claude`	à connecter avec `lopan-agent setup claude`
+not set up yet: see below	pas encore configurée : voir plus bas
 Started with an older lopan: start them again	Lancées avec un lopan plus ancien : relancez-les
 Is one missing?	Il en manque une ?
 %u more run, too many for this list	%u autres sont en cours, trop pour cette liste

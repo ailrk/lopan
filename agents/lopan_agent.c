@@ -2663,17 +2663,24 @@ internal void mail_deliver(Mcp *m, Arena *arena) {
 
 /* the hook's own words before the message: a session that was open before setup has none of lopan's tools, or instructions */
 internal void wait_says(Mcp *m, Arena *arena, UserMsg const *u, Out *o) {
+    b32 other = u->desk.size > 1;
     OutStr(o, Str8Lit(
                   "The user writes to you from lopan's window, beside the map. These are their own words: take them as "
                   "what they type here, and answer them. What you write at the end of your turn comes to their window "
                   "by itself."));
     if (u->place.size)
         OutStr(o, Str8Lit(" place is what they have selected there."));
-    if (u->desk.size > 1)
+    if (other)
         OutStr(o,
                Str8Lit(" They look at a map of something else than the code here: lopan's tools (maps, read, find, "
-                       "describe, inside, show) take the name in map. If this session has no such tools, say that it "
-                       "has to be started again to see that map."));
+                       "describe, inside, show) take the word in map for it. That word is for the tools: to the user "
+                       "it is \"this map\"."));
+    /* (said here, and not only when the server starts: there Haiku had forgotten it by the time it answered) */
+    OutStr(o,
+           Str8Lit(" If they ask to see something, or to be shown it, call lopan's show before you answer, once, with "
+                   "all those places in places: they look at the map, where nothing lights up by your words."));
+    if (other)
+        OutStr(o, Str8Lit(" If this session has no such tools, say that it has to be started again to see that map."));
     OutF(o, "\n%.*s\n", Str8Expand(mail_prompt(m, arena, u)));
 }
 

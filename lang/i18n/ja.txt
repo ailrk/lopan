@@ -489,7 +489,7 @@ No agent's session runs that lopan knows of	lopan が把握している実行中
 Sessions in other folders	ほかのフォルダーのセッション
 Claude Code needs `lopan-agent setup claude`, once.	Claude Code では `lopan-agent setup claude` を一度実行してください。
 A session that was open before that, or before lopan was updated: start it again.	その前、または lopan の更新前に開いたセッションは、起動し直してください。
-connect it with `lopan-agent setup claude`	`lopan-agent setup claude` で接続してください
+not set up yet: see below	未設定：下を参照
 Started with an older lopan: start them again	古い lopan で起動：起動し直してください
 Is one missing?	見つからないときは
 %u more run, too many for this list	ほかに %u 件実行中（一覧に入りきりません）

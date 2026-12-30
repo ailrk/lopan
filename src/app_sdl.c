@@ -575,7 +575,7 @@ internal void read_sessions(App *a, b32 look) {
         else if (s->can == Session_OtherLopan)
             s->why_not = TR("runs with another version of lopan: start it again");
         else if (s->can == Session_NotSetUp)
-            s->why_not = TR("connect it with `lopan-agent setup claude`");
+            s->why_not = TR("not set up yet: see below");
         else if (s->can == Session_Older)
             s->why_not = TR("Started with an older lopan: start them again");
     }
