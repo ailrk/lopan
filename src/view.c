@@ -2301,6 +2301,17 @@ internal void camera_set(View *v, f64 s, f64 cx, f64 cy) {
     v->oy = v->H / 2 - cy * s;
 }
 
+/* as near as one can zoom */
+internal f64 nearest_scale(View *v) {
+    return 40 * v->ui;
+}
+
+/* all of the map, or of the ring, just fills the window */
+internal f64 whole_scale(View *v) {
+    Box64 b = whole_box(v);
+    return Min(v->W / Max(b.w, 1.0), v->H / Max(b.h, 1.0));
+}
+
 internal f64 reading_scale(View *v) {
     return 7.5 * v->ui;
 }

@@ -34,7 +34,7 @@
 | `u` | undo |
 | `a` | show everything the selection reaches and everything that reaches it, following lines as far as they go. Useful for asking what a change could break. Press again for direct links only |
 | right click | a context menu: go to, open in editor, path from the selection, everything it reaches, copy location (`file:line`), name, text or id, rename, move, new file, remove. It also shows what the active layers say about the place. On empty map: search, detail level, redo the layout, export, settings |
-| the minimap (bottom right) | the whole map, small, with a frame around what the window shows: click or drag there to go there. The five arcs over it say how far in you are: the whole map, a directory, a file, something in it, inside that. The button with two corners changes its size: small, big, hidden (remembered) |
+| the minimap (bottom right) | the whole map, small, with a frame around what the window shows: click or drag there to go there. The five arcs over it say how far in you are zoomed, on the map and in the ring: the first is all of it, the last as near as it goes. The button with two corners changes its size: small, big, hidden (remembered) |
 | the panels button (by the minimap), or `\` | hide every panel but the minimap; again to bring them back (remembered) |
 | `,` then `lines` | long lines: shown whole (the default: the box as wide as the longest line, up to 300 columns; longer lines, like minified JSON, wrap at 300), cut at 100 (a `›` at the edge; hover there for the whole line), or wrapped at 100 |
 | on a touch screen | drag to pan, and flick to let it glide; pinch to zoom; tap to select; tap with two fingers to zoom out; hold a finger still for the menu |

@@ -1,8 +1,8 @@
 /*
  * The minimap: the whole map, small, on a disc in the bottom right corner, with the round buttons beside it.
  *
- * On the disc is the map as boxes, whatever the window shows, map or ring; over it five arcs say how far in one is: at
- * the whole map, at a box of boxes, at one of the boxes with the things in them, at one thing, inside it.
+ * On the disc is the map as boxes, whatever the window shows, map or ring; over it five arcs say how far in one is,
+ * from the whole of it to as near as it goes.
  *
  * Part of view.c: included there, in this place, and not
  * compiled by itself (it uses what comes before it in that file).
@@ -286,18 +286,26 @@ internal void draw_mini_window(View *v, MiniMap *m) {
     Gfx_Frame(g, fx0, fy0, fx1 - fx0, fy1 - fy0, U(v, 2), v->pal.out);
 }
 
-/* where the window is: how far in, 0 to 4, and at what */
-internal u32 mini_level(View *v, String8 *name) {
-    *name = TR("whole map");
-    if (v->ring.asked)
+/* How far in one is, 0 to 4: the whole of it, then even steps to as near as it goes. By the scale alone, not by what is
+ * in the middle: so it never goes back while one zooms in, and holds for the ring, too */
+internal u32 mini_level(View *v) {
+    f64 whole = whole_scale(v) * 1.1, nearest = nearest_scale(v);
+    if (v->s <= whole || nearest <= whole)
         return 0;
+    f64 in = log(v->s / whole) / log(nearest / whole);
+    return 1 + Min((u32)(in * (MINI_LEVELS - 1)), MINI_LEVELS - 2);
+}
+
+/* what the window shows: the innermost box around its middle that is large in it */
+internal String8 mini_name(View *v) {
+    if (v->ring.asked)
+        return TR("whole map");
     Box64 root = v->box[v->ix->root];
     f64 wide = Max(root.w, 1.0), high = Max(root.h, 1.0);
     f64 x0 = clamp01((-v->ox / v->s - root.x) / wide), x1 = clamp01(((v->W - v->ox) / v->s - root.x) / wide);
     f64 y0 = clamp01((-v->oy / v->s - root.y) / high), y1 = clamp01(((v->H - v->oy) / v->s - root.y) / high);
     if ((x1 - x0) * (y1 - y0) >= 0.8)
-        return 0;
-    /* the innermost box around the window's middle that is large in it */
+        return TR("whole map");
     f64 mx = (v->W / 2 - v->ox) / v->s, my = (v->H / 2 - v->oy) / v->s;
     u32 at = v->ix->root;
     for (b32 in = b_true; in;) {
@@ -309,16 +317,7 @@ internal u32 mini_level(View *v, String8 *name) {
                 at = c;
         }
     }
-    *name = display_name(v, at);
-    Node *n = N(v, at);
-    if (v->cls[at] == 1)
-        return 2;
-    if (n->first_child == NONE && at != v->ix->root)
-        return v->box[at].w * v->s > v->W * 0.7 ? 4 : 3;
-    b32 of_boxes = v->cls[at] == 0 || at == v->ix->root;
-    for (u32 c = n->first_child; c != NONE && !of_boxes; c = N(v, c)->next_sibling)
-        of_boxes = N(v, c)->first_child != NONE;
-    return of_boxes ? 1 : 2;
+    return display_name(v, at);
 }
 
 /* the disc, if there is room, and the buttons, which are always there */
@@ -333,8 +332,8 @@ internal void draw_mini(View *v) {
         draw_mini_marks(v, &m);
         if (!v->ring.asked)
             draw_mini_window(v, &m);
-        String8 name, shown;
-        u32 level = mini_level(v, &name);
+        String8 name = mini_name(v), shown;
+        u32 level = mini_level(v);
         f32 half = 3.14159265f, each = half / MINI_LEVELS;
         for (u32 k = 0; k < MINI_LEVELS; k++)
             draw_arc(g, m.cx, m.cy, m.r + U(v, 9), half + k * each + 0.05f, half + (k + 1) * each - 0.05f,

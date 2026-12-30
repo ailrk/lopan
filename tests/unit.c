@@ -5456,6 +5456,74 @@ static void test_ring_window(void) {
     View_Clear(v);
 }
 
+/* the arcs say how far in one is: zooming in, over whatever it is, they never go back, leave none out, and end at the last */
+static void test_mini_level(void) {
+    Gfx g = { .w = 1400,
+              .h = 900,
+              .rect = kept_rect,
+              .quad = kept_quad,
+              .text = kept_text,
+              .text_width = even_width,
+              .mono_advance = one_wide,
+              .clip = no_clip,
+              .unclip = no_unclip,
+              .hold = ring_hold,
+              .held = ring_let_go,
+              .show = ring_put };
+    g.ctx = &g;
+    f64 now = 1;
+    for (u32 of_files = 0; of_files < 2; of_files++) {
+        g_ring_seed = 21 + of_files;
+        View *v = View_Make();
+        View_SetIndex(v, 0, ring_tree(80, of_files, 20), now);
+        ring_rests(v, &g, &now);
+        Index *ix = v->ix;
+        /* over a box that holds others, over one that holds none, over a file, and where none is */
+        f64 at[4][2];
+        b32 there[4] = { b_false, b_false, b_false, b_true };
+        for (u32 i = 0; i < ix->node_count; i++) {
+            Box64 b = v->box[i];
+            u32 k = v->cls[i] == 1 ? 2 : ix->nodes[i].first_child == NODE_NONE ? 1 : 0;
+            if (i == ix->root || there[k] || b.w <= 0 || b.h <= 0)
+                continue;
+            there[k] = b_true;
+            at[k][0] = b.x + b.w / 2;
+            at[k][1] = b.y + b.h / 2;
+        }
+        Box64 root = v->box[ix->root];
+        at[3][0] = root.x + root.w * 0.001;
+        at[3][1] = root.y + root.h * 0.001;
+        CHECK(there[0] && there[1] && there[2] == (b32)of_files);
+        for (u32 ring = 0; ring < 2; ring++) {
+            if (ring) {
+                f32 bx, by;
+                corner_at(v, Corner_Ring, &bx, &by);
+                ring_press(v, bx, by, 1);
+                ring_rests(v, &g, &now);
+                CHECK(v->ring.on);
+            }
+            for (u32 k = 0; k < 4; k++) {
+                if (!there[k])
+                    continue;
+                View_Fit(v);
+                u32 level = mini_level(v), back = 0, left_out = 0;
+                CHECK(level == 0);
+                for (u32 step = 0; step < 400; step++) {
+                    camera_set(v, v->s, at[k][0], at[k][1]);
+                    View_ZoomBy(v, v->W / 2, v->H / 2, 1.05);
+                    u32 next = mini_level(v);
+                    back += next < level;
+                    left_out += next > level + 1;
+                    level = next;
+                }
+                CHECK(!back && !left_out);
+                CHECK(level == 4);
+            }
+        }
+        View_Clear(v);
+    }
+}
+
 /* the round buttons are pressed wherever they are seen, along the disc or in a row, and nothing lies over one */
 static void test_corner_buttons(void) {
     static f32 const sizes[][2] = { { 1400, 900 }, { 900, 700 }, { 700, 500 }, { 420, 800 }, { 320, 480 } };
@@ -6282,6 +6350,7 @@ int main(void) {
     test_ring_seen();
     test_ring_names();
     test_ring_window();
+    test_mini_level();
     test_corner_buttons();
     test_page_parts(arena);
     test_page_aside(arena);

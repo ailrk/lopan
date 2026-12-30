@@ -660,8 +660,7 @@ void View_Wheel(View *v, f32 x, f32 y, f32 dy, u32 mods, f64 when) {
         return;
     if (!h && !(mods & VMod_Ctrl) && read_wheel(v, dy, when))
         return;
-    Box64 rb = whole_box(v);
-    f64 min_s = Min(v->W / Max(rb.w, 1.0), v->H / Max(rb.h, 1.0)) * 0.3, max_s = 40 * v->ui;
+    f64 min_s = whole_scale(v) * 0.3, max_s = nearest_scale(v);
     /* notches add up while the glide is still on its way */
     f64 from = v->zoom_to > 0 ? v->zoom_to : v->s;
     v->zoom_to = Clamp(min_s, from * exp(dy * 0.2), max_s);
@@ -710,8 +709,7 @@ b32 View_WheelFinger(View *v, f32 x, f32 y, f32 px) {
 void View_ZoomBy(View *v, f32 x, f32 y, f64 factor) {
     if (!v->ix || v->s <= 0 || factor <= 0)
         return;
-    Box64 rb = whole_box(v);
-    f64 min_s = Min(v->W / Max(rb.w, 1.0), v->H / Max(rb.h, 1.0)) * 0.3, max_s = 40 * v->ui;
+    f64 min_s = whole_scale(v) * 0.3, max_s = nearest_scale(v);
     f64 s = Clamp(min_s, v->s * factor, max_s), k = s / v->s;
     v->ox = x - (x - v->ox) * k;
     v->oy = y - (y - v->oy) * k;

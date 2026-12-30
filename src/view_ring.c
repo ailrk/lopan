@@ -1206,7 +1206,7 @@ internal void ring_look_at(View *v, u32 node, b32 animate) {
     b32 seen = px > edge && py > edge && px < v->W - edge && py < v->H - edge;
     if (seen && v->s >= need * 0.75)
         return;
-    f64 most = 40 * v->ui;
+    f64 most = nearest_scale(v);
     if (need > s) {
         s = Min(need * 1.4, most);
         cx = x;
