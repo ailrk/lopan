@@ -470,6 +470,13 @@ internal b32 sc_layer(ScriptArgs *s) {
     return b_true;
 }
 
+/* may the screen go dark and lock by itself while the window is open */
+internal b32 sc_blanks(ScriptArgs *s) {
+    Unused(s);
+    puts(SDL_ScreenSaverEnabled() ? "yes" : "no");
+    return b_true;
+}
+
 /* the project, and pictures */
 internal b32 sc_close(ScriptArgs *s) {
     close_project(s->a);
@@ -524,6 +531,7 @@ enum {
  *   copied         what was last copied            time           how long a frame takes (stderr)
  *   shot FILE      a picture (.png or .bmp)        close / open DIR   the project
  *   picked [DIR]   as if the folder dialog had ended with that; none: it could not be shown; -: the user left it
+ *   blanks         may the screen go dark and lock by itself while the window is open
  */
 internal struct {
     char const *word;
@@ -583,6 +591,7 @@ internal struct {
     { "close", sc_close, 0 },
     { "open", sc_open, Sc_NoProject },
     { "picked", sc_picked, Sc_NoProject },
+    { "blanks", sc_blanks, Sc_NoProject },
     { "worker", sc_worker, Sc_NoProject },
 };
 

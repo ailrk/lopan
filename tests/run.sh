@@ -1171,6 +1171,8 @@ X
     check "app: ... and so does an open project, but not of a dialog that was left (got: $out)" '[ "$(echo "$out" | grep -c "in a terminal opens a folder")" = 1 ]'
     out=$("$app" "$m" --script "close; picked $m; goto web/main.js; print" 2>&1) || true
     check "app: a folder picked in the dialog is opened (got: $out)" '[ "$out" = "web/main.js" ]'
+    out=$("$app" "$m" --script "blanks" 2>&1) || true
+    check "app: the screen may go dark and lock while the window is open (got: $out)" '[ "$out" = yes ]'
     # the level editor: rename, remove, new file, undo; all through the view
     ae=$t/appedit
     cp -r "$ed" "$ae"

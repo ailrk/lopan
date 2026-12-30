@@ -133,6 +133,7 @@ For programs that draw their own map, all of it optional: `MISSING` in the answe
 
 ### Fixed: the window and the commands
 
+- The screen goes dark and locks by itself again while lopan is open. An open window kept it on.
 - The list of shortcuts (`?`) is whole in a small window, and with large letters: it scrolls. Its ends were cut.
 - Ctrl+Q, or any key or click with Shift, Ctrl or Alt, counts as you pressed it even if the window was busy just then. Ctrl+Q right after an
   edit of many files was lost.
