@@ -13,10 +13,13 @@ If you open folders that others gave you, take this one: opening one could run c
 
 ### New
 
-- You can write to an open Claude Code session from the map: `i`, choose the session, write. What you selected goes along, and the answer
-  comes back beside the map. A message waits until the session has finished what it is doing, and can be taken back until then. Claude Code
-  has this as a preview, so a session has to be started for it: [docs/agents.md](docs/agents.md#writing-to-a-session-from-the-map).
-- It can be any session that runs on your machine, whatever folder it works in, and from any map. From a map of something else than code,
+- You can write to an open Claude Code session from the map: `i`, and write. What you selected goes along, and the answer comes back beside
+  the map. A message waits until the session has finished what it is doing, and can be taken back until then. This needs Claude Code 2.1.287
+  or later, and `lopan-agent setup claude` once more: [docs/agents.md](docs/agents.md#writing-to-a-session-from-the-map).
+- If Claude Code runs in the project's folder and isn't connected with lopan, `f` shows a card that connects it with one click, says what
+  that changes in your Claude settings, and how to undo it. It can tell that on Linux; elsewhere the card comes with `i`.
+- It can be any session that runs on your machine, whatever folder it works in, and from any map. If only one works in the map's folder, it
+  is chosen by itself. From a map of something else than code,
   a message also lets the session read that map. A sentence beside the line says so, and a click on it takes that out.
 - An agent can show you several places at once: the map goes to where all of them are in view and outlines them. `Esc` ends it, and a click
   on its line in the timeline brings them back. `lopan tell --focus` does it, too, with more than one `--at`.
@@ -69,6 +72,10 @@ For programs that draw their own map, all of it optional: `MISSING` in the answe
 - With the editor open, a number or letter picks a line in the menu that `g` opens. Only a click did.
 - In the panel a click anywhere on a row that holds others opens it, not only on its triangle. The row of tabs stands still while the tab you
   choose is in sight. A page you haven't touched stays at its top as it changes. A link to a page that has only just come opens that page.
+- Every box you type into has a cursor: arrows, `Ctrl` with them for words, `Home` and `End`, `Shift` to select, `Ctrl+Z`, the mouse. `Ctrl+Backspace`
+  removes a word; it removed everything. A paste goes in whole or not at all, and lopan says why not. It was cut at the box's end.
+- In the editor's search, Left, Right, `Home` and `End` move in the words you typed. Up and Down go into the text, as before.
+- A window that nobody touches draws nothing. It drew twice for every look at the disk, over two times a second.
 - The timeline scrolls evenly, by where you are in it and not from message to message. What you opened stays open, and what you read stays
   where it is while new messages come in below; their number stands at the lower edge, and a click on it goes there. While you write,
   `Page Up` and `Page Down` scroll, too.
@@ -124,6 +131,7 @@ For programs that draw their own map, all of it optional: `MISSING` in the answe
 
 ### Fixed: the window and the commands
 
+- The list of shortcuts (`?`) is whole in a small window, and with large letters: it scrolls. Its ends were cut.
 - Ctrl+Q, or any key or click with Shift, Ctrl or Alt, counts as you pressed it even if the window was busy just then. Ctrl+Q right after an
   edit of many files was lost.
 - A second Ctrl+C in the terminal, or a second SIGTERM, ends lopan even if its window hangs. Only `kill -9` did.

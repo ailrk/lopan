@@ -102,13 +102,14 @@ Under the search box, the log of follow mode has a line to write in. Press
 **Which sessions there are.** The list has every session that runs with
 `lopan-agent`, whatever folder it works in, so you can write from any map: of
 code, a running program, a cluster, a database. First come those that work in
-the folder the map is of (or one that its program names, [remote.md](remote.md)),
-then the one you last wrote to from this map, then the newest. If only
-one works in the folder of the map, it is the one you write to, without being
-chosen: with `i`, or once you follow changes with `f`. That lets it read
-nothing by itself. Those that can't be written to are pale, and say why. On Linux those that were
-started with an older lopan stand there too, with their folder: start them
-again. (On macOS and Windows lopan can't see them.)
+the folder the map is of (or one that its program names,
+[remote.md](remote.md)), then the one you last wrote to from this map, then
+the newest. If only one works in the folder of the map, it is the one you
+write to, without being chosen: with `i`, or once you follow changes with `f`.
+That lets it read nothing by itself. Those that can't be written to are pale,
+and say why. On Linux those that were started with an older lopan stand there
+too, with their folder: start them again. (On macOS and Windows lopan can't
+see them.)
 
 **What you ask from a map is answered there**, also if the session works in
 another folder: the prompt, what it says, and the end of its turn. What it reads
