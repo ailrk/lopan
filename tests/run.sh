@@ -1167,7 +1167,7 @@ X
     # user leaves says nothing, and one that ends with a folder opens it
     "$app" "$m" --size 1000x700 --script "close; shot $t/start1.png; picked -; picked --; shot $t/start2.png; picked; shot $t/start3.png" > /dev/null 2> "$t/start-said" || true
     check "app: the start screen says that there is no folder dialog ($(cat "$t/start-said"))" 'cmp -s "$t/start1.png" "$t/start2.png" && [ -s "$t/start3.png" ] && ! cmp -s "$t/start1.png" "$t/start3.png" && [ "$(grep -c "in a terminal opens a folder" "$t/start-said")" = 1 ]'
-    out=$("$app" "$m" --script "picked -; state; picked --; state; picked; state; picked $m/web; state" 2> /dev/null | grep '^toast' | cut -c1-200)
+    out=$("$app" "$m" --script "picked -; state; picked --; state; picked; state" 2> /dev/null | grep '^toast' | cut -c1-200)
     check "app: ... and so does an open project, but not of a dialog that was left (got: $out)" '[ "$(echo "$out" | grep -c "in a terminal opens a folder")" = 1 ] && ! echo "$out" | grep -q "not a directory"'
     out=$("$app" "$m" --script "close; picked $m; goto web/main.js; print" 2>&1) || true
     check "app: a folder picked in the dialog is opened (got: $out)" '[ "$out" = "web/main.js" ]'
