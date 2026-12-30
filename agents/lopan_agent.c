@@ -315,11 +315,21 @@ internal void mcp_index(Mcp *m) {
         m->code = Seen_Make(m->ix, Proj_Grain(m->proj));
 }
 
-internal void mcp_fresh(Mcp *m) {
+/* The project is opened when something is asked about it, and not before: to hear whether this program answers at all, agents start it
+ * in any folder, the whole disk too, and end it at once */
+internal b32 project_begin(Mcp *m, String8 *error) {
+    if (!m->proj)
+        m->proj = project_open(m, error);
+    return m->proj != 0;
+}
+
+/* false: the project can't be read, and *error says why */
+internal b32 mcp_fresh(Mcp *m, String8 *error) {
+    if (!project_begin(m, error))
+        return b_false;
     b32 changed = Proj_Refresh(m->proj);
     if (Proj_Gone(m->proj)) { /* what reads the project ended: started again, once for each question */
-        String8 error;
-        Project *again = project_open(m, &error);
+        Project *again = project_open(m, error);
         if (again) {
             Proj_Close(m->proj);
             m->proj = again;
@@ -328,6 +338,7 @@ internal void mcp_fresh(Mcp *m) {
     }
     if (!m->ix || changed)
         mcp_index(m);
+    return b_true;
 }
 
 internal String8 where_of(Index *ix, u32 n, Arena *arena) {
@@ -2235,12 +2246,12 @@ internal String8 find_claude(Arena *arena) {
     return found;
 }
 
-/* A folder that is in no project: what a project calls lopan is that project's, and would hide what the user has for all */
-#if defined(_WIN32)
-#define NO_PROJECT "C:/"
-#else
-#define NO_PROJECT "/"
-#endif
+/* An empty folder, which is in no project: what a project calls lopan is that project's, and would hide what the user has for all.
+ * Empty, as Claude Code starts the servers it is asked about, there */
+internal String8 no_project(Arena *arena) {
+    String8 dir = Str8PathJoin(arena, Str8PathDir(sessions_dir(arena)), Str8Lit("empty"));
+    return OS_MakeDirPrivate(dir) ? dir : Str8(0, 0);
+}
 
 /* the `claude` command, for its own MCP settings (they live in a file of its own we do not edit) */
 internal void run_claude(Setup *st, String8 *args, u32 count) {
@@ -2260,7 +2271,7 @@ internal void run_claude(Setup *st, String8 *args, u32 count) {
     i32 code = 127;
     if (st->claude.size) {
         printf("  running: %.*s\n", Str8Expand(cmd));
-        OS_Run(st->arena, argv, count + 1, Str8Lit(NO_PROJECT), Str8(0, 0), b_true, &code);
+        OS_Run(st->arena, argv, count + 1, no_project(st->arena), Str8(0, 0), b_true, &code);
     }
     if (code != 0)
         printf("  (it did not work: is `claude` installed? Run it yourself: %.*s)\n", Str8Expand(cmd));
@@ -2289,7 +2300,7 @@ internal ClaudeServer claude_server(Setup *st) {
     String8 argv[] = { st->claude, Str8Lit("mcp"), Str8Lit("get"), Str8Lit("lopan") };
     String8 command = Str8Lit("Command: "), scope = Str8Lit("Scope: User "), args = Str8Lit("Args: ");
     i32 code = 1;
-    String8 said = OS_Run(st->arena, argv, ArrayCount(argv), Str8Lit(NO_PROJECT), Str8(0, 0), b_true, &code);
+    String8 said = OS_Run(st->arena, argv, ArrayCount(argv), no_project(st->arena), Str8(0, 0), b_true, &code);
     server.there = code == 0;
     b32 users = b_false, just_mcp = b_false, bare = b_false;
     while (server.there && said.size) {
@@ -3090,13 +3101,15 @@ internal void handle(Mcp *m, Arena *arena, String8 line, Out *wire) {
         b32 show = Str8Match(name, Str8Lit("show"));
         b32 other = Str8Match(name, Str8Lit("maps")) || Str8Match(name, Str8Lit("read")) || (map.size && !show);
         /* asked what changed: it looks for itself, as a Mac's file watch tells only a moment later, and "nothing" would be wrong */
-        if (!other && Str8Match(j_str(args, "by"), Str8Lit("changes")))
+        if (!other && m->proj && Str8Match(j_str(args, "by"), Str8Lit("changes")))
             Proj_Touch(m->proj);
-        if (!other)
-            mcp_fresh(m);
+        String8 error = { 0 };
+        b32 reads = other || mcp_fresh(m, &error);
         Out text = OutMake();
         b32 known = b_true;
-        if (Str8Match(name, Str8Lit("maps")))
+        if (!reads)
+            OutF(&text, "This project's map can't be read: %.*s", Str8Expand(error));
+        else if (Str8Match(name, Str8Lit("maps")))
             tool_maps(m, arena, args, &text);
         else if (Str8Match(name, Str8Lit("read")) ||
                  (map.size && (Str8Match(name, Str8Lit("find")) || Str8Match(name, Str8Lit("describe")) ||
@@ -3208,12 +3221,10 @@ int main(int argc, char **argv) {
     }
     if (!mailbox)
         m.from = OS_Env("LOPAN_FROM").size ? OS_Env("LOPAN_FROM") : Str8Lit("agent");
-    String8 error;
+    String8 error = { 0 };
     if (OS_StatPath(m.root).kind != OS_Kind_Dir)
         error = Str8Lit("is not a directory");
-    else if (!mailbox)
-        m.proj = project_open(&m, &error);
-    if (!m.proj && !mailbox) {
+    if (error.size && !mailbox) {
         fprintf(stderr, "lopan-agent: %s: %s\n", (char *)Str8CStr(m.keep, dir), (char *)Str8CStr(m.keep, error));
         return 1;
     }
