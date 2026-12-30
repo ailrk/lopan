@@ -85,6 +85,9 @@ struct AgentWay {
 
     Arena *about_arena; /* what `hello` said */
     String8 version, machine, id;
+    Arena *
+        why_arena; /* what the command that leads there says beside it: in a file, until there is a line; and its last line */
+    String8 why_file, why;
 
     WayMail *mail;
     u32 tries;
@@ -112,6 +115,7 @@ AgentWay *Way_Make(String8 host) {
     w->arena = arena;
     w->map_arena = ArenaAlloc(MB(16));
     w->about_arena = ArenaAlloc(MB(1));
+    w->why_arena = ArenaAlloc(MB(1));
     w->host = Str8Copy(arena, host);
     w->state = Way_Off;
     return w;
@@ -161,12 +165,37 @@ internal void way_send(AgentWay *w, AskedKind kind, char const *word, String8 co
     ArenaRelease(o.arena);
 }
 
+/* a file for its stderr, readable by the user alone; empty: there can be none */
+internal void way_why_begin(AgentWay *w) {
+    ArenaClear(w->why_arena);
+    w->why = Str8(0, 0);
+    String8 state = OS_UserDir(w->why_arena, OS_Dir_State);
+    String8 dir = Str8PathJoin(w->why_arena, state, Str8Lit("lopan"));
+    w->why_file = Str8F(w->why_arena, "%.*s/way-%p-%llu", Str8Expand(dir), (void *)w, (unsigned long long)OS_NowMs());
+    if (!state.size || !OS_MakeDirs(dir) || !OS_FileWritePrivate(w->why_file, Str8(0, 0)))
+        w->why_file = Str8(0, 0);
+}
+
+internal void way_why_end(AgentWay *w, b32 read) {
+    if (!w->why_file.size)
+        return;
+    String8 said = read ? Str8Trim(OS_FileRead(w->why_arena, w->why_file)) : Str8(0, 0);
+    usize line = Str8FindByteRev(said, '\n');
+    w->why = Str8Trim(line == STR8_NOT_FOUND ? said : Str8Skip(said, line + 1));
+    OS_Remove(w->why_file);
+    w->why_file = Str8(0, 0);
+}
+
 internal void way_start(AgentWay *w) {
+    way_why_end(w, b_false);
     ArenaTemp t = ScratchGet(0, 0);
     String8 program = w->programs[w->program];
     if (w->host.size) {
-        String8 command = Str8F(t.arena, "exec %.*s %.*s serve", Str8Expand(Proj_RemoteWay(t.arena, w->host, b_true)),
-                                Str8Expand(program));
+        way_why_begin(w);
+        String8 err = w->why_file.size ? Sh_Quoted(t.arena, w->why_file) : Str8Lit("/dev/null");
+        String8 command =
+            Str8F(t.arena, "exec %.*s %.*s serve 2> %.*s", Str8Expand(Proj_RemoteWay(t.arena, w->host, b_true)),
+                  Str8Expand(program), Str8Expand(err));
         String8 argv[3] = { Str8Lit("sh"), Str8Lit("-c"), command };
         w->proc = OS_ProcStart(argv, 3, Str8(0, 0), b_true);
     } else {
@@ -234,6 +263,7 @@ internal void way_lost(AgentWay *w, WayState as) {
 internal void way_ended(AgentWay *w) {
     b32 spoke = w->state == Way_On || w->version.size;
     i32 code = OS_ProcStop(&w->proc);
+    way_why_end(w, b_true);
     b32 missing = code == 126 || code == 127;
     if (!spoke && missing && w->program + 1 < w->program_count) {
         w->program++;
@@ -283,7 +313,9 @@ void Way_Close(AgentWay *w, b32 waits) {
         else
             way_end_apart(&w->proc, b_false);
     }
+    way_why_end(w, b_false);
     free(w->buf);
+    ArenaRelease(w->why_arena);
     ArenaRelease(w->map_arena);
     ArenaRelease(w->about_arena);
     ArenaRelease(w->arena);
@@ -310,7 +342,7 @@ internal void way_mail_send(AgentWay *w) {
         }
 }
 
-void Way_Open(AgentWay *w, WayMap const *map) {
+b32 Way_Open(AgentWay *w, WayMap const *map) {
     /* what was written on another map goes as of that, or not at all. The same one again (F5, as its source had ended) goes on
      * where it was: nothing said since is lost, nor what waits for the line */
     b32 same = w->has_map && w->map.files == map->files && Str8Match(w->map.key, map->key);
@@ -331,6 +363,7 @@ void Way_Open(AgentWay *w, WayMap const *map) {
         way_open(w);
     else if (w->state != Way_Starting)
         Way_Again(w);
+    return same;
 }
 
 internal void way_ask_news(AgentWay *w, u32 ms, b32 look) {
@@ -532,6 +565,7 @@ internal void way_answered(AgentWay *w, String8 word, String8 body, NewsList *l)
             way_lost(w, ok && Str8ToU64(f[0], 10) > WAY_PROTOCOL ? Way_Newer : Way_Older);
             return;
         }
+        way_why_end(w, b_false);
         w->state = Way_On;
         w->gone_ms = 0;
         news_add(l, News_On);
@@ -695,6 +729,10 @@ String8 Way_Id(AgentWay const *w) {
 
 String8 Way_Version(AgentWay const *w) {
     return w->version;
+}
+
+String8 Way_Why(AgentWay const *w) {
+    return w->why;
 }
 
 String8 Way_Desk(AgentWay const *w) {

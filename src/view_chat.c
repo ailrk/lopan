@@ -211,6 +211,7 @@ internal void draw_command(View *v, u32 which, f32 x, f32 y, f32 w);
 internal String8 start_machine(View *v);
 internal String8 start_line_said(View *v, Arena *arena);
 internal u32 start_line_helps(View *v);
+internal String8 start_title(View *v, Arena *arena, StartCard card);
 internal String8 middle_cut(View *v, Arena *arena, FontId font, f32 size, String8 s, f32 room);
 
 /* line: as VCmd_Write has it */
@@ -1160,6 +1161,14 @@ internal f32 folder_fit(View *v, f32 fs, String8 folder, f32 room, String8 *cut,
     return w;
 }
 
+/* a sentence, in as many rows as it takes */
+internal void chat_rows_words(View *v, String8 text, f32 w, f32 h, ChatRow *rows, u32 *n) {
+    String8 lines[8];
+    u32 count = wrap_text(v, Font_Sans, U(v, 11.5f), text, w - U(v, 24), w - U(v, 24), lines, ArrayCount(lines));
+    for (u32 k = 0; k < count; k++)
+        rows[(*n)++] = (ChatRow){ ChatRow_Said, 0, lines[k], U(v, h) };
+}
+
 internal u32 chat_rows(View *v, Arena *arena, f32 w, ChatRow *rows) {
     Chat *c = &v->chat;
     u32 n = 0;
@@ -1176,6 +1185,13 @@ internal u32 chat_rows(View *v, Arena *arena, f32 w, ChatRow *rows) {
     }
     if (chat_on(v))
         ROW(ChatRow_None, c->count, Str8(0, 0), 26);
+    /* why no session of the map's machine is there, and what helps */
+    if (v->start.no_line && v->start.name_len) {
+        ROW(ChatRow_Heading, 0, start_title(v, arena, Start_Line), 26);
+        chat_rows_words(v, start_line_said(v, arena), w, 17, rows, &n);
+        if (start_line_helps(v) != NONE)
+            ROW(ChatRow_Command, start_line_helps(v), Str8(0, 0), 28 + 9);
+    }
     ChatSession *pale = c->all + c->count;
     u32 older = 0;
     for (u32 k = 0; k < c->pale_count; k++)
@@ -1198,46 +1214,45 @@ internal u32 chat_rows(View *v, Arena *arena, f32 w, ChatRow *rows) {
         String8 folder = Str8(pale[k].folder, pale[k].folder_len);
         u32 same = 0, first = NONE;
         for (u32 j = 0; j < c->pale_count; j++)
-            if (pale[j].older && Str8Match(folder, Str8(pale[j].folder, pale[j].folder_len))) {
+            if (pale[j].older && Str8Match(folder, Str8(pale[j].folder, pale[j].folder_len)) &&
+                pale[j].machine_len == pale[k].machine_len) {
                 first = Min(first, j);
                 same++;
             }
         if (first != k)
             continue;
-        folder_fit(v, U(v, 11.5f), folder, w - U(v, same > 1 ? 70 : 40), &folder, arena);
+        String8 at = pale[k].machine_len
+                         ? Str8F(arena, "    %.*s:  ", (int)pale[k].machine_len, (char *)pale[k].machine)
+                         : Str8Lit("    ");
+        f32 at_w = v->g->text_width(v->g->ctx, Font_Sans, U(v, 11.5f), at) - U(v, 16);
+        folder_fit(v, U(v, 11.5f), folder, w - U(v, same > 1 ? 70 : 40) - Max(0, at_w), &folder, arena);
         ROW(ChatRow_Said, 0,
-            same > 1 ? Str8F(arena, "    %.*s  \xc3\x97 %u", Str8Expand(folder), same)
-                     : Str8Cat2(arena, Str8Lit("    "), folder),
+            same > 1 ? Str8F(arena, "%.*s%.*s  \xc3\x97 %u", Str8Expand(at), Str8Expand(folder), same)
+                     : Str8Cat2(arena, at, folder),
             18);
     }
     if (c->left_out)
         ROW(ChatRow_Said, 0, Str8F(arena, TRF("%u more run, too many for this list"), c->left_out), 20);
-    /* what to do, then; or where one looks for a session that isn't here */
+    /* what to do, then; or where one looks for a session that isn't here. (Without a line to the map's machine nothing that is
+     * set up there would bring one: that was said) */
+    if (v->start.no_line && v->start.name_len)
+        return n;
     ROW(ChatRow_Heading, 0,
         c->count || c->pale_count || c->other_count ? TR("Is one missing?")
                                                     : TR("No agent's session runs that lopan knows of"),
         26);
-    {
-        String8 machine = start_machine(v);
-        String8 how[] = {
-            machine.size ? Str8F(arena, TRF("Claude Code on %.*s needs this, once:"), Str8Expand(machine))
-                         : TR("Claude Code needs this, once:"),
-            TR("A session that was open before that, or before lopan was updated: start it again."),
-            v->start.no_line ? start_line_said(v, arena) : Str8(0, 0),
-        };
-        /* (without a line nothing that is set up there would bring one) */
-        for (u32 i = how[2].size ? 2 : 0; i < (how[2].size ? 3 : 2); i++) {
-            String8 lines[8];
-            u32 count =
-                wrap_text(v, Font_Sans, U(v, 11.5f), how[i], w - U(v, 24), w - U(v, 24), lines, ArrayCount(lines));
-            for (u32 k = 0; k < count; k++)
-                ROW(ChatRow_Said, 0, lines[k], i % 2 ? 17 : 21);
-            if (!i)
-                ROW(ChatRow_Command, StartDo_SetupClaude, Str8(0, 0), 28 + 9);
-        }
-        if (how[2].size && start_line_helps(v) != NONE)
-            ROW(ChatRow_Command, start_line_helps(v), Str8(0, 0), 28 + 9);
+    if (v->start.no_line) {
+        chat_rows_words(v, start_line_said(v, arena), w, 17, rows, &n);
+        return n;
     }
+    String8 machine = start_machine(v);
+    chat_rows_words(v,
+                    machine.size ? Str8F(arena, TRF("Claude Code on %.*s needs this, once:"), Str8Expand(machine))
+                                 : TR("Claude Code needs this, once:"),
+                    w, 21, rows, &n);
+    ROW(ChatRow_Command, StartDo_SetupClaude, Str8(0, 0), 28 + 9);
+    chat_rows_words(v, TR("A session that was open before that, or before lopan was updated: start it again."), w, 17,
+                    rows, &n);
 #undef ROW
     return n;
 }

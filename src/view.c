@@ -614,6 +614,7 @@ typedef struct {
     u32 to;        /* gone back to, and not on the map: its source was asked for it; NONE: none is */
     u32 cut_for;   /* gone back to, and of another grain: the map is being cut so; NONE: none is */
     b32 stays;     /* the project that comes is the same place, opened again (View_SamePlace) */
+    b32 same_cut;  /* ... at the same detail level */
     b32 off;       /* nothing is selected: the mark is where the reader was before */
     b32 led;       /* [ or ] led to the mark, and the reader has selected nothing since */
     b32 taken;     /* off, though the reader let nothing go: an index took what [ or ] had led to */
@@ -708,8 +709,10 @@ typedef struct {
     /* View_SetMachine: name_len 0: this computer. no_line: it has none, and line says why */
     u8 name[64], host[64], state_dir[300], claude_dir[300];
     u32 name_len, host_len, state_dir_len, claude_dir_len;
-    b32 no_line;
+    b32 no_line, never;
     WayState line;
+    u8 line_why[200];
+    u32 line_why_len;
     f64 since; /* that it is so, or that it was connected */
     enum {
         Connect_No,
@@ -3211,6 +3214,8 @@ void View_SetIndex(View *v, Project *p, Index *ix, f64 now) {
     if (!same_project) {
         v->chosen_len = v->shown_len = 0;
         v->layer_count = 0;
+    }
+    if (!same_place) { /* (the source of this one ended, or its connection did: what was said and is being written stays) */
         log_clear(v);
         chat_clear(v);
     }
@@ -3241,7 +3246,7 @@ void View_SetIndex(View *v, Project *p, Index *ix, f64 now) {
             history_index_came(v, had_selection);
         else
             history_clear(v);
-        v->fitted = b_false;
+        v->fitted &= same_place && v->hist.same_cut;
         v->now = now;
         return;
     }

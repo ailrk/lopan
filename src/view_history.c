@@ -596,8 +596,9 @@ internal void history_follow(View *v, u32 node) {
  * That is a step, too: [ over it cuts the map as it was. The app does that (VCmd_Grain), on the same connection or by
  * opening the project again, and says when it is done */
 
-void View_SamePlace(View *v) {
+void View_SamePlace(View *v, b32 same_cut) {
     v->hist.stays = b_true;
+    v->hist.same_cut = same_cut;
 }
 
 String8 View_CutFor(View *v) {

@@ -578,6 +578,9 @@ Connecting on %.*s…	Verbinde auf %.*s…
 Connected on %.*s	Verbunden auf %.*s
 Not connected on %.*s	Nicht verbunden auf %.*s
 Agents can't be reached	Agenten nicht erreichbar
-No line to agents on %.*s	Agenten auf %.*s: keine Verbindung
+No connection to agents on %.*s	Agenten auf %.*s: keine Verbindung
 No agent is running on %.*s	Auf %.*s läuft kein Agent
 Some of what was said before this is missing: it was too much to keep	Ein Teil des davor Gesagten fehlt: es war zu viel zum Aufbewahren
+lopan could not connect to the agents on %.*s.	lopan konnte die Agenten auf %.*s nicht erreichen.
+F5 tries again.	F5 versucht es noch einmal.
+The command that leads there said: \"%.*s\"	Der Befehl dorthin sagte: \"%.*s\"

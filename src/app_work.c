@@ -383,7 +383,7 @@ internal void open_done(App *a, Job *j) {
         a->place = real; /* (the same opened again is asked for as its source answered: the reader's words are kept) */
         View_PageGo(a->view, Str8Lit("close")); /* what is read there is of the project that goes */
     } else {
-        View_SamePlace(a->view);
+        View_SamePlace(a->view, Str8Match(j->grain, a->grain));
     }
     {
         /* how the map is named to the user when an agent asks to read it: as they opened it */

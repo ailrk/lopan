@@ -578,6 +578,9 @@ Connecting on %.*s…	正在 %.*s 上连接…
 Connected on %.*s	已在 %.*s 上连接
 Not connected on %.*s	未在 %.*s 上连接
 Agents can't be reached	无法连接智能体
-No line to agents on %.*s	无法连接 %.*s 上的智能体
+No connection to agents on %.*s	无法连接 %.*s 上的智能体
 No agent is running on %.*s	%.*s 上没有正在运行的智能体
 Some of what was said before this is missing: it was too much to keep	此前的部分消息缺失：太多，无法全部保留
+lopan could not connect to the agents on %.*s.	lopan 无法连接 %.*s 上的智能体。
+F5 tries again.	按 F5 重试。
+The command that leads there said: \"%.*s\"	通往那里的命令说：\"%.*s\"

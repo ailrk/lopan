@@ -113,8 +113,8 @@ def window(place, *script):
     done = len(steps)
     r = subprocess.run([app, place, "--size", "1300x860", "--script", "; ".join(script)], env=env, capture_output=True,
                        text=True, timeout=120)
-    keep = ("chat_", "start", "last ", "feed ", "toast", "reader")
-    said = [[l for l in part.splitlines() if l.startswith(keep)] for part in ("\n" + r.stdout).split("\nsessions ")[1:]]
+    keep = ("chat_", "start", "last ", "feed ", "toast", "reader", "sel_at")
+    said = [[l for l in part.splitlines() if l.startswith(keep)] for part in ("\n" + r.stdout).split("\nuses ")[1:]]
     if not said:
         print(r.stdout[-2000:], r.stderr[-2000:])
     return said + [[]] * 9
@@ -196,12 +196,20 @@ check("it comes back by itself, and the message arrives, once",
       one(s[2], "chat_there") == f"over there on {name}" and [m["content"] for m in away.got[3:]] == ["are you there?"])
 away.ends("Yes.")
 
-# the whole connection is gone, the map's too, and F5 brings it back: what was written meanwhile goes then, once
-s = window("box:" + code, "refresh", "type i",
-           do(lambda: (open(top + "/down", "w").close(), cut("serve"), time.sleep(0.3))), "type and now?", "key enter", "refresh",
-           "state", do(lambda: os.remove(top + "/down")), "key f5", "refresh", do(lambda: away.begins(4)), "state")
+# the whole connection is gone, the map's too, and F5 brings it back: the conversation and what is half written stay, and the map
+# where it was; what was written meanwhile goes then, once
+s = window("box:" + code, "refresh", "goto a.c", "zoom 1.5", "wait 1", "type i", "type before", "key enter", do(lambda: away.begins(4)),
+           do(lambda: away.ends("Heard.")), do(lambda: (open(top + "/down", "w").close(), cut("serve"), time.sleep(0.3))),
+           "type and now?", "key enter", "type half a wo", "refresh", "wait 1", "state",
+           do(lambda: os.remove(top + "/down")), "key f5", "refresh", do(lambda: away.begins(5)), "wait 1", "state")
 check(f"written while all is gone, it goes with F5 (got: {waits(s[0])}, then {waits(s[1])})",
-      len(waits(s[0])) == 1 and not waits(s[1]) and [m["content"] for m in away.got[4:]] == ["and now?"])
+      len(waits(s[0])) == 1 and not waits(s[1]) and [m["content"] for m in away.got[4:]] == ["before", "and now?"])
+kept = ("chat_to", "chat_text", "chat_typing", "chat_menu", "sel_at")
+was, now = ([(k, one(x, k)) for k in kept] for x in s[:2])
+check(f"the chat is as it was, with what is half written, and the map where it was (got: {was}, then {now})",
+      was == now and ("chat_text", "half a wo") in was and one(s[0], "sel_at"))
+check(f"and what was said stands there, with the user's own words (got: feed {one(s[0], 'feed')}, then {one(s[1], 'feed')})",
+      one(s[0], "feed") == "2" and one(s[1], "feed") == "3" and one(s[1], "last").startswith("prompt"))
 away.ends("Yes.")
 
 # a map of something else there: an agent on that machine has to ask for it, and the question names its machine
@@ -235,6 +243,17 @@ os.chmod(top + "/old", 0o755)
 settings("remote.box.agent " + top + "/old")
 n = window("box:" + code, "refresh", "type i", "state")
 check(f"one of an older lopan (got: {one(n[0], 'start_line')})", "older" in (one(n[0], "start_line") or ""))
+open(top + "/refused", "w").write("#!/bin/sh\ncase $* in *none-there*) echo 'Permission denied (stand-in).' >&2; exit 255;; esac\nexec \"$@\"\n".replace('\\"', '"'))
+os.chmod(top + "/refused", 0o755)
+settings("remote.box.agent none-there")
+way = open(top + "/way").read()
+os.replace(top + "/refused", top + "/way")
+n = window("box:" + code, "refresh", "type i", "state")
+said = one(n[0], "start_line") or ""
+check(f"a command of the user's own that is refused: there never was a line, and what it said (got: {said})",
+      "could not connect" in said and "Permission denied (stand-in)." in said)
+check("and nothing of that is left behind", not glob.glob(top + "/here/lopan/way-*"))
+open(top + "/way", "w").write(way)
 settings("remote.box.agent no")
 n = window("box:" + code, "refresh", "type i", "state")
 check(f"none is wanted (got: {one(n[0], 'start_line')})", "want no lopan-agent on box" in (one(n[0], "start_line") or ""))

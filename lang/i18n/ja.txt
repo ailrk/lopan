@@ -578,6 +578,9 @@ Connecting on %.*s…	%.*s で接続中…
 Connected on %.*s	%.*s で接続しました
 Not connected on %.*s	%.*s で接続されていません
 Agents can't be reached	エージェントに接続できません
-No line to agents on %.*s	%.*s のエージェントに接続できません
+No connection to agents on %.*s	%.*s のエージェントに接続できません
 No agent is running on %.*s	%.*s で動作中のエージェントはありません
 Some of what was said before this is missing: it was too much to keep	これより前の一部が欠けています：多すぎて残せませんでした
+lopan could not connect to the agents on %.*s.	%.*s のエージェントに接続できませんでした。
+F5 tries again.	F5 で再試行します。
+The command that leads there said: \"%.*s\"	接続コマンドの出力：\"%.*s\"

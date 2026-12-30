@@ -31,7 +31,9 @@ internal String8 side_box(Arena *arena, u32 side, String8 box) {
 /* (its first letters stay: they are what is shown of it) */
 internal String8 side_session(App *a, Arena *arena, u32 side, String8 session) {
     u64 salt = a->sides[side].salt;
-    return salt && session.size ? Str8F(arena, "%.*s" VIEW_SESSION_ON "%llx", Str8Expand(session), (unsigned long long)salt) : session;
+    return salt && session.size
+               ? Str8F(arena, "%.*s" VIEW_SESSION_ON "%llx", Str8Expand(session), (unsigned long long)salt)
+               : session;
 }
 
 /* ---- the map it is open for ---- */
@@ -40,13 +42,14 @@ internal void side_open(App *a, u32 k, WayMap map) {
     AgentSide *s = &a->sides[k];
     if (!s->arena)
         s->arena = ArenaAlloc(MB(16));
-    ArenaClear(s->arena);
-    s->all = 0;
-    s->count = s->left_out = 0;
     s->files = map.files;
     /* (a window that a script drives has no desk, unless it says so: nobody could say yes there but the script) */
     map.desk = map.files || (a->scripted && !a->desk_wanted) ? Str8(0, 0) : Str8Lit("new");
-    Way_Open(s->way, &map);
+    if (Way_Open(s->way, &map))
+        return; /* the same again: its sessions stand there until it says more */
+    ArenaClear(s->arena);
+    s->all = 0;
+    s->count = s->left_out = 0;
 }
 
 internal void side_close(App *a, u32 k) {
@@ -73,9 +76,8 @@ internal void agents_open(App *a) {
     }
     agents_forget(a);
     ArenaTemp t = ScratchGet(0, 0);
-    WayMap there = { 0 }, here = { .key = Proj_Root(a->proj),
-                                   .folders = Proj_Folders(a->proj),
-                                   .files = Proj_FilesHere(a->proj) };
+    WayMap there = { 0 },
+           here = { .key = Proj_Root(a->proj), .folders = Proj_Folders(a->proj), .files = Proj_FilesHere(a->proj) };
     b32 is_there = Proj_There(a->proj, t.arena, &there.key, &there.folders, &there.files);
     String8 host = Proj_RemoteHost(a->proj);
     if (a->sides[1].way && !(is_there && Str8Match(Way_Host(a->sides[1].way), host)))
@@ -365,7 +367,9 @@ internal void here_came(App *a, WayHere const *h) {
 internal void start_look(App *a) {
     AgentWay *way = a->sides[side_main(a)].way;
     ArenaTemp t = ScratchGet(0, 0);
-    ViewMachine at = { .state = Way_State(way) };
+    ViewMachine at = { .state = Way_State(way),
+                       .never = !Way_Version(way).size,
+                       .why = View_Said(t.arena, Way_Why(way)) };
     if (side_main(a)) {
         at.name = View_Said(t.arena, Way_Machine(way));
         at.host = Way_Host(way);

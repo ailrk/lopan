@@ -203,6 +203,8 @@ typedef struct {
     String8 name; /* what it calls itself; empty: this computer */
     String8 host; /* what the settings call it (remote.NAME) */
     WayState state;
+    b32 never;   /* there never was one */
+    String8 why; /* what the way there said last, if it said why */
 } ViewMachine;
 b32 View_SetMachine(View *v, ViewMachine const *at); /* true: a frame is due */
 b32 View_ChatChooses(View *v);                       /* the list of the sessions is open */
@@ -242,8 +244,10 @@ void View_SetTilted(View *v, b32 on); /* the 3D view asked for (the setting `vie
 /* what can be done with the map (Proj_Can); the rest isn't offered. Before this is said, all of it */
 void View_SetCan(View *v, u32 can);
 /* the next index is the same project cut another way: its boxes are others, and nothing changed */
+/* same_cut: at the same detail level, too: then the reader stays where they are on it */
 void View_SamePlace(
-    View *v); /* the next index is of another Project, but of the same place: the way back ([) goes on over it */
+    View *v,
+    b32 same_cut); /* the next index is of another Project, but of the same place: the way back ([) goes on over it */
 /* [ leads to a place of another grain, and the map is cut so for it: the id of its box; empty: it isn't for that */
 String8 View_CutFor(View *v);
 /* the map is cut at another grain (after View_SetGrain): to where [ leads, or else to `chosen`, if that is on it. False: nothing is selected */

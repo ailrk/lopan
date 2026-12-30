@@ -723,7 +723,7 @@ internal String8 remote_home(Arena *arena, String8 remote, String8 root, String8
 }
 
 /* `text` as one word for the shell, whatever is in it */
-internal String8 sh_quoted(Arena *arena, String8 text) {
+String8 Sh_Quoted(Arena *arena, String8 text) {
     Out o = { .arena = arena };
     u8 *start = arena->base + arena->pos;
     OutStr(&o, Str8Lit("'"));
@@ -741,7 +741,7 @@ String8 Proj_RemoteWay(Arena *arena, String8 name, b32 never_asks) {
     String8 via = Proj_RemoteSetting(arena, name, 0);
     if (via.size || !name.size || name.str[0] == '-')
         return via;
-    return Str8F(arena, "ssh %s%.*s", never_asks ? "-o BatchMode=yes " : "", Str8Expand(sh_quoted(arena, name)));
+    return Str8F(arena, "ssh %s%.*s", never_asks ? "-o BatchMode=yes " : "", Str8Expand(Sh_Quoted(arena, name)));
 }
 
 /* hello N: the two ends say which protocol they speak, before anything is
@@ -826,7 +826,7 @@ internal String8 source_program(Arena *arena, String8 with) {
 
 /* `PROGRAM serve` run here. exec: the shell becomes the source, so ending it ends that */
 internal OS_Proc source_start(Arena *arena, String8 program, b32 quiet) {
-    String8 command = Str8F(arena, "exec %.*s serve", Str8Expand(sh_quoted(arena, program)));
+    String8 command = Str8F(arena, "exec %.*s serve", Str8Expand(Sh_Quoted(arena, program)));
     String8 argv[3] = { Str8Lit("sh"), Str8Lit("-c"), command };
     OS_Proc proc = OS_ProcStart(argv, 3, Str8(0, 0), quiet);
     if (!proc.pid) {
@@ -1017,7 +1017,7 @@ Project *Proj_OpenRemote(String8 with, String8 host, String8 dir, String8 grain,
         }
         command = Str8F(arena, "exec %.*s %.*s serve", Str8Expand(via), Str8Expand(program));
     } else {
-        command = Str8F(arena, "exec %.*s serve", Str8Expand(sh_quoted(arena, program)));
+        command = Str8F(arena, "exec %.*s serve", Str8Expand(Sh_Quoted(arena, program)));
     }
     Remote *r = remote_make();
     r->kept = ArenaAlloc(GB(16));

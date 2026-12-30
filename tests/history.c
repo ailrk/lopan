@@ -91,7 +91,7 @@ static void way_cut(View *v, Arena *arena, b32 fine) {
     way_fine = fine;
     if (way_dice(2)) {
         v->proj = (Project *)v; /* (another than the next: it is only compared) */
-        View_SamePlace(v);
+        View_SamePlace(v, b_true);
     } else {
         View_CutAnew(v);
     }

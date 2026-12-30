@@ -65,6 +65,7 @@ String8 Proj_RemoteSetting(Arena *arena, String8 name, char const *what); /* rem
 /* the command that leads there, for the shell: remote.NAME, else ssh, which with never_asks asks for no password. Empty: that is no
  * name for a machine */
 String8 Proj_RemoteWay(Arena *arena, String8 name, b32 never_asks);
+String8 Sh_Quoted(Arena *arena, String8 text); /* as one word for the shell, whatever is in it */
 /* whether a source speaks this lopan's protocol (lopan sources) */
 typedef enum {
     Fit_Yes,
@@ -782,9 +783,10 @@ typedef struct AgentNews {
     String8 question, text;
 } AgentNews;
 
-AgentWay *Way_Make(String8 host);              /* a name in the settings (remote.NAME); empty: this computer */
-void Way_Close(AgentWay *w, b32 waits);        /* waits: until its other end has ended, else that ends by itself */
-void Way_Open(AgentWay *w, WayMap const *map); /* from now on for this map. It is started if it doesn't run */
+AgentWay *Way_Make(String8 host);       /* a name in the settings (remote.NAME); empty: this computer */
+void Way_Close(AgentWay *w, b32 waits); /* waits: until its other end has ended, else that ends by itself */
+/* True: it is the one it was open for already, and goes on where it was */
+b32 Way_Open(AgentWay *w, WayMap const *map); /* from now on for this map. It is started if it doesn't run */
 AgentNews *Way_Step(AgentWay *w,
                     Arena *arena); /* what is new, in order; it never waits. To be called again and again */
 void Way_Again(AgentWay *w);       /* tried again now, by the settings as they are */
@@ -802,7 +804,9 @@ WayState Way_State(AgentWay const *w);
 String8 Way_Host(AgentWay const *w);
 String8 Way_Machine(AgentWay const *w); /* its own name, else as the settings call it */
 String8 Way_Id(AgentWay const *w);
-String8 Way_Version(AgentWay const *w);
+String8 Way_Version(AgentWay const *w); /* empty: it never answered */
+String8
+Way_Why(AgentWay const *w); /* why there is no line, in the words of the command that leads there: its last one */
 String8 Way_Desk(AgentWay const *w);
 b32 Way_Same(AgentWay const *a, AgentWay const *b); /* do both lead to the same machine? */
 i32 Way_Fd(AgentWay const *w);                      /* to be woken by; -1: there is none */

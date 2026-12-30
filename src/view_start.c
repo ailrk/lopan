@@ -82,6 +82,16 @@ internal String8 start_line_said(View *v, Arena *arena) {
         said = TRF("Connecting to the agents on %.*s\xe2\x80\xa6");
         break;
     default:
+        if (s->never) {
+            said = TRF("lopan could not connect to the agents on %.*s.");
+            more = TR("F5 tries again.");
+            if (s->line_why_len)
+                more = Str8F(arena, "%.*s %.*s",
+                             Str8Expand(Str8F(arena, TRF("The command that leads there said: \"%.*s\""),
+                                              (int)s->line_why_len, (char *)s->line_why)),
+                             Str8Expand(more));
+            break;
+        }
         said = TRF("The connection to the agents on %.*s is gone. They work on.");
         more = TR("lopan tries again by itself, and with F5.");
     }
@@ -172,11 +182,15 @@ b32 View_SetAgentHere(View *v, AgentHere here, f64 now) {
 b32 View_SetMachine(View *v, ViewMachine const *at) {
     Start *s = &v->start;
     b32 no_line = at->state != Way_On;
-    if (s->no_line == no_line && s->line == at->state && Str8Match(at->name, start_machine(v)) &&
-        Str8Match(at->host, Str8(s->host, s->host_len)))
+    if (s->no_line == no_line && s->line == at->state && s->never == at->never &&
+        Str8Match(Str8(s->line_why, s->line_why_len), Str8Prefix(at->why, text_cut(at->why, sizeof(s->line_why)))) &&
+        Str8Match(at->name, start_machine(v)) && Str8Match(at->host, Str8(s->host, s->host_len)))
         return b_false;
     s->no_line = no_line;
     s->line = at->state;
+    s->never = at->never;
+    s->line_why_len = (u32)text_cut(at->why, sizeof(s->line_why));
+    MemCopy(s->line_why, at->why.str, s->line_why_len);
     s->name_len = (u32)text_cut(at->name, sizeof(s->name));
     MemCopy(s->name, at->name.str, s->name_len);
     s->host_len = at->host.size <= sizeof(s->host) ? (u32)at->host.size : 0;
@@ -514,7 +528,7 @@ internal String8 start_title(View *v, Arena *arena, StartCard card) {
         break;
     case Start_Line:
         here = TR("Agents can't be reached");
-        there = TRF("No line to agents on %.*s");
+        there = TRF("No connection to agents on %.*s");
         break;
     default:
         here = TR("No agent is running here");
