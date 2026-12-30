@@ -595,6 +595,32 @@ static void test_claude_there(Arena *arena) {
         unsetenv("CLAUDE_CONFIG_DIR");
 }
 
+/* the mailbox of a session whose hooks read it one after the other: it began when the first did, whatever they say */
+static void test_mailbox_stays(Arena *arena) {
+    char tmpl[] = "/tmp/lopan-unit-XXXXXX";
+    char *dir = mkdtemp(tmpl);
+    if (!dir)
+        return;
+    Settings_Set("state", Str8C(dir));
+    SessionsOf map = { .folders = Str8Lit("/p") };
+    AgentSession s = {
+        .from = Str8Lit("claude"), .root = Str8Lit("/p"), .started = 50, .pid = (u32)getpid(), .takes = b_true
+    };
+    for (u32 k = 0; k < 3; k++, s.started += 10) {
+        Mailbox box;
+        CHECK(Mailbox_Stay(&box, arena, &s));
+        s.stays = b_true;
+        for (u32 again = 0; again < 2; again++) {
+            AgentSession *all;
+            u32 left_out, n = Sessions_List(arena, &map, &all, &left_out);
+            CHECK(n == 1 && all[0].started == 50 && all[0].can == Session_Can);
+            CHECK(Mailbox_Whose(&box, &s)); /* (it does something else now) */
+        }
+        Mailbox_Leave(&box);
+    }
+    Settings_Set("state", Str8(0, 0));
+}
+
 /* only one that ran long before its first hook, with no lopan-agent under it, or that may be its own, has no tools */
 static void test_no_tools(void) {
     AgentSession s = { .pid = 10, .started = 1000, .root = Str8Lit("/p"), .stays = b_true, .takes = b_true };
@@ -5309,6 +5335,7 @@ int main(void) {
     test_settings(arena);
     test_inbox(arena);
     test_sessions(arena);
+    test_mailbox_stays(arena);
     test_no_tools();
     test_claude_there(arena);
     test_desk(arena);

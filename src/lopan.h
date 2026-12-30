@@ -551,6 +551,7 @@ typedef struct {
     struct MailHeld *held; /* read, and not handed on: the first one first */
     u64 done[64];          /* the numbers handed on last: none of them comes twice */
     u32 done_count;
+    u64 started;             /* one that stays: when its first reader began, whatever the later ones say; else 0 */
     String8 done_file, gone; /* one that stays: the numbers handed on, kept for who reads it next; those there were */
 } Mailbox;
 b32 Mailbox_Open(Mailbox *box, Arena *arena, AgentSession const *whose); /* what it names lives in `arena` */

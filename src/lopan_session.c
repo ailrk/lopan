@@ -137,8 +137,7 @@ b32 Mailbox_Stay(Mailbox *box, Arena *arena, AgentSession const *whose) {
     box->gone = OS_FileRead(arena, box->done_file);
     AgentSession as = *whose, was = about_read(arena, id);
     as.stays = b_true;
-    if (was.started)
-        as.started = was.started;
+    box->started = was.started ? was.started : whose->started;
     if ((OS_StatPath(box->mail).kind != OS_Kind_File && !OS_FileWritePrivate(box->mail, Str8(0, 0))) ||
         !Mailbox_Whose(box, &as)) {
         Mailbox_Leave(box);
@@ -174,7 +173,10 @@ void Mailbox_Handed(Mailbox *box, u64 number, u64 rested) {
 
 b32 Mailbox_Whose(Mailbox *box, AgentSession const *whose) {
     ArenaTemp t = ScratchGet(0, 0);
-    b32 ok = OS_FileWritePrivate(box_file(t.arena, box->id, ABOUT), about_line(t.arena, whose));
+    AgentSession as = *whose;
+    if (box->started)
+        as.started = box->started;
+    b32 ok = OS_FileWritePrivate(box_file(t.arena, box->id, ABOUT), about_line(t.arena, &as));
     ScratchRelease(t);
     return ok;
 }
