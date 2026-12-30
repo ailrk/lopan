@@ -1000,11 +1000,14 @@ typedef struct {
     Start start;
     View *maps[VIEW_MAPS_MOST];
     u32 map_count;
-    View *front; /* the one of them that shows all this */
+    View *front; /* the one of them that shows all this, */
+    View *works; /* and the one it is about: the user works on it */
 } Talk;
 
 struct View {
     MapNo no;
+    b32 hidden;      /* it goes on, and isn't seen */
+    b32 room_shared; /* View_RoomShared, until it is drawn */
     Arena *arena;    /* what outlives an index */
     Arena *ix_arena; /* what is derived from the current one */
     Project *proj;
@@ -1351,6 +1354,9 @@ internal void panels_toggle(View *v);
 internal void chat_clear(View *v);
 internal void chat_map_goes(View *v);
 internal View *map_of(View *v, MapNo no);
+internal b32 follows(View *v);
+internal View *chat_map(View *v); /* the one it is about */
+internal b32 log_under(View *v, f32 x, f32 y);
 internal void chat_line_leave(View *v);
 internal void chat_place_settle(View *v);
 internal b32 log_shown(View *v);
@@ -2137,7 +2143,7 @@ internal b32 has_layers_card(View *v) {
  *                  is on the left. The log takes the same room, if there is one
  */
 internal b32 has_log(View *v) {
-    return v->follow || v->talk->chat.to.id_len;
+    return v->talk->front == v && (follows(v) || v->talk->chat.to.id_len);
 }
 
 internal void free_span(View *v, b32 beside_panel, f64 W, f64 *left, f64 *right) {
@@ -2493,7 +2499,8 @@ View *View_MakeBeside(View *other) {
     Assert(v->talk->map_count < VIEW_MAPS_MOST);
     v->talk->maps[v->talk->map_count++] = v;
     if (!other)
-        v->talk->front = v;
+        v->talk->front = v->talk->works = v;
+    v->hidden = other != 0;
     v->hist.to = v->hist.cut_for = NONE;
     v->arena = arena;
     v->ix_arena = ArenaAlloc(GB(16));
@@ -2527,11 +2534,23 @@ void View_SetMapNo(View *v, MapNo no) {
     v->no = no;
 }
 
-void View_SetFront(View *v) {
-    if (v->talk->front == v)
-        return;
-    v->talk->front = v;
-    v->talk->chat.menu = v->talk->chat.typing = b_false; /* (the words stay) */
+void View_SetShown(View *v, View *beside, View *works) {
+    Talk *talk = v->talk;
+    for (u32 k = 0; k < talk->map_count; k++)
+        talk->maps[k]->hidden = talk->maps[k] != v && talk->maps[k] != beside;
+    if (talk->works != works)
+        talk->chat.menu = talk->chat.typing = b_false; /* (the words stay) */
+    talk->front = v;
+    talk->works = works;
+}
+
+b32 View_OnTalk(View *v, f32 x, f32 y) {
+    Hot *h = hot_at(v, x, y);
+    return log_under(v, x, y) || (h && (h->kind == Hot_ReaderAnswer || h->kind == Hot_Start));
+}
+
+void View_RoomShared(View *v) {
+    v->room_shared = b_true;
 }
 
 b32 View_Dragged(View *v) {
@@ -2569,6 +2588,8 @@ void View_Release(View *v) {
             talk->maps[k--] = talk->maps[--talk->map_count];
     if (talk->front == v)
         talk->front = talk->map_count ? talk->maps[0] : 0;
+    if (talk->works == v)
+        talk->works = talk->front;
     Editor *e = &v->editor;
     Caret *carets[] = { &v->list_caret, &v->query_caret, &e->cell.caret, &e->find.caret };
     for (u32 i = 0; i < ArrayCount(carets); i++)

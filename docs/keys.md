@@ -53,6 +53,7 @@
 | `?` | all shortcuts |
 | `Esc` | let go of the selection |
 | `Ctrl+T` | one more map in this window, in a tab. The row of tabs is there from the second map on: a click shows a map, a drag moves its tab, the × or the middle button closes it |
+| drag a tab down over the map | let go of on the left or the right half, it stands there beside the map you saw. The line between the two can be dragged; a right click on a tab swaps or parts them |
 | `Ctrl+Tab` · `Ctrl+Shift+Tab` | the next map, the one before |
 | `Ctrl+W` · `Ctrl+Q` | close the project, and its tab · quit. If you are writing something there that isn't sent or saved, lopan says so first, and closes at the second press |
 

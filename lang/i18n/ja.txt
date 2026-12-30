@@ -519,13 +519,21 @@ write to an agent's session	エージェントのセッションに書く
 opened with %.*s	%.*s で開いたマップ
 It says: \"%.*s\"	エージェントの説明：\"%.*s\"
 What it reads may be sent to the agent's maker.	読んだ内容はエージェントの提供元に送信されることがあります。
-Allow holds until you stop it or close this window.	許可は、取り消すかこのウィンドウを閉じるまで有効です。
+Allow holds until you stop it or close that map.	許可は、取り消すかそのマップを閉じるまで有効です。
 Allow	許可
 No	いいえ
 %.*s reads this map	%.*s がこのマップを読んでいます
 %.*s may not read this map	%.*s はこのマップを読めません
 Click to stop it. What it has read already can't be taken back.	クリックで取り消します。すでに読まれた内容は取り戻せません。
 Click to be asked again.	クリックすると、もう一度確認します。
+%.*s may then read the map on the right. What it reads may be sent to its maker.	送信すると、%.*s は右のマップを読めます。読んだ内容は提供元に送信されることがあります。
+%.*s may not read the map on the right	%.*s は右のマップを読めません
+%.*s may then read the map on the left. What it reads may be sent to its maker.	送信すると、%.*s は左のマップを読めます。読んだ内容は提供元に送信されることがあります。
+%.*s may not read the map on the left	%.*s は左のマップを読めません
+Swap the two sides	左右を入れ替える
+Not side by side any more	並べて表示をやめる
+Show beside the map you see	表示中のマップの隣に表示
+Close	閉じる
 %.*s may then read this map. What it reads may be sent to its maker.	送信すると、%.*s はこのマップを読めます。読んだ内容は提供元に送信されることがあります。
 Click to take that out: it then gets your message, and not the map.	クリックで取り消します。メッセージだけが届き、マップは読まれません。
 Click to let it read this map, with your next message.	クリックすると、次のメッセージでこのマップを読めるようになります。

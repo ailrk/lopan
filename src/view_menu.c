@@ -659,11 +659,13 @@ internal void draw_all(View *v) {
     v->hot_count = v->surface.now = 0;
     v->surface.reached = b_false;
     v->link_count = 0;
-    v->talk->chat.reads_h = 0;
-    v->talk->chat.blinks = b_false;
+    if (v->talk->front == v) {
+        v->talk->chat.reads_h = 0;
+        v->talk->chat.blinks = b_false;
+        v->talk->start.h = 0;
+        v->talk->start.card = Start_Nothing;
+    }
     v->caret.shown = b_false;
-    v->talk->start.h = 0;
-    v->talk->start.card = Start_Nothing;
     v->turn_count = 0;
 
     /* the map, at a slant if asked: its floor, then the blocks on it, then the lines over them */
@@ -697,7 +699,8 @@ internal void draw_all(View *v) {
             draw_arrows(v); /* over the panels: they say where to go */
     } else {
         /* put away: nothing of them answers the wheel or a click either */
-        v->talk->log.w = 0;
+        if (v->talk->front == v)
+            v->talk->log.w = 0;
         v->info_over = 0;
         v->arrow_count = 0;
     }
@@ -725,7 +728,8 @@ internal void draw_all(View *v) {
         draw_help(v);
     draw_reader_line(v); /* over all else: nothing hides who asks */
     draw_reader_signs(v);
-    chat_reads_look(v);
+    if (v->talk->front == v)
+        chat_reads_look(v);
     v->W = map_w;
     v->H = map_h;
     draw_tip_asked(v); /* over everything: a tip is the last word */
@@ -760,6 +764,9 @@ void View_Draw(View *v, Gfx *g, f64 now) {
         map_room_changed(v, was_fitted);
     else if (was_fitted && has_log(v) != v->had_log)
         fit_glide(v); /* the log came or went, by the user's hand: nobody has moved the map since it was fitted */
+    if (v->room_shared && resized && old_w > 0)
+        map_room_changed(v, was_fitted);
+    v->room_shared = b_false;
     v->had_log = has_log(v);
 
     if (v->flying) {
@@ -806,7 +813,8 @@ void View_Draw(View *v, Gfx *g, f64 now) {
             hold(v, &v->hover_cut, v->hover.at);
         }
     }
-    log_glide_step(v, Max(0.0, now - v->last_draw));
+    if (v->talk->front == v)
+        log_glide_step(v, Max(0.0, now - v->last_draw));
     tilt_step(v, Clamp(0.0, now - v->last_draw, 0.1)); /* the tilt glides by the time since the last frame */
     v->last_draw = now;
 

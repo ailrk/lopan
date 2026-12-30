@@ -1829,6 +1829,19 @@ X
     out=$(TEST_SOURCE_LATE='' beside "$t/book.map" "tab $t/one/shop; turns 2; goto a.c; key f2; type new.c; key ctrl+w; tabs; state; key ctrl+w; tabs" | tr '|' '\n' | grep "^toast\|book\|shop") || true
     check "row: closing says first that something is being written (got: $out)" \
         '[ "$(echo "$out" | grep -v "^toast" | tr "\n" "|")" = "book.map|* shop|* book.map|" ] && echo "$out" | grep -q "^toast.*Close again"'
+    out=$(TEST_SOURCE_LATE='' beside "$t/book.map" "$(for i in $(seq 1 24); do printf 'tab %s; ' "$t/one/shop"; done) row; row-click 10 17; row-click 10 17; row" | tr '|' '\n' | grep '^+\|^\* ' | tr '\n' '|') || true
+    check "row: more than fit are a click away at its ends, and the one in front may be out of sight then (got: $out)" 'echo "$out" | grep -q "^\* shop [0-9]* 17|+ [0-9]* 17|+ [0-9]* 17|$"'
+    # two side by side: one is worked on, and a click says which; the wheel turns the one under it; the gap can be dragged
+    two="tab $t/one/shop; turns 2; tab 1; goto two; beside 2"
+    out=$(TEST_SOURCE_LATE='' beside "$t/book.map" "size 1300 760; $two; panes; hand 1000 600; panes; hand 648 400 down; hand 850 400 move; hand 850 400 up; panes; beside swap; panes; tab 1; beside off; panes") || true
+    check "panes: two maps are seen, a click says which is worked on, the gap is dragged, the sides change (got: $out)" \
+        '[ "$out" = "* book.map (test-source) 0 34 647 726|shop 653 34 647 726|book.map (test-source) 0 34 647 726|* shop 653 34 647 726|book.map (test-source) 0 34 846 726|* shop 852 34 448 726|* shop 0 34 846 726|book.map (test-source) 852 34 448 726|* shop 0 34 1300 726|" ]'
+    out=$(TEST_SOURCE_LATE='' beside "$t/book.map" "size 1300 760; $two; tab $t/two/shop; turns 1; panes; tab 2; panes; key ctrl+w; panes") || true
+    check "panes: the two stay a pair behind a third, and one closed leaves the window to the other (got: $out)" \
+        '[ "$out" = "* two/shop 0 34 1300 726|book.map (test-source) 0 34 647 726|* one/shop 653 34 647 726|* book.map (test-source) 0 34 1300 726|" ]'
+    out=$(TEST_SOURCE_LATE='' beside "$t/book.map" "size 1300 760; tab $t/one/shop; tab $t/two/shop; turns 2; hand 525 17 down; hand 900 400 move; hand 900 400 up; panes; hand 105 17 right; hand 150 50; panes") || true
+    check "panes: a tab let go of over the maps stands beside the one there was; and by its menu (got: $out)" \
+        '[ "$out" = "one/shop 0 34 647 726|* two/shop 653 34 647 726|* two/shop 0 34 647 726|book.map (test-source) 653 34 647 726|" ]'
     # silence isn't "none": the card of what nothing leads to says so in words, and the search says what it didn't
     # look in. On code, names were matched ("none found"); on another program's map no line was sent, no more is known
     np=$t/nonep; mkdir -p "$np"

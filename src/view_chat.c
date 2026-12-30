@@ -38,8 +38,18 @@ internal b32 chat_any(View *v) {
            v->talk->chat.menu;
 }
 
+/* what is written is about the map that the user works on, though the line may stand on the one beside it */
+internal View *chat_map(View *v) {
+    return v->talk->works ? v->talk->works : v;
+}
+
+/* is a map followed whose log would stand on this one? */
+internal b32 follows(View *v) {
+    return v->follow || (v->talk->front == v && chat_map(v)->follow);
+}
+
 internal b32 log_shown(View *v) {
-    return v->follow || chat_on(v) || v->talk->chat.menu;
+    return v->talk->front == v && (follows(v) || chat_on(v) || v->talk->chat.menu);
 }
 
 internal void chat_wait_drop(View *v, u32 k);
@@ -95,8 +105,9 @@ internal b32 chat_wait_shown(View *v, u32 k);
 
 /* another session's words, while one is written to */
 internal b32 chat_hides(View *v, LogEntry const *e) {
-    if (e->kind == Log_Change && e->map != v->no)
-        return b_true; /* what changed is shown of the map that is seen */
+    View *of = map_of(v, e->map);
+    if (e->kind == Log_Change && (!of || of->hidden))
+        return b_true; /* what changed is shown of a map that is seen */
     if (log_waits(e->no) && chat_wait_of(v, e) != NONE)
         return chat_on(v) && !chat_wait_shown(v, chat_wait_of(v, e));
     return chat_on(v) && e->kind != Log_Change && e->session && e->session != v->talk->chat.to.hash;
@@ -544,6 +555,7 @@ b32 View_ChatWaits(View *v) {
  * after that only what the user selects. The selection moves by itself, too
  * (follow mode, an agent's `show`), and may go; the words are of what it was */
 internal String8 chat_about(View *v) {
+    v = chat_map(v);
     Chat *c = &v->talk->chat;
     String8 id = { 0 };
     if (c->text_len)
@@ -555,6 +567,8 @@ internal String8 chat_about(View *v) {
 
 /* the selection is what the line is about, now that its first letter is written or the user selected something */
 internal void chat_place_settle(View *v) {
+    if (chat_map(v) != v)
+        return; /* (what an agent selects on the other one is not meant) */
     Chat *c = &v->talk->chat;
     String8 id = v->sel.at != NONE && N(v, v->sel.at)->parent != NONE ? N(v, v->sel.at)->id : Str8(0, 0);
     c->place_len = id.size <= sizeof(c->place) ? (u32)id.size : 0;
@@ -567,8 +581,9 @@ internal void chat_line_leave(View *v) {
 }
 
 internal void chat_line_take(View *v) {
-    v->searching = b_false;
-    v->editor.focused = b_false;
+    View *works = chat_map(v);
+    works->searching = b_false;
+    works->editor.focused = b_false;
     v->talk->chat.menu = b_false;
     v->talk->chat.typing = b_true;
 }
@@ -576,8 +591,8 @@ internal void chat_line_take(View *v) {
 /* i, or a click on the line: to write; first of all, to whom */
 internal void chat_begin(View *v) {
     Chat *c = &v->talk->chat;
-    if (v->panels_hidden)
-        panels_toggle(v);
+    if (v->talk->front->panels_hidden)
+        panels_toggle(v->talk->front);
     v->talk->log.folded = b_false;
     if (chat_writes(v)) {
         chat_line_take(v);
@@ -612,6 +627,7 @@ internal void chat_attach(View *v, u32 k) {
 }
 
 internal void chat_send(View *v) {
+    v = chat_map(v);
     Chat *c = &v->talk->chat;
     String8 text = Str8Trim(Str8(c->text, c->text_len));
     if (!text.size)
@@ -831,9 +847,9 @@ internal void chat_draw_head(View *v, f32 x, f32 y, f32 right) {
         g->text(g->ctx, Font_Sans, ss, right - nw - U(v, 6), base, note, asks ? v->pal.out : v->pal.dim, 0);
     f32 room = right - nw - U(v, 14) - tx;
     if (!chat_on(v)) {
-        String8 title = v->follow ? TR("FOLLOWING") : TR("Not attached");
+        String8 title = follows(v) ? TR("FOLLOWING") : TR("Not attached");
         text_fit(v, Font_Bold, ss, title, room, &cut, buf, sizeof(buf));
-        g->text(g->ctx, Font_Bold, ss, tx, base, cut, v->follow ? v->pal.in : v->pal.dim, 0);
+        g->text(g->ctx, Font_Bold, ss, tx, base, cut, follows(v) ? v->pal.in : v->pal.dim, 0);
     } else {
         chat_dot(v, tx, y + U(v, 15), c->to.away ? Chat_Unknown : c->to.does, c->ended);
         tx += U(v, 16);
@@ -881,11 +897,19 @@ internal u32 chat_line_rows(View *v, f32 w) {
 internal u32 chat_reads_wrap(View *v, Arena *arena, ChatRead may, f32 w, String8 *lines, u32 most) {
     f32 ss = U(v, 11.5f), room = w - U(v, 24 + 15);
     String8 name = middle_cut(v, arena, Font_Sans, ss, chat_name(&v->talk->chat.to), room);
-    String8 says =
-        Str8F(arena,
-              may == ChatRead_May ? TRF("%.*s may then read this map. What it reads may be sent to its maker.")
-                                  : TRF("%.*s may not read this map"),
-              Str8Expand(name));
+    b32 can = may == ChatRead_May;
+    char const *words = can ? TRF("%.*s may then read this map. What it reads may be sent to its maker.")
+                            : TRF("%.*s may not read this map");
+    u32 seen = 0;
+    for (u32 k = 0; k < v->talk->map_count; k++)
+        seen += !v->talk->maps[k]->hidden;
+    if (seen > 1 && chat_map(v) != v->talk->front) /* `this` would be the one that the line stands on */
+        words = can ? TRF("%.*s may then read the map on the right. What it reads may be sent to its maker.")
+                    : TRF("%.*s may not read the map on the right");
+    else if (seen > 1)
+        words = can ? TRF("%.*s may then read the map on the left. What it reads may be sent to its maker.")
+                    : TRF("%.*s may not read the map on the left");
+    String8 says = Str8F(arena, words, Str8Expand(name));
     return wrap_text(v, Font_Sans, ss, says, room, room, lines, most);
 }
 

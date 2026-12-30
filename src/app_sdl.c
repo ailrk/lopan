@@ -161,12 +161,25 @@ typedef struct {
 /* the row of tabs, as it was drawn last (app_row.c) */
 typedef struct {
     u32 first, shown; /* those there is room for */
+    f32 left;         /* where the first of them begins: before it there is a sign if there are more */
+    MapNo laid_for;   /* that one was in front then */
     f32 tab_w, plus_x;
-    f32 mx, my;     /* the pointer in the window; App.mx, my are in the map */
+    f32 mx, my; /* the pointer in the window; App.mx, my are in the map */
+    i32 drop;   /* it is held over the maps: let go of there, it stands on the left (1) or the right (2) of the other */
+    struct {
+        MapNo of; /* the menu of a tab; 0: there is none */
+        f32 x, y;
+    } menu;
     MapTab *held;   /* the button is down on that one, */
     f32 from, grab; /* since there, so far from its left edge; */
     b32 moved;      /* and it has been moved */
 } Row;
+
+/* a map that is seen, and where in the window (app_panes.c) */
+typedef struct {
+    MapTab *tab;
+    f32 x, y, w, h;
+} Pane;
 
 /* the window, and what there is once whatever it shows */
 struct App {
@@ -179,6 +192,7 @@ struct App {
     MapTab *tabs[TABS_MOST]; /* and in the order they are shown */
     u32 tab_count;           /* at least one, also with no project open */
     MapTab *tab;             /* the one in front: what is typed and clicked goes to it */
+    MapNo before;            /* and the one that was before it */
     char *copied;            /* a script has no clipboard: what would have gone there */
     SDL_Rect caret_at;       /* as the system was told last */
     int caret_in;
@@ -208,7 +222,12 @@ struct App {
     SDL_AtomicInt has_pending;
     SDL_AtomicInt closing; /* projects that are being closed, each on a thread of its own (proj_let_go) */
     f32 mx, my;            /* the pointer, in the map in front */
-    f32 pane_w, pane_h;    /* what that has of the window */
+    Pane panes[2];         /* the maps that are seen, as they were drawn last */
+    u32 pane_count;
+    MapNo beside[2]; /* the two that are seen side by side; 0: none are */
+    f32 share;       /* so much of the window the left one has */
+    b32 gap_held;
+    MapTab *hand; /* the map the pointer talks to */
     /* touch: one finger is the mouse (SDL makes it so); two pinch and pan */
     struct {
         SDL_FingerID id;
@@ -547,6 +566,9 @@ internal void agents_step(MapTab *tab);
 internal void agents_front(MapTab *tab);
 internal f32 row_h(App *a); /* app_row.c */
 internal void draw_row(App *a);
+internal void panes_say(App *a); /* app_panes.c */
+internal Pane *pane_of(App *a, MapTab *tab);
+internal b32 pair_of(App *a, MapTab **left, MapTab **right);
 internal void tab_close_asked(MapTab *tab);
 internal b32 agent_shows(MapTab *tab, InboxMsg const *m);
 internal String8 side_session(MapTab *tab, Arena *arena, u32 side, String8 session);
@@ -1334,8 +1356,8 @@ internal void draw_start(MapTab *tab) {
         y += 12 * ui;
         for (u32 i = 0; i < tab->app->recent_count; i++) {
             f32 rh = 28 * ui;
-            b32 over = tab->app->mx >= x - 10 * ui && tab->app->mx < x + 520 * ui && tab->app->my >= y &&
-                       tab->app->my < y + rh;
+            b32 over = tab->app->hand == tab && tab->app->mx >= x - 10 * ui && tab->app->mx < x + 520 * ui &&
+                       tab->app->my >= y && tab->app->my < y + rh;
             if (over)
                 Gfx_Round(g, x - 10 * ui, y, 530 * ui, rh, 0,
                           tab->app->dark ? Rgba(0xffffff, 0.08f) : Rgba(0x000000, 0.07f));
@@ -1351,8 +1373,11 @@ internal i32 start_hit(MapTab *tab, f32 mx, f32 my) {
     if (tab->refused_why_len && my >= tab->refused_y)
         return -1;
     f32 ui = tab->app->density;
-    f32 x = tab->app->pane_w * 0.5f - 260 * ui,
-        y = tab->app->pane_h * 0.5f - (120 + tab->app->recent_count * 14) * ui + 84 * ui + 44 * ui + 12 * ui;
+    Pane *p = pane_of(tab->app, tab);
+    if (!p)
+        return -1;
+    f32 x = p->w * 0.5f - 260 * ui,
+        y = p->h * 0.5f - (120 + tab->app->recent_count * 14) * ui + 84 * ui + 44 * ui + 12 * ui;
     for (u32 i = 0; i < tab->app->recent_count; i++) {
         f32 rh = 28 * ui;
         if (mx >= x - 10 * ui && mx < x + 520 * ui && my >= y && my < y + rh)
@@ -1362,9 +1387,11 @@ internal i32 start_hit(MapTab *tab, f32 mx, f32 my) {
     return -1;
 }
 
+#include "app_panes.c"
+
 /* the pointer says what a click would do */
 internal void show_cursor(App *a) {
-    if (a->scripted || !a->tab->proj)
+    if (a->scripted || !a->hand->proj)
         return;
     if (!a->cursors[0]) {
         a->cursors[0] = SDL_CreateSystemCursor(SDL_SYSTEM_CURSOR_DEFAULT);
@@ -1376,7 +1403,7 @@ internal void show_cursor(App *a) {
         a->cursors[6] = SDL_CreateSystemCursor(SDL_SYSTEM_CURSOR_NWSE_RESIZE);
         a->cursors[7] = SDL_CreateSystemCursor(SDL_SYSTEM_CURSOR_NESW_RESIZE);
     }
-    u32 want = View_Cursor(a->tab->view);
+    u32 want = on_gap(a) ? 4 : View_Cursor(a->hand->view);
     if (want >= ArrayCount(a->cursors))
         want = 0;
     if (want != a->cursor && a->cursors[want]) {
@@ -1385,26 +1412,13 @@ internal void show_cursor(App *a) {
     }
 }
 
+#include "app_row.c"
+
 internal void draw(App *a) {
-    b32 card = card_due(a->tab);
     GfxSdl_Begin(a->gfx, map_background(a->tab));
-    f32 row = row_h(a);
-    if (row > 0)
-        GfxSdl_Pane(a->gfx, 0, (int)row, (int)a->gfx->w, (int)(a->gfx->h - row));
-    a->pane_w = a->gfx->w;
-    a->pane_h = a->gfx->h;
-    if (a->tab->proj) {
-        View_Draw(a->tab->view, a->gfx, app_now(a));
-        draw_working(a->tab);
-    } else if (!card)
-        draw_start(a->tab);
-    if (card)
-        draw_card(a->tab);
+    draw_panes(a);
     show_cursor(a);
-    if (row > 0) {
-        GfxSdl_WholeWindow(a->gfx);
-        draw_row(a);
-    }
+    draw_row(a);
     GfxSdl_End(a->gfx);
 }
 
@@ -1419,8 +1433,8 @@ internal void view_step(MapTab *tab) {
 }
 
 internal void app_work(App *a);
+internal void handle(App *a, SDL_Event *e);
 
-#include "app_row.c"
 #include "app_script.c"
 
 /* ---- events ---- */
@@ -1447,9 +1461,14 @@ internal void finger_pair(App *a, f32 *mx, f32 *my, f32 *dist) {
 #define TWO_TAP_MS    300
 
 internal void handle_finger(App *a, SDL_TouchFingerEvent *f, u32 type) {
-    if (!a->tab->proj)
+    f32 x = f->x * a->gfx->w, y = f->y * a->gfx->h; /* given from 0 to 1 across the window */
+    Pane *p = pane_hand(a, x);
+    x -= p->x;
+    y -= p->y;
+    if (!a->hand->proj || job_modal(a->hand))
         return;
-    f32 x = f->x * a->gfx->w, y = pane_y(a, f->y * a->gfx->h); /* given from 0 to 1 across the window */
+    if (type == SDL_EVENT_FINGER_DOWN && !a->finger_count)
+        pane_press(a, p, x, y);
     u64 now = OS_NowMs();
     i32 at = -1;
     for (u32 i = 0; i < a->finger_count; i++)
@@ -1464,7 +1483,7 @@ internal void handle_finger(App *a, SDL_TouchFingerEvent *f, u32 type) {
         if (++a->finger_count == 2) {
             a->pinching = b_true;
             a->press.held = b_false;
-            View_MouseCancel(a->tab->view);
+            View_MouseCancel(a->hand->view);
             f32 d;
             finger_pair(a, &a->pair.mx, &a->pair.my, &d);
             a->pair.t0 = now;
@@ -1486,9 +1505,9 @@ internal void handle_finger(App *a, SDL_TouchFingerEvent *f, u32 type) {
             a->fingers[at].x = x;
             a->fingers[at].y = y;
             finger_pair(a, &mx1, &my1, &d1);
-            View_PanBy(a->tab->view, mx1 - mx0, my1 - my0);
+            View_PanBy(a->hand->view, mx1 - mx0, my1 - my0);
             if (d0 > 1 && d1 > 1)
-                View_ZoomBy(a->tab->view, mx1, my1, d1 / d0);
+                View_ZoomBy(a->hand->view, mx1, my1, d1 / d0);
             a->pair.moved += fabsf(mx1 - mx0) + fabsf(my1 - my0) + fabsf(d1 - d0);
         } else {
             f32 dx = x - a->fingers[at].x, dy = y - a->fingers[at].y;
@@ -1508,9 +1527,9 @@ internal void handle_finger(App *a, SDL_TouchFingerEvent *f, u32 type) {
             return;
         b32 last = a->finger_count == 1;
         if (last && !a->pinching && a->press.moved > TAP_SLOP * a->density && now - a->press.last < 80)
-            View_Fling(a->tab->view, a->press.vx, a->press.vy); /* let go while moving: a flick */
+            View_Fling(a->hand->view, a->press.vx, a->press.vy); /* let go while moving: a flick */
         if (a->finger_count == 2 && now - a->pair.t0 < TWO_TAP_MS && a->pair.moved < TAP_SLOP * a->density)
-            View_ZoomBy(a->tab->view, a->pair.mx, a->pair.my, 0.5); /* a tap of two fingers: back out */
+            View_ZoomBy(a->hand->view, a->pair.mx, a->pair.my, 0.5); /* a tap of two fingers: back out */
         a->fingers[at] = a->fingers[--a->finger_count];
         a->press.held = b_false;
         if (a->finger_count == 0)
@@ -1531,8 +1550,8 @@ internal i64 long_press(App *a) {
     if (now - a->press.t0 < LONG_PRESS_MS)
         return (i64)(a->press.t0 + LONG_PRESS_MS - now);
     a->press.held = b_false;
-    View_MouseCancel(a->tab->view);
-    View_MouseDown(a->tab->view, VButton_Right, a->press.x0, a->press.y0, 1, 0);
+    View_MouseCancel(a->hand->view);
+    View_MouseDown(a->hand->view, VButton_Right, a->press.x0, a->press.y0, 1, 0);
     a->dirty = b_true;
     return -1;
 }
@@ -1598,7 +1617,7 @@ internal void handle_key(App *a, SDL_KeyboardEvent *k) {
     if (a->tab->proj) {
 #ifdef __APPLE__
         f32 at[5];
-        if (View_CaretAt(a->tab->view, &at[0], &at[1], &at[2], &at[3], &at[4]))
+        if (caret_shown(a, &at[0], &at[1], &at[2], &at[3], &at[4]))
             View_MacKey(&key, &mods, (a->mods & SDL_KMOD_GUI) != 0);
 #endif
         if (key != VKey_None)
@@ -1612,19 +1631,19 @@ internal void handle_key(App *a, SDL_KeyboardEvent *k) {
         a->quit = b_true;
 }
 
-internal void handle_mouse_down(App *a, SDL_MouseButtonEvent *b) {
-    f32 d = a->density;
+internal void handle_mouse_down(App *a, Pane *p, SDL_MouseButtonEvent *b, f32 x, f32 y) {
+    MapTab *tab = p->tab;
     u32 button = view_button(b->button);
-    if (a->tab->proj) {
-        View_MouseDown(a->tab->view, button, b->x * d, pane_y(a, b->y * d), b->clicks, mods_held(a));
+    if (tab->proj) {
+        View_MouseDown(tab->view, button, x, y, b->clicks, mods_held(a));
         return;
     }
     /* the start screen: a recent project, clicked */
     if (button != VButton_Left)
         return;
-    i32 hit = start_hit(a->tab, b->x * d, pane_y(a, b->y * d));
+    i32 hit = start_hit(tab, x, y);
     if (hit >= 0)
-        open_project(a->tab, a->recent[hit]);
+        open_project(tab, a->recent[hit]);
 }
 
 /* what the window hears whatever it shows. True: it was that */
@@ -1640,24 +1659,84 @@ internal b32 handle_window(App *a, SDL_Event *e) {
     return b_true;
 }
 
-/* what is the row's, or a key of the window: also under the card, and over every map */
+/* what is the row's, the gap's between two maps, or a key of the window: also under the card, and over every map */
 internal b32 handle_row(App *a, SDL_Event *e) {
     f32 d = a->density;
     switch (e->type) {
     case SDL_EVENT_KEY_DOWN: {
         u32 mods = mods_held(a), key = view_key(e->key.key, mods);
+        if (key == VKey_Escape && a->row.menu.of) {
+            a->row.menu.of = 0;
+            return b_true;
+        }
         if (key == VKey_Tab && !(a->mods & SDL_KMOD_CTRL))
             return b_false; /* (on a Mac the system has Cmd+Tab) */
         return window_key(a, key, mods);
     }
-    case SDL_EVENT_MOUSE_MOTION:
-        return row_move(a, e->motion.x * d, e->motion.y * d) && !View_Dragged(a->tab->view);
-    case SDL_EVENT_MOUSE_BUTTON_DOWN:
-        return row_press(a, view_button(e->button.button), e->button.x * d, e->button.y * d);
+    case SDL_EVENT_MOUSE_MOTION: {
+        b32 on_row = row_move(a, e->motion.x * d, e->motion.y * d);
+        if (a->hand->proj && View_Dragged(a->hand->view))
+            return b_false;
+        return gap_move(a, e->motion.x * d) || on_row;
+    }
+    case SDL_EVENT_MOUSE_BUTTON_DOWN: {
+        f32 x = e->button.x * d, y = e->button.y * d;
+        return row_press(a, view_button(e->button.button), x, y) || gap_press(a, x, y);
+    }
     case SDL_EVENT_MOUSE_BUTTON_UP:
-        return row_release(a);
+        return row_release(a) | gap_release(a);
+    case SDL_EVENT_MOUSE_WHEEL:
+        if (e->wheel.mouse_y * d >= row_h(a))
+            return b_false;
+        row_go(a, e->wheel.y + e->wheel.x > 0 ? -1 : 1);
+        return b_true;
     default:
         return b_false;
+    }
+}
+
+/* a mouse event, for the map it is over: its place in the window is x, y */
+internal void handle_mouse(App *a, SDL_Event *e, f32 x, f32 y) {
+    Pane *p = pane_hand(a, x);
+    x -= p->x;
+    y -= p->y;
+    View *v = p->tab->view;
+    b32 finger = mouse_from_finger(e), proj = p->tab->proj != 0;
+    if (job_modal(p->tab))
+        return;
+    /* the mouse a finger makes, or a real one: a finger's tap may wander further */
+    if (proj && (e->type == SDL_EVENT_MOUSE_MOTION || e->type == SDL_EVENT_MOUSE_BUTTON_DOWN))
+        View_SetTouch(v, finger);
+    switch (e->type) {
+    case SDL_EVENT_MOUSE_MOTION:
+        a->mx = x;
+        a->my = y;
+        if (proj)
+            View_MouseMove(v, x, y);
+        break;
+    case SDL_EVENT_MOUSE_BUTTON_DOWN:
+        pane_press(a, p, x, y);
+        handle_mouse_down(a, p, &e->button, x, y);
+        break;
+    case SDL_EVENT_MOUSE_BUTTON_UP: {
+        u32 button = view_button(e->button.button);
+        if (proj && (button == VButton_Left || button == VButton_Middle))
+            View_MouseUp(v, button, x, y);
+    } break;
+    case SDL_EVENT_MOUSE_WHEEL:
+        if (proj && y >= 0) {
+            f32 d = a->density;
+            f64 at = (f64)e->wheel.timestamp / 1e9;
+            b32 on_pad = View_WheelIsPad(&a->wheel, e->wheel.which, e->wheel.x, e->wheel.y, at);
+            if (e->wheel.y != 0 && !(on_pad && View_WheelFinger(v, x, y, e->wheel.y * 10 * d)))
+                /* (as it was turned, and not as it is heard: a slow frame between two turns is no pause of the wheel) */
+                View_Wheel(v, x, y, e->wheel.y, mods_held(a), at);
+            if (e->wheel.x != 0)
+                View_WheelAcross(v, x, y, e->wheel.x);
+        }
+        break;
+    default:
+        break;
     }
 }
 
@@ -1666,19 +1745,16 @@ internal void handle(App *a, SDL_Event *e) {
     mods_follow(a, e);
     if (handle_window(a, e) || handle_row(a, e))
         return;
-    if (job_modal(a->tab)) {
-        /* under the card nothing is typed or clicked; and a finger that was down is not waited for */
+    b32 card =
+        job_modal(a->tab) != 0; /* under it nothing is typed or clicked; and a finger that was down is not waited for */
+    if (card && a->hand == a->tab) {
         a->finger_count = 0;
         a->pinching = a->press.held = b_false;
-        a->quit |= is_quit_key(e);
-        return;
     }
-    b32 finger = mouse_from_finger(e);
-    /* the mouse a finger makes, or a real one: a finger's tap may wander further */
-    if (a->tab->proj && (e->type == SDL_EVENT_MOUSE_MOTION || e->type == SDL_EVENT_MOUSE_BUTTON_DOWN))
-        View_SetTouch(a->tab->view, finger);
+    if (card)
+        a->quit |= is_quit_key(e);
     /* while two fingers pinch, the mouse SDL makes of the first one is not listened to */
-    if (a->pinching && finger)
+    if (a->pinching && mouse_from_finger(e))
         return;
     switch (e->type) {
     case SDL_EVENT_FINGER_DOWN:
@@ -1689,44 +1765,27 @@ internal void handle(App *a, SDL_Event *e) {
         break;
 #if SDL_VERSION_ATLEAST(3, 4, 0)
     case SDL_EVENT_PINCH_UPDATE: /* a touchpad's pinch, where the system says it is one */
-        if (a->tab->proj)
-            View_ZoomBy(a->tab->view, a->mx, a->my, e->pinch.scale);
+        if (a->hand->proj && !job_modal(a->hand))
+            View_ZoomBy(a->hand->view, a->mx, a->my, e->pinch.scale);
         break;
 #endif
     case SDL_EVENT_MOUSE_MOTION:
-        a->mx = e->motion.x * d;
-        a->my = pane_y(a, e->motion.y * d);
-        if (a->tab->proj)
-            View_MouseMove(a->tab->view, a->mx, a->my);
+        handle_mouse(a, e, e->motion.x * d, e->motion.y * d);
         break;
     case SDL_EVENT_MOUSE_BUTTON_DOWN:
-        handle_mouse_down(a, &e->button);
+    case SDL_EVENT_MOUSE_BUTTON_UP:
+        handle_mouse(a, e, e->button.x * d, e->button.y * d);
         break;
-    case SDL_EVENT_MOUSE_BUTTON_UP: {
-        u32 button = view_button(e->button.button);
-        if (a->tab->proj && (button == VButton_Left || button == VButton_Middle))
-            View_MouseUp(a->tab->view, button, e->button.x * d, pane_y(a, e->button.y * d));
-    } break;
     case SDL_EVENT_MOUSE_WHEEL:
-        if (a->tab->proj && e->wheel.mouse_y * d >= row_h(a)) {
-            f32 wy = pane_y(a, e->wheel.mouse_y * d);
-            b32 on_pad =
-                View_WheelIsPad(&a->wheel, e->wheel.which, e->wheel.x, e->wheel.y, (f64)e->wheel.timestamp / 1e9);
-            if (e->wheel.y != 0 &&
-                !(on_pad && View_WheelFinger(a->tab->view, e->wheel.mouse_x * d, wy, e->wheel.y * 10 * d)))
-                /* (as it was turned, and not as it is heard: a slow frame between two turns is no pause of the wheel) */
-                View_Wheel(a->tab->view, e->wheel.mouse_x * d, wy, e->wheel.y, mods_held(a),
-                           (f64)e->wheel.timestamp / 1e9);
-            if (e->wheel.x != 0)
-                View_WheelAcross(a->tab->view, e->wheel.mouse_x * d, wy, e->wheel.x);
-        }
+        handle_mouse(a, e, e->wheel.mouse_x * d, e->wheel.mouse_y * d);
         break;
     case SDL_EVENT_TEXT_INPUT:
-        if (a->tab->proj && !(a->mods & (SDL_KMOD_CTRL | SDL_KMOD_ALT)))
+        if (a->tab->proj && !card && !(a->mods & (SDL_KMOD_CTRL | SDL_KMOD_ALT)))
             View_Text(a->tab->view, Str8C(e->text.text));
         break;
     case SDL_EVENT_KEY_DOWN:
-        handle_key(a, &e->key);
+        if (!card)
+            handle_key(a, &e->key);
         break;
     default:
         break;
@@ -1851,6 +1910,7 @@ internal b32 window_open(App *a, int width, int height) {
     }
     GfxSdl_SetFallbackFinder(a->gfx, find_fallbacks);
     a->tab = tab_add(a);
+    a->hand = a->tab;
     a->row.my = -1; /* (nobody has moved the pointer yet) */
     a->density = a->scripted ? 1 : SDL_GetWindowPixelDensity(a->window);
     if (a->density <= 0)
@@ -1866,9 +1926,13 @@ internal b32 window_seen(App *a) {
 internal b32 app_moving(App *a) {
     if (!window_seen(a))
         return b_false; /* (no frame would hold it up: it would ask without a pause) */
-    b32 animating = a->tab->proj && View_Animating(a->tab->view);
-    b32 turning = a->tab->job && a->tab->job->label.size; /* the busy note turns */
-    return animating || turning;
+    b32 moving = b_false;
+    for (u32 i = 0; i < a->pane_count; i++) {
+        MapTab *tab = a->panes[i].tab;
+        moving |= tab->proj && View_Animating(tab->view);
+        moving |= tab->job && tab->job->label.size; /* the busy note turns */
+    }
+    return moving;
 }
 
 /* Asleep until something happens: an event, the next look at the disk, the
@@ -1886,10 +1950,15 @@ internal b32 wait_event(App *a, SDL_Event *e) {
         if (tab->proj)
             wait = Min(wait, agents_wake(tab));
     }
-    f64 change = a->tab->proj ? View_NextChange(a->tab->view, app_now(a)) : -1;
+    f64 change = -1; /* the picture's own */
+    for (u32 i = 0; i < a->pane_count; i++) {
+        MapTab *tab = a->panes[i].tab;
+        f64 next = tab->proj ? View_NextChange(tab->view, app_now(a)) : -1;
+        change = next >= 0 && (change < 0 || next < change) ? next : change;
+    }
     if (change >= 0 && change * 1000 < wait)
         wait = (i64)(change * 1000) + 1;
-    i64 press = a->tab->proj ? long_press(a) : -1;
+    i64 press = a->hand->proj ? long_press(a) : -1;
     if (press >= 0 && press < wait)
         wait = press + 1;
     b32 got = SDL_WaitEventTimeout(e, (i32)Clamp(1, wait, 1000));
@@ -1915,7 +1984,7 @@ internal void tab_work(MapTab *tab) {
 
 /* between frames: jobs done, a folder picked, what the views asked, the inboxes, the disk */
 internal void app_work(App *a) {
-    if (a->tab->proj)
+    if (a->hand->proj)
         long_press(a);
     tabs_closing(a);
     folder_take(a);
@@ -1930,9 +1999,9 @@ internal void app_work(App *a) {
 /* an input method (Chinese, Japanese) opens at the cursor of what is typed into */
 internal void caret_follow(App *a) {
     f32 x, y, w, h, cursor, d = a->density;
-    if (!a->tab->proj || !View_CaretAt(a->tab->view, &x, &y, &w, &h, &cursor))
+    if (!caret_shown(a, &x, &y, &w, &h, &cursor))
         return;
-    SDL_Rect at = { (int)(x / d), (int)((y + row_h(a)) / d), (int)(w / d), (int)(h / d) };
+    SDL_Rect at = { (int)(x / d), (int)(y / d), (int)(w / d), (int)(h / d) };
     int in = (int)(cursor / d);
     if (in == a->caret_in && !memcmp(&at, &a->caret_at, sizeof(at)))
         return;
@@ -1949,11 +2018,12 @@ internal void app_frame(App *a) {
     /* nobody can see it: drawn when it is shown again */
     if (!window_seen(a))
         return;
-    a->tab->drew_at_work = a->tab->job != 0;
+    for (u32 i = 0; i < a->pane_count; i++)
+        a->panes[i].tab->drew_at_work = a->panes[i].tab->job != 0;
     draw(a);
     caret_follow(a);
     SDL_RenderPresent(a->renderer);
-    fetch_wanted(a->tab); /* what that frame lacked: drawn again when it comes */
+    fetch_seen(a); /* what that frame lacked: drawn again when it comes */
 }
 
 /* The window is to be closed: what is under way for its maps is waited for, or let go of (job_let_go). It stays alive meanwhile */
@@ -2036,6 +2106,7 @@ int main(int argc, char **argv) {
     if (!window_open(a, args.width, args.height))
         return 1;
     settings_apply(a, b_true);
+    panes_say(a);
     editor_as_set(a->tab);
     if (args.theme >= 0) { /* --dark and --light say it for this run */
         a->dark = args.theme;

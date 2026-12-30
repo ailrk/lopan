@@ -162,6 +162,7 @@ internal void reader_again(Reader *r) {
 
 /* the question about the one written to is up again: that is where it is answered */
 internal b32 chat_reads_asked(View *v) {
+    v = chat_map(v);
     for (u32 k = 0; k < v->reader_count; k++)
         if (v->readers[k].may == Read_Asked && v->readers[k].again && v->readers[k].of == v->talk->chat.to.hash)
             return b_true;
@@ -170,6 +171,7 @@ internal b32 chat_reads_asked(View *v) {
 
 /* the user said No to the one written to */
 internal b32 chat_reads_no(View *v) {
+    v = chat_map(v);
     for (u32 k = 0; k < v->reader_count; k++)
         if (v->readers[k].may == Read_No && v->readers[k].of == v->talk->chat.to.hash)
             return b_true;
@@ -189,6 +191,7 @@ void View_SetAsked(View *v, b32 can) {
 }
 
 ChatRead View_ChatMayRead(View *v) {
+    v = chat_map(v);
     ChatSession const *to = &v->talk->chat.to;
     if (!v->talk->chat.asked || to->has_files || !chat_writes(v))
         return ChatRead_Nothing;
@@ -201,6 +204,7 @@ ChatRead View_ChatMayRead(View *v) {
 /* The one written to, and the map: cleared, it is another session, and with another map in front it is about that. The sentence has
  * to stand anew each time */
 internal u64 chat_reads_whose(View *v) {
+    v = chat_map(v);
     u64 key[] = { Str8Hash(Str8(v->talk->chat.to.id, v->talk->chat.to.id_len)), v->talk->chat.to.hash, v->no };
     return Str8Hash(Str8((u8 *)key, sizeof(key))) | 1;
 }
@@ -225,6 +229,7 @@ internal b32 chat_reads_said(View *v) {
 
 /* a click on the sentence: out, or in again; after a No, the question comes up again */
 internal void chat_reads_click(View *v) {
+    v = chat_map(v);
     ChatSession *s = chat_find(v, v->talk->chat.to.id, v->talk->chat.to.id_len);
     if (!s || View_ChatMayRead(v) == ChatRead_Nothing || chat_reads_asked(v))
         return;
@@ -315,13 +320,13 @@ internal f32 reader_button(View *v, f32 right, f32 y, String8 word, u32 answer) 
     return x;
 }
 
-/* The map an agent waits for: the one seen, else any other of the window, whose user is to hear of it all the same. The line names
- * it. 0: there is none */
+/* The map an agent waits for: this one, else any that isn't seen, whose user is to hear of it all the same. The line names it.
+ * 0: there is none */
 internal View *reader_map(View *v) {
     if (reader_asked(v) != NONE)
         return v;
-    for (u32 k = 0; k < v->talk->map_count; k++)
-        if (reader_asked(v->talk->maps[k]) != NONE)
+    for (u32 k = 0; k < v->talk->map_count && v->talk->front == v; k++)
+        if (v->talk->maps[k]->hidden && reader_asked(v->talk->maps[k]) != NONE)
             return v->talk->maps[k];
     return 0;
 }
@@ -365,7 +370,7 @@ internal u32 reader_text(View *v, Arena *arena, View *of, Reader *r, f32 room, R
         out[n++] = (ReaderText){ cut, Font_Sans, v->pal.ink };
     }
     n = reader_wrap(v, out, n, max, Font_Sans, TR("What it reads may be sent to the agent's maker."), room, v->pal.dim);
-    return reader_wrap(v, out, n, max, Font_Sans, TR("Allow holds until you stop it or close this window."), room,
+    return reader_wrap(v, out, n, max, Font_Sans, TR("Allow holds until you stop it or close that map."), room,
                        v->pal.dim);
 }
 

@@ -198,6 +198,9 @@ map lies flat again; zoom out and it tilts back.
 search, its editor and its history. The chat and the settings belong to the window. A map you don't see goes on as if you did: its program
 runs, changes come in, agents are answered. `Ctrl+Tab` goes to the next, `Ctrl+W` closes one.
 
+Two can be seen side by side: drag a tab down over the map and let go of it on the left or the right half, or right-click it. A green line
+shows which of the two your keys go to; a click on the other changes that. The chat stands on the left one and is about the one you work on.
+
 ### Projects on another machine
 
 `lopan NAME:path` opens a project that lives elsewhere: over ssh or tssh,

@@ -519,13 +519,21 @@ write to an agent's session	écrire à la session d'un agent
 opened with %.*s	ouverte avec %.*s
 It says: \"%.*s\"	Il dit : \"%.*s\"
 What it reads may be sent to the agent's maker.	Ce qu'il lit peut être envoyé à l'éditeur de l'agent.
-Allow holds until you stop it or close this window.	Autoriser vaut jusqu'à ce que vous l'arrêtiez ou fermiez cette fenêtre.
+Allow holds until you stop it or close that map.	Autoriser vaut jusqu'à ce que vous l'arrêtiez ou fermiez cette carte.
 Allow	Autoriser
 No	Non
 %.*s reads this map	%.*s lit cette carte
 %.*s may not read this map	%.*s n'a pas le droit de lire cette carte
 Click to stop it. What it has read already can't be taken back.	Cliquez pour l'arrêter. Ce qui a déjà été lu ne peut pas être repris.
 Click to be asked again.	Cliquez pour que la question soit posée de nouveau.
+%.*s may then read the map on the right. What it reads may be sent to its maker.	%.*s pourra alors lire la carte de droite. Ce qui est lu peut être envoyé à son éditeur.
+%.*s may not read the map on the right	%.*s n'a pas le droit de lire la carte de droite
+%.*s may then read the map on the left. What it reads may be sent to its maker.	%.*s pourra alors lire la carte de gauche. Ce qui est lu peut être envoyé à son éditeur.
+%.*s may not read the map on the left	%.*s n'a pas le droit de lire la carte de gauche
+Swap the two sides	Échanger les deux côtés
+Not side by side any more	Ne plus afficher côte à côte
+Show beside the map you see	Afficher à côté de la carte que vous voyez
+Close	Fermer
 %.*s may then read this map. What it reads may be sent to its maker.	%.*s pourra alors lire cette carte. Ce qui est lu peut être envoyé à son éditeur.
 Click to take that out: it then gets your message, and not the map.	Cliquez pour retirer cela : votre message sera reçu, mais pas la carte.
 Click to let it read this map, with your next message.	Cliquez pour permettre la lecture de cette carte avec votre prochain message.

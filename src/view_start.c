@@ -542,6 +542,8 @@ internal String8 start_title(View *v, Arena *arena, StartCard card) {
 
 /* over the log, as tall as its words; how much of the left side it takes is v->talk->start.h */
 internal void draw_start(View *v) {
+    if (v->talk->front != v)
+        return;
     v->talk->start.h = 0;
     v->talk->start.card = v->searching ? Start_Nothing : start_card(v, v->now);
     if (v->talk->start.card == Start_Nothing)

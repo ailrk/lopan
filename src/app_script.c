@@ -100,7 +100,7 @@ internal b32 save_png(SDL_Surface *shot, String8 path) {
 
 internal b32 screenshot(App *a, String8 path) {
     draw(a);
-    if (fetch_wanted(a->tab))
+    if (fetch_seen(a))
         draw(a); /* with the texts it lacked */
     SDL_Surface *shot = SDL_RenderReadPixels(a->renderer, 0);
     if (!shot)
@@ -514,7 +514,7 @@ internal b32 sc_turns(ScriptArgs *s) {
         app_work(a);
         draw(a);
         SDL_RenderPresent(a->renderer);
-        fetch_wanted(a->tab);
+        fetch_seen(a);
         SDL_Delay(5);
         u64 now = OS_NowMs();
         a->clock += (f64)(now - last) / 1000;
@@ -570,7 +570,7 @@ internal b32 sc_row(ScriptArgs *s) {
         ArenaTemp t = ScratchGet(0, 0);
         MapTab *tab = a->tabs[a->row.first + i];
         printf("%s%.*s %d %d\n", tab == a->tab ? "* " : "", Str8Expand(tab_name(t.arena, tab)),
-               (int)(a->row.tab_w * ((f32)i + 0.5f)), (int)(row_h(a) / 2));
+               (int)(a->row.left + a->row.tab_w * ((f32)i + 0.5f)), (int)(row_h(a) / 2));
         ScratchRelease(t);
     }
     printf("+ %d %d\n", (int)(a->row.plus_x + ROW_PLUS_W * a->ui / 2), (int)(row_h(a) / 2));
@@ -589,6 +589,66 @@ internal b32 sc_row_drag(ScriptArgs *s) {
     row_move(s->a, s->n[2], s->n[3]);
     draw(s->a);
     row_release(s->a);
+    return b_true;
+}
+/* beside N: that map to the right of the one in front; beside off, beside swap */
+internal b32 sc_beside(ScriptArgs *s) {
+    App *a = s->a;
+    u32 n = (u32)s->n[0];
+    if (Str8Match(s->rest, Str8Lit("off")))
+        pair_part(a);
+    else if (Str8Match(s->rest, Str8Lit("swap")))
+        pair_swap(a);
+    else if (n >= 1 && n <= a->tab_count && a->tabs[n - 1] != a->tab)
+        pair_make(a, a->tab, a->tabs[n - 1]);
+    else
+        return sc_fail("no such map to stand beside:", s->rest);
+    return b_true;
+}
+/* the maps that are seen: name, corner, size; `*` the one worked on */
+internal b32 sc_panes(ScriptArgs *s) {
+    App *a = s->a;
+    draw(a);
+    for (u32 i = 0; i < a->pane_count; i++) {
+        ArenaTemp t = ScratchGet(0, 0);
+        Pane *p = &a->panes[i];
+        printf("%s%.*s %d %d %d %d\n", p->tab == a->tab ? "* " : "", Str8Expand(tab_name(t.arena, p->tab)), (int)p->x,
+               (int)p->y, (int)p->w, (int)p->h);
+        ScratchRelease(t);
+    }
+    return b_true;
+}
+/* hand X Y [down|up|move|right|middle|wheel]: the mouse at that place of the window, as the system would tell it; without a word a
+ * click */
+internal b32 sc_hand(ScriptArgs *s) {
+    App *a = s->a;
+    String8 rest = s->rest;
+    Str8Eat(&rest, ' ');
+    Str8Eat(&rest, ' ');
+    String8 how = Str8Trim(rest);
+    f32 x = s->n[0], y = s->n[1];
+    b32 click = !how.size || Str8Match(how, Str8Lit("right")) || Str8Match(how, Str8Lit("middle"));
+    SDL_Event e = { .motion = { .type = SDL_EVENT_MOUSE_MOTION, .x = x, .y = y } };
+    handle(a, &e);
+    draw(a);
+    u8 button = Str8Match(how, Str8Lit("right"))    ? SDL_BUTTON_RIGHT
+                : Str8Match(how, Str8Lit("middle")) ? SDL_BUTTON_MIDDLE
+                                                    : SDL_BUTTON_LEFT;
+    if (click || Str8Match(how, Str8Lit("down"))) {
+        e = (SDL_Event){ .button = {
+                             .type = SDL_EVENT_MOUSE_BUTTON_DOWN, .button = button, .clicks = 1, .x = x, .y = y } };
+        handle(a, &e);
+        draw(a);
+    }
+    if (click || Str8Match(how, Str8Lit("up"))) {
+        e = (SDL_Event){ .button = {
+                             .type = SDL_EVENT_MOUSE_BUTTON_UP, .button = button, .clicks = 1, .x = x, .y = y } };
+        handle(a, &e);
+    }
+    if (Str8Match(how, Str8Lit("wheel"))) {
+        e = (SDL_Event){ .wheel = { .type = SDL_EVENT_MOUSE_WHEEL, .y = 1, .mouse_x = x, .mouse_y = y } };
+        handle(a, &e);
+    }
     return b_true;
 }
 internal b32 sc_open(ScriptArgs *s) {
@@ -619,6 +679,9 @@ enum {
  *   worker         slow work from here on on a thread of its own; `worker window`: and the script goes on beside it
  *   tab PLACE      opened as one more map, in front; tab N: the Nth comes in front; tab close: the one in front goes
  *   tabs           the maps, a line each, * before the one in front
+ *   beside N       that map to the right of the one in front, both seen; beside swap, beside off
+ *   panes          the maps that are seen: name, corner, size; * the one worked on
+ *   hand X Y [HOW] the mouse in the window, as the system tells it: a click; or down, up, move, right, middle, wheel
  *   row            where each tab stands in the row, and `+`      row-click X Y [middle], row-drag X Y X Y   on it
  *   turns SECONDS  the window's own loop, that long              card   what the card over the map says, - without one
  *   unfold         the selection's pages           page next|prev|K|close
@@ -704,6 +767,9 @@ internal struct {
     { "tab", sc_tab, Sc_NoProject },
     { "tabs", sc_tabs, Sc_NoProject },
     { "row", sc_row, Sc_NoProject },
+    { "beside", sc_beside, Sc_NoProject },
+    { "panes", sc_panes, Sc_NoProject },
+    { "hand", sc_hand, Sc_NoProject },
     { "row-click", sc_row_click, Sc_NoProject },
     { "row-drag", sc_row_drag, Sc_NoProject },
     { "card", sc_card, Sc_NoProject },
@@ -735,7 +801,7 @@ internal int script_run(App *a, String8 script) {
         script_numbers(args.rest, args.n);
 
         draw(a); /* so that sizes and hot spots are those of this state */
-        if (fetch_wanted(a->tab))
+        if (fetch_seen(a))
             draw(a);                    /* with the texts it lacked (a project elsewhere) */
         SDL_RenderPresent(a->renderer); /* as a window would: else the renderer keeps every frame's work queued */
 

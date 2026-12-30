@@ -56,11 +56,11 @@ internal void tab_show(MapTab *tab) {
     View_MouseCancel(a->tab->view); /* (what was held there is let go of) */
     a->finger_count = 0;
     a->pinching = a->press.held = b_false;
+    a->before = a->tab->no;
     a->tab = tab;
     a->caret_in = -1;
-    View_SetFront(tab->view);
+    panes_say(a);
     agents_front(tab);
-    View_MouseMove(tab->view, a->mx, a->my);
     window_title(a);
     a->dirty = b_true;
 }
@@ -112,13 +112,21 @@ internal void tab_close(MapTab *tab) {
     u32 at = 0;
     while (a->tabs[at] != tab)
         at++;
-    if (a->tab == tab)
-        tab_show(a->tabs[at + 1 < a->tab_count ? at + 1 : at - 1]);
+    if (a->tab == tab) {
+        MapTab *left, *right; /* (the one that stood beside it is still seen) */
+        if (pair_of(a, &left, &right) && (tab == left || tab == right))
+            tab_show(tab == left ? right : left);
+        else
+            tab_show(a->tabs[at + 1 < a->tab_count ? at + 1 : at - 1]);
+    }
     if (a->row.held == tab)
         a->row.held = 0;
+    if (a->hand == tab)
+        a->hand = a->tab;
     a->tab_count--;
     MemMove(a->tabs + at, a->tabs + at + 1, sizeof(a->tabs[0]) * (a->tab_count - at));
     tab->closing = b_true;
+    panes_say(a); /* (one beside it has all the window now) */
     jobs_drop(tab, b_true);
     tabs_closing(a);
 }

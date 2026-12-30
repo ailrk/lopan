@@ -1342,6 +1342,10 @@ internal void log_draw_entries(View *v, f32 x, f32 y, f32 w) {
 internal void draw_log(View *v) {
     Gfx *g = v->g;
     Log *l = &v->talk->log;
+    if (v->talk->front != v) {
+        v->surface.log = NONE;
+        return;
+    }
     l->w = 0;
     if (!log_shown(v) || (v->searching && !chat_on(v)))
         return;

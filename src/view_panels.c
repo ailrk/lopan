@@ -794,7 +794,7 @@ internal void info_shape(View *v, InfoShape *f) {
 
 /* where they begin: under the search box, or under the card that stands there (view_start.c) */
 internal f32 left_top(View *v) {
-    return U(v, LEFT_TOP) + v->talk->start.h;
+    return U(v, LEFT_TOP) + (v->talk->front == v ? v->talk->start.h : 0);
 }
 internal f32 left_room(View *v) {
     return v->H - left_top(v) - U(v, 12);
@@ -1108,7 +1108,8 @@ internal void draw_info(View *v) {
     f32 h = f.h;
 
     /* where it goes: up from the bottom, in what the log above leaves */
-    f32 left = left_room(v) - (v->talk->log.w > 0 ? v->talk->log.h + U(v, LEFT_GAP) : 0);
+    b32 log = v->talk->front == v && v->talk->log.w > 0;
+    f32 left = left_room(v) - (log ? v->talk->log.h + U(v, LEFT_GAP) : 0);
     f32 x = U(v, 12), y = v->H - h - U(v, 12);
     v->info_over = 0;
     if (h > left && left < U(v, 40)) { /* the log has it all: a chat in a small window */
@@ -1120,7 +1121,7 @@ internal void draw_info(View *v) {
         v->info_over = h - left;
         h = left;
         y = v->H - h - U(v, 12);
-    } else if (f.sel && v->talk->log.w > 0 && !v->info_folded) {
+    } else if (f.sel && log && !v->info_folded) {
         /* beside the log, a selection's panel that is open has all the rest,
          * whatever it holds: neither moves when the other changes */
         h = left;
