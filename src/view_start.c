@@ -46,7 +46,8 @@ internal StartCard start_card(View *v, f64 now) {
         /* (one that has just been started comes in at once: nothing is said of it unasked) */
         return s->connect == Connect_Done || s->asked ? Start_Waiting : Start_Nothing;
     }
-    return s->claude == Claude_NotSetUp && s->here != Agent_None ? Start_Connect : Start_NoAgent;
+    b32 can_connect = s->claude == Claude_NotSetUp || s->claude == Claude_Stale;
+    return can_connect && s->here != Agent_None ? Start_Connect : Start_NoAgent;
 }
 
 /* seconds until it says something else by itself; < 0: it doesn't */
@@ -249,8 +250,11 @@ internal void start_flow(StartFlow *f, StartCard card) {
     f->y += U(v, 34);
     switch (card) {
     case Start_Connect:
-        start_words(f, 12.5f, ink,
-                    TR("Connect it, and you can write to it here, and it can show you on the map what it means."));
+        if (s->claude == Claude_Stale)
+            start_words(f, 12.5f, ink, TR("It was connected with a lopan that is gone now, or too old. So once more:"));
+        else
+            start_words(f, 12.5f, ink,
+                        TR("Connect it, and you can write to it here, and it can show you on the map what it means."));
         start_words(
             f, 11.5f, dim,
             TR("This changes your Claude settings: ~/.claude/settings.json and ~/.claude.json. It can be undone."));

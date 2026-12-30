@@ -537,6 +537,64 @@ static void test_desk(Arena *arena) {
     Settings_Set("state", Str8(0, 0));
 }
 
+/* a stand-in for lopan-agent, which says only its version */
+static void agent_that_says(Arena *arena, String8 path, char const *version) {
+    OS_MakeDirs(Str8PathDir(path));
+    OS_Remove(path); /* (another file, as after an update) */
+    CHECK(OS_FileWrite(path, Str8F(arena, "#!/bin/sh\necho 'lopan-agent %s (protocol 3)'\n", version)));
+    CHECK(chmod((char *)Str8CStr(arena, path), 0755) == 0);
+}
+
+/* setup has been run: that counts only as long as the program its hook names is there, and can wait */
+static void test_claude_there(Arena *arena) {
+    char tmpl[] = "/tmp/lopan-unit-XXXXXX";
+    char *dir = mkdtemp(tmpl);
+    if (!dir)
+        return;
+    String8 path_was = Str8Copy(arena, OS_Env("PATH")), conf_was = Str8Copy(arena, OS_Env("CLAUDE_CONFIG_DIR"));
+    String8 settings = Str8F(arena, "%s/settings.json", dir), bin = Str8F(arena, "%s/bin", dir);
+    setenv("CLAUDE_CONFIG_DIR", dir, 1);
+    setenv("PATH", (char *)Str8CStr(arena, Str8F(arena, "%.*s:/usr/bin:/bin", Str8Expand(bin))), 1);
+    CHECK(Claude_There() == Claude_NotSetUp);
+    OS_FileWrite(settings,
+                 Str8Lit("{\"hooks\":{\"Stop\":[{\"hooks\":[{\"command\":\"lopan-agent hook --from claude\"}]}]}}"));
+    CHECK(Claude_There() == Claude_NotSetUp); /* (its older hooks alone) */
+
+    /* the program as setup writes it: the word, a path, one the shell needs quotes for */
+    char const *files[] = { "bin/lopan-agent", "here/lopan-agent", "it's \"mine\"/lopan-agent" };
+    char const *words[] = { "lopan-agent", "%s/here/lopan-agent", "'%s/it'\\\\''s \\\"mine\\\"/lopan-agent'" };
+    for (u32 i = 0; i < ArrayCount(files); i++) {
+        String8 file = Str8F(arena, "%s/%s", dir, files[i]), word = Str8C(words[i]);
+        usize at = Str8FindSubstr(word, Str8Lit("%s"));
+        if (at != STR8_NOT_FOUND)
+            word =
+                Str8F(arena, "%.*s%s%.*s", Str8Expand(Str8Prefix(word, at)), dir, Str8Expand(Str8Skip(word, at + 2)));
+        OS_FileWrite(
+            settings,
+            Str8F(arena,
+                  "{\"a\":\"b\",\"hooks\":{\"Stop\":[{\"hooks\":[{\"command\": \"%.*s wait --from claude\"}]}]}}",
+                  Str8Expand(word)));
+        CHECK(Claude_There() == Claude_Stale); /* gone */
+        agent_that_says(arena, file, "0.9.0");
+        CHECK(Claude_There() == Claude_Stale); /* too old */
+        agent_that_says(arena, file, "0.11.0");
+        CHECK(Claude_There() == Claude_SetUp && Claude_There() == Claude_SetUp);
+        agent_that_says(arena, file, "0.10.1");
+        CHECK(Claude_There() == Claude_Stale);
+        agent_that_says(arena, file, "1.0.0");
+        CHECK(Claude_There() == Claude_SetUp);
+        agent_that_says(arena, file, LOPAN_VERSION);
+        CHECK(Claude_There() == Claude_SetUp);
+        OS_Remove(file);
+        CHECK(Claude_There() == Claude_Stale);
+    }
+    setenv("PATH", (char *)Str8CStr(arena, path_was), 1);
+    if (conf_was.size)
+        setenv("CLAUDE_CONFIG_DIR", (char *)Str8CStr(arena, conf_was), 1);
+    else
+        unsetenv("CLAUDE_CONFIG_DIR");
+}
+
 static void test_sessions(Arena *arena) {
     char tmpl[] = "/tmp/lopan-unit-XXXXXX";
     char *dir = mkdtemp(tmpl);
@@ -3545,10 +3603,11 @@ static View *start_view(ClaudeThere claude, AgentThere runs) {
 
 static void test_start_card(void) {
     Gfx g = measured(1300, 860);
-    ClaudeThere const claudes[] = { Claude_None, Claude_NotSetUp, Claude_SetUp };
+    ClaudeThere const claudes[] = { Claude_None, Claude_NotSetUp, Claude_SetUp, Claude_Stale };
     AgentThere const runs[] = { Agent_None, Agent_CantTell, Agent_Runs, Agent_Connected };
-    for (u32 c = 0; c < 3; c++)
+    for (u32 c = 0; c < 4; c++)
         for (u32 r = 0; r < 4; r++) {
+            b32 connects = claudes[c] == Claude_NotSetUp || claudes[c] == Claude_Stale;
             /* nothing pressed: nothing, whatever runs; and the app is not asked to look */
             View *v = start_view(claudes[c], runs[r]);
             CHECK(card_of(v, &g, 2) == Start_Nothing && card_of(v, &g, 60) == Start_Nothing && !View_StartAsks(v));
@@ -3558,7 +3617,7 @@ static void test_start_card(void) {
             CHECK(View_StartAsks(v));
             CHECK(card == (runs[r] != Agent_Runs ? Start_Nothing
                            : c == 2              ? Start_Again
-                           : c == 1              ? Start_Connect
+                           : connects            ? Start_Connect
                                                  : Start_Nothing) ||
                   (c == 0 && runs[r] == Agent_Runs));
             CHECK(v->log.w > 0 && v->log.y >= U(v, LEFT_TOP) + v->start.h); /* the log is there as ever, under it */
@@ -3567,10 +3626,10 @@ static void test_start_card(void) {
             /* i: how to begin, or the same */
             View_Text(v, Str8Lit("i"));
             card = card_of(v, &g, 63);
-            CHECK(card == (runs[r] == Agent_Connected        ? Start_Nothing
-                           : c == 1 && runs[r] != Agent_None ? Start_Connect
-                           : c == 2 && runs[r] == Agent_Runs ? Start_Waiting
-                                                             : Start_NoAgent));
+            CHECK(card == (runs[r] == Agent_Connected          ? Start_Nothing
+                           : connects && runs[r] != Agent_None ? Start_Connect
+                           : c == 2 && runs[r] == Agent_Runs   ? Start_Waiting
+                                                               : Start_NoAgent));
             CHECK(!v->chat.typing);
         }
 
@@ -5189,6 +5248,7 @@ int main(void) {
     test_settings(arena);
     test_inbox(arena);
     test_sessions(arena);
+    test_claude_there(arena);
     test_desk(arena);
     test_out_long(arena);
     test_i18n(arena);

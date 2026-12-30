@@ -571,7 +571,9 @@ internal void read_sessions(App *a, b32 look) {
         s->name = View_Said(t.arena, s->name);
         s->from = View_Said(t.arena, s->from);
         if (s->can == Session_TakesNone)
-            s->why_not = TR("can't be written to from lopan yet");
+            s->why_not = Str8Match(s->from, Str8Lit("claude"))    ? TR("start it again")
+                         : Str8Match(s->from, Str8Lit("copilot")) ? TR("connect it with `lopan-agent setup copilot`")
+                                                                  : TR("lopan has no way to this agent yet");
         else if (s->can == Session_OtherLopan)
             s->why_not = TR("runs with another version of lopan: start it again");
         else if (s->can == Session_NotSetUp)

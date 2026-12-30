@@ -450,7 +450,6 @@ all	全部
 editor: search in it, only matching lines	编辑器：在其中查找、仅显示匹配行
 some of these have the same name: delete or move them one after the other	其中有同名项目：请逐个删除或移动
 nothing to read in %.*s	%.*s 没有可阅读的内容
-can't be written to from lopan yet	暂时无法从 lopan 向它发消息
 runs with another version of lopan: start it again	它使用的是另一版本的 lopan：请重新启动
 that many wait already: take one back, or wait until it's done	等待的消息太多：请撤回一条，或等它完成
 too long for one message (32 KB at most): nothing was added	一条消息放不下（最多 32 KB）：未添加任何内容
@@ -542,3 +541,7 @@ No agent is running here	这里没有正在运行的智能体
 Ask it something, for example:	问它点什么，例如：
 That didn't work. In a terminal, `lopan-agent setup claude` says why.	没有成功。在终端运行 `lopan-agent setup claude` 可以看到原因。
 This needs Claude Code 2.1.287 or later. Update it, then try again.	需要 Claude Code 2.1.287 或更高版本。请更新后重试。
+start it again	请重新启动
+connect it with `lopan-agent setup copilot`	用 `lopan-agent setup copilot` 连接它
+lopan has no way to this agent yet	lopan 还没有办法联系这个智能体
+It was connected with a lopan that is gone now, or too old. So once more:	之前连接用的 lopan 已不存在或太旧。请再连接一次：

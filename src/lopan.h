@@ -584,12 +584,17 @@ u32 Sessions_List(Arena *arena, SessionsOf const *map, AgentSession **out,
 /* those whose lopan-agent is too old to say that they run: found among the user's programs, where that can be done. After
  * the `count` that there is room for in `list` already; how many there are then */
 u32 Sessions_Older(Arena *arena, AgentSession *list, u32 count, u32 most);
-/* Claude Code, for who shows how it is connected. Is it there, and has setup been run (as of now: the hook that waits)? */
+/* Claude Code, for who shows how it is connected. Is it there, and has setup been run (as of now: the hook that waits)?
+ * Stale: it has, but the lopan-agent that the hook names is gone, or too old to wait: no message would ever arrive */
 typedef enum {
     Claude_None,
     Claude_NotSetUp,
-    Claude_SetUp
+    Claude_SetUp,
+    Claude_Stale
 } ClaudeThere;
+/* Can this lopan-agent (a path, or a word to be looked up in PATH) wait for the user's messages? It is asked for its version,
+ * once for each file. For one thread: it remembers the last answer */
+b32 Agent_KnowsWait(String8 program);
 ClaudeThere Claude_There(void);
 /* Does an agent run in that folder, or under it? Those that can be written to are known on every system; that Claude Code runs and
  * isn't connected can be seen on Linux alone, elsewhere it can't be told. For who shows it, about once a second: it goes

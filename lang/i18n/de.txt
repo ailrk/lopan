@@ -450,7 +450,6 @@ all	alles
 editor: search in it, only matching lines	Editor: suchen, nur passende Zeilen
 some of these have the same name: delete or move them one after the other	einige heißen gleich: bitte nacheinander löschen oder verschieben
 nothing to read in %.*s	%.*s: nichts zu lesen
-can't be written to from lopan yet	von lopan aus noch nicht zu erreichen
 runs with another version of lopan: start it again	läuft mit einer anderen Version von lopan: neu starten
 that many wait already: take one back, or wait until it's done	so viele warten schon: eine zurücknehmen oder warten, bis sie fertig ist
 too long for one message (32 KB at most): nothing was added	zu lang für eine Nachricht (höchstens 32 KB): nichts wurde hinzugefügt
@@ -542,3 +541,7 @@ No agent is running here	Hier läuft kein Agent
 Ask it something, for example:	Frag etwas, zum Beispiel:
 That didn't work. In a terminal, `lopan-agent setup claude` says why.	Das ging nicht. In einem Terminal sagt `lopan-agent setup claude`, warum.
 This needs Claude Code 2.1.287 or later. Update it, then try again.	Das braucht Claude Code 2.1.287 oder neuer. Aktualisiere es und versuche es noch einmal.
+start it again	neu starten
+connect it with `lopan-agent setup copilot`	verbinden mit `lopan-agent setup copilot`
+lopan has no way to this agent yet	lopan hat noch keinen Weg zu diesem Agenten
+It was connected with a lopan that is gone now, or too old. So once more:	Es war mit einem lopan verbunden, das nicht mehr da oder zu alt ist. Also noch einmal:

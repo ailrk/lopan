@@ -682,7 +682,7 @@ internal void chat_draw_head(View *v, f32 x, f32 y, f32 right) {
         note = others == 1 ? TR("1 other") : Str8F(t.arena, TRF("%u others"), others);
         if (unread)
             note = Str8F(t.arena, TRF("%.*s \xc2\xb7 %u new"), Str8Expand(note), unread);
-    } else if (!chat_on(v)) {
+    } else if (!chat_on(v) && c->count) {
         note = c->count == 1 ? TR("1 session open") : Str8F(t.arena, TRF("%u sessions open"), c->count);
     }
     f32 nw = note.size ? g->text_width(g->ctx, Font_Sans, ss, note) : 0;

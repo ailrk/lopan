@@ -414,13 +414,79 @@ u32 Sessions_Older(Arena *arena, AgentSession *list, u32 count, u32 most) {
     return n;
 }
 
+#define WAITS_SINCE_MAJOR 0
+#define WAITS_SINCE_MINOR 11
+
+b32 Agent_KnowsWait(String8 program) {
+    static u64 asked;
+    static b32 knows;
+    ArenaTemp t = ScratchGet(0, 0);
+    String8 found = OS_FindProgram(t.arena, program);
+    /* (the file itself: a link may lead to another one after an update) */
+    String8 file = found.size ? OS_RealPath(t.arena, found) : found;
+    OS_Stat st = OS_StatPath(file);
+    if (st.kind != OS_Kind_File) {
+        ScratchRelease(t);
+        return b_false;
+    }
+    u64 key = Str8Hash(Str8F(t.arena, "%.*s\t%llu\t%llu", Str8Expand(file), (unsigned long long)st.size,
+                             (unsigned long long)st.mtime));
+    if (key != asked) {
+        String8 argv[] = { file, Str8Lit("--version") }, name = Str8Lit("lopan-agent ");
+        i32 exit = 1;
+        String8 said = OS_Run(t.arena, argv, 2, Str8(0, 0), Str8(0, 0), b_true, &exit);
+        b32 ours = exit == 0 && Str8HasPrefix(said, name);
+        String8 version = ours ? Str8Skip(said, name.size) : Str8(0, 0);
+        /* (one built without a number is as new as this program, if that has none either) */
+        b32 same = ours && Str8HasPrefix(version, Str8Lit(LOPAN_VERSION));
+        u64 major = Str8ToU64(Str8Eat(&version, '.'), 10), minor = Str8ToU64(Str8Eat(&version, '.'), 10);
+        knows = same || major > WAITS_SINCE_MAJOR || (major == WAITS_SINCE_MAJOR && minor >= WAITS_SINCE_MINOR);
+        asked = key;
+    }
+    ScratchRelease(t);
+    return knows;
+}
+
+/* The program of the hook that waits, as Claude Code's settings name it: "command": "PROGRAM wait --from claude", as setup
+ * writes it, in quotes where the shell needs them. Empty: there is no such hook */
+internal String8 waiting_program(Arena *arena, String8 settings) {
+    usize end = Str8FindSubstr(settings, Str8Lit(" wait --from claude\""));
+    if (end == STR8_NOT_FOUND)
+        return Str8(0, 0);
+    usize from = end;
+    for (; from; from--) { /* back to the quote that begins the string: one with no backslash before it */
+        if (settings.str[from - 1] != '"')
+            continue;
+        usize slashes = 0;
+        while (slashes < from - 1 && settings.str[from - 2 - slashes] == '\\')
+            slashes++;
+        if (slashes % 2 == 0)
+            break;
+    }
+    String8 word = Str8Unescape(arena, Str8Substr(settings, from, end));
+    if (word.size < 2 || (word.str[0] != '\'' && word.str[0] != '"') || word.str[word.size - 1] != word.str[0])
+        return word;
+    word = Str8Substr(word, 1, word.size - 1);
+    String8List parts = { 0 };
+    for (String8 again = Str8Lit("'\\''");;) { /* (a quote inside the quotes) */
+        usize at = Str8FindSubstr(word, again);
+        Str8ListPush(arena, &parts, Str8Prefix(word, at == STR8_NOT_FOUND ? word.size : at));
+        if (at == STR8_NOT_FOUND)
+            break;
+        Str8ListPush(arena, &parts, Str8Lit("'"));
+        word = Str8Skip(word, at + again.size);
+    }
+    return Str8ListJoin(arena, &parts, Str8(0, 0));
+}
+
 ClaudeThere Claude_There(void) {
     ArenaTemp t = ScratchGet(0, 0);
     String8 dir = OS_Env("CLAUDE_CONFIG_DIR");
     if (!dir.size)
         dir = Str8PathJoin(t.arena, OS_Env("HOME").size ? OS_Env("HOME") : OS_Env("USERPROFILE"), Str8Lit(".claude"));
     String8 settings = OS_FileRead(t.arena, Str8PathJoin(t.arena, dir, Str8Lit("settings.json")));
-    ClaudeThere there = Str8FindSubstr(settings, Str8Lit(" wait --from claude\"")) != STR8_NOT_FOUND ? Claude_SetUp
+    String8 waits = waiting_program(t.arena, settings);
+    ClaudeThere there = waits.size ? (Agent_KnowsWait(waits) ? Claude_SetUp : Claude_Stale)
                         : OS_StatPath(dir).kind == OS_Kind_Dir || OS_FindProgram(t.arena, Str8Lit("claude")).size
                             ? Claude_NotSetUp
                             : Claude_None;
