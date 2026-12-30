@@ -359,7 +359,7 @@ static LinkEnd open_source(Arena *arena, char const *name, char const *words, St
     snprintf(setting, sizeof(setting), "remote.%s.lopan", name);
     Settings_Set(setting, Str8Lit("dist/test-source"));
     Project *p = Proj_OpenRemote(Str8(0, 0), Str8C(name), Str8F(arena, "%.*s%s", Str8Expand(at), words), Str8(0, 0),
-                                 Proj_Quiet, arena, &error);
+                                 Proj_Quiet, 0, arena, &error);
     if (!p)
         fprintf(stderr, "%s: %.*s\n", name, Str8Expand(error));
     CHECK(p != 0);
