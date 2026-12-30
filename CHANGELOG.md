@@ -4,6 +4,8 @@ The version is in `VERSION`; `lopan --version` prints it, between releases with 
 
 ## Unreleased
 
+- Closing a project (Ctrl+W, or the menu) ended the whole window with a crash. It goes back to the start screen again.
+
 ## 0.11.0
 
 Speaks protocol 3, as 0.10.0 does: programs that draw their own map need no update. lopan has a second program beside it now,

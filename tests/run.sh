@@ -1170,6 +1170,9 @@ X
         "$app" "$m" --size 1000x700 --script "close; shot $t/start1.png; shot $t/start2.png; open $place; shot $t/start3.png" > /dev/null 2> "$t/start-said" || true
         check "app: the start screen says what could not be opened ($(basename "$place"): $(cat "$t/start-said"))" 'cmp -s "$t/start1.png" "$t/start2.png" && [ -s "$t/start3.png" ] && ! cmp -s "$t/start1.png" "$t/start3.png" && grep -q "^lopan: not a directory" "$t/start-said"'
     done
+    # closed by its key, as a user does it (`close` above is the script's own way): the start screen, and another can be opened
+    out=$("$app" "$m" --size 1000x700 --script "key ctrl+w; shot $t/start4.png; open $m; goto web/main.js; print" 2>&1) || out="$out, exit $?"
+    check "app: Ctrl+W closes the project, and the window goes on (got: $out)" '[ "$out" = "web/main.js" ] && cmp -s "$t/start1.png" "$t/start4.png"'
     # no folder dialog can be shown (a desktop with neither a portal nor zenity): that is said, there and over an open project; one the
     # user leaves says nothing, and one that ends with a folder opens it
     "$app" "$m" --size 1000x700 --script "close; shot $t/start1.png; picked -; picked --; shot $t/start2.png; picked; shot $t/start3.png" > /dev/null 2> "$t/start-said" || true

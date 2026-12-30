@@ -756,6 +756,8 @@ internal void refresh(App *a) {
 internal void rescan(App *a);
 
 internal void source_trouble(App *a) {
+    if (!a->proj)
+        return; /* closed by the command just before */
     ArenaTemp t = ScratchGet(0, 0);
     String8 said = { 0 };
     b32 gone = !a->job && Proj_Gone(a->proj); /* (the worker may be at it: seen when it is done) */
