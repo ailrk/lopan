@@ -206,6 +206,9 @@ running program shows what it allocated; choose a block there, and the code show
 something nearer is paler. For a map behind, a box's menu has "Show in ...". The two programs don't know of each other: each says which
 file and lines its boxes stand for ([docs/remote.md](docs/remote.md)). The setting `links` turns it off.
 
+A program built somewhere else, as a package or by a CI, knows its files by other paths. lopan finds out which folder there is the one here if
+enough files fit; else it asks at the foot of the map, and a click says yes. It remembers that for this program and this folder.
+
 ### Projects on another machine
 
 `lopan NAME:path` opens a project that lives elsewhere: over ssh or tssh,

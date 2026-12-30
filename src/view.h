@@ -76,6 +76,7 @@ typedef enum {
     VCmd_Write, /* `text` to the agent's session with the mailbox `path`, about the place `key`, by `number`; line 1: not to
                  * be held till the session rests; 2: taken back, if it is still held */
     VCmd_Connect, /* the user wants their Claude Code connected: `lopan-agent setup claude` */
+    VCmd_LinkFolder, /* the user says which folder it is: the row `line` of View_SetLinkAsk; or, with 9, that it isn't so any more */
     VCmd_ShowIn,  /* the box `path` is to be shown on the map `number`: what stands for it there */
     VCmd_ShowMap, /* the map `number` is to come in front: something was clicked that is on it */
     VCmd_NoRead, /* the user said No to the session `number` (its id, hashed), or took the leave out: what was written to it
@@ -392,6 +393,11 @@ typedef struct {
 /* Lit in place of what was; the map moves only if none of it is in sight, or `go`. note: a line at its foot */
 void View_SetLinked(View *v, ViewLinked const *hits, u32 count, String8 note, b32 go);
 String8 View_Linked(View *v, Arena *arena); /* for a script */
+/* rows under that note, of which one is picked (VCmd_LinkFolder): which folder of the program is this map's? Up to two; none: 0 */
+#define LINK_ASKS   2
+#define LINK_FORGET 9
+void View_SetLinkAsk(View *v, String8 const *rows, u32 count);
+void View_SetLinkChosen(View *v, b32 chosen); /* a folder was picked: the map's menu can take that back */
 typedef struct {
     MapNo no;
     String8 name;

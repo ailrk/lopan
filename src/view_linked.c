@@ -10,7 +10,7 @@
 #define LINKED_MOST 500
 
 internal void linked_clear(View *v) {
-    v->linked_count = v->linked_note_len = 0;
+    v->linked_count = v->linked_note_len = v->link_ask_count = 0;
 }
 
 /* where they are in the index there is */
@@ -28,6 +28,25 @@ internal b32 linked_box(View *v, u32 k, f32 *x, f32 *y, f32 *w, f32 *h, u32 *see
     *x = (f32)(b.x * v->s + v->ox), *y = (f32)(b.y * v->s + v->oy);
     *w = (f32)(b.w * v->s), *h = (f32)(b.h * v->s);
     return *x + *w > 0 && *y + *h > 0 && *x < v->W && *y < v->H;
+}
+
+/* Is enough of it in sight to be recognised? Half of it; or, of one that is larger than the map's part of the window, so much that
+ * it fills a good part of that. A sliver at the edge is not */
+internal b32 linked_recognised(View *v, u32 k) {
+    f32 x, y, w, h;
+    u32 seen;
+    if (!linked_box(v, k, &x, &y, &w, &h, &seen))
+        return b_false;
+    f32 across = Min(x + w, v->W) - Max(x, 0), down = Min(y + h, v->H) - Max(y, 0), part = across * down;
+    return part >= w * h / 2 || part >= v->W * v->H / 3;
+}
+
+/* does it lie in another one that is lit? */
+internal b32 linked_within(View *v, u32 node, Str8HashMap *lit) {
+    for (u32 up = N(v, node)->parent; up != NONE; up = N(v, up)->parent)
+        if (Str8HashMapFind(lit, N(v, up)->id))
+            return b_true;
+    return b_false;
 }
 
 /* to where they are: the ones that aren't only `through`, if there are any */
@@ -72,50 +91,101 @@ void View_SetLinked(View *v, ViewLinked const *hits, u32 count, String8 note, b3
     if (!v->ix || !v->linked_count || v->W <= 0)
         return;
     b32 in_sight = b_false;
-    for (u32 k = 0; k < v->linked_count && !in_sight; k++) {
-        f32 x, y, w, h;
-        u32 seen;
-        in_sight = linked_box(v, k, &x, &y, &w, &h, &seen) && !v->linked[k].through;
-    }
+    for (u32 k = 0; k < v->linked_count && !in_sight; k++)
+        in_sight = !v->linked[k].through && linked_recognised(v, k);
     if (go || !in_sight)
         linked_go(v);
 }
 
 internal void draw_linked(View *v) {
+    enum {
+        Paler = 1,
+        Strong,
+        Drawn
+    };
     ArenaTemp t = ScratchGet(0, 0);
-    /* one box may stand for many that are in it: drawn once, by the strongest */
-    Str8HashMap done = { .arena = t.arena };
-    for (u32 pass = 0; pass < 2; pass++)
-        for (u32 k = 0; k < v->linked_count; k++) {
-            f32 x, y, w, h;
-            u32 seen;
-            if (v->linked[k].through != (pass == 1) || !linked_box(v, k, &x, &y, &w, &h, &seen))
-                continue;
-            u64 *had = Str8HashMapFind(&done, N(v, seen)->id);
-            if (had)
-                continue;
-            *Str8HashMapAdd(&done, N(v, seen)->id, 0) = 1;
-            f32 strong = pass ? 0.4f : 1;
-            v->tilt_z = stand_z(v, seen);
-            v->g->rect(v->g->ctx, x, y, w, h, Fade(v->pal.linked, 0.10f * strong));
-            Gfx_Frame(v->g, x - 2, y - 2, w + 4, h + 4, U(v, pass ? 1.5f : 3), Fade(v->pal.linked, strong));
-            v->tilt_z = 0;
-        }
+    /* One box may stand for many that are in it: it is drawn once, as the strongest of them */
+    Str8HashMap how = { .arena = t.arena };
+    for (u32 k = 0; k < v->linked_count; k++) {
+        f32 x, y, w, h;
+        u32 seen;
+        if (!linked_box(v, k, &x, &y, &w, &h, &seen))
+            continue;
+        u64 *is = Str8HashMapAdd(&how, N(v, seen)->id, 0);
+        *is = Max(*is, v->linked[k].through ? Paler : Strong);
+    }
+    /* Only framed, so that each keeps its own colours; and what lies in one that is framed already has a thin line */
+    for (u32 k = 0; k < v->linked_count; k++) {
+        f32 x, y, w, h;
+        u32 seen;
+        if (!linked_box(v, k, &x, &y, &w, &h, &seen))
+            continue;
+        u64 *is = Str8HashMapFind(&how, N(v, seen)->id);
+        if (*is == Drawn)
+            continue;
+        b32 paler = *is == Paler, within = linked_within(v, seen, &how);
+        *is = Drawn;
+        f32 thick = within ? 1 : U(v, paler ? 1.5f : 3), out = within ? 0 : 2;
+        v->tilt_z = stand_z(v, seen);
+        Gfx_Frame(v->g, x - out, y - out, w + 2 * out, h + 2 * out, thick, Fade(v->pal.linked, paler ? 0.4f : 1));
+        v->tilt_z = 0;
+    }
     ScratchRelease(t);
 }
 
-/* one line at the foot: why nothing is lit, or what is to be known of it */
+void View_SetLinkAsk(View *v, String8 const *rows, u32 count) {
+    v->link_ask_count = Min(count, (u32)LINK_ASKS);
+    for (u32 k = 0; k < v->link_ask_count; k++) {
+        v->link_ask_len[k] = (u32)text_cut(rows[k], sizeof(v->link_ask[k]));
+        MemCopy(v->link_ask[k], rows[k].str, v->link_ask_len[k]);
+    }
+}
+
+void View_SetLinkChosen(View *v, b32 chosen) {
+    v->link_chosen = chosen;
+}
+
+/* a press on one of those rows; false: it was on none */
+internal b32 link_press(View *v, Hot *h) {
+    if (!h || h->kind != Hot_LinkFolder)
+        return b_false;
+    command(v, VCmd_LinkFolder, Str8(0, 0), h->arg, Str8(0, 0));
+    return b_true;
+}
+
+/* At the foot, over the notes there and beside the panel of the selection: why nothing is lit, or what is to be known of it; and
+ * what the user is asked about it, a row each */
 internal void draw_linked_note(View *v) {
     if (!v->linked_note_len)
         return;
     Gfx *g = v->g;
-    f32 fs = U(v, 12), h = U(v, 22);
-    u8 buf[sizeof(v->linked_note) + 4];
-    String8 said;
-    text_fit(v, Font_Sans, fs, Str8(v->linked_note, v->linked_note_len), v->W - U(v, 40), &said, buf, sizeof(buf));
-    f32 w = g->text_width(g->ctx, Font_Sans, fs, said) + U(v, 20), x = (v->W - w) / 2, y = v->H - h;
+    f32 fs = U(v, 12), lh = U(v, 17), rh = U(v, 24), left = U(v, 12), pad = U(v, 10);
+    if (v->sel.at != NONE && !v->panels_hidden && v->info_w > 0 && v->W - (v->info_x + v->info_w) > U(v, 220))
+        left = v->info_x + v->info_w + pad;
+    f32 room = Min(v->W - left - U(v, 12), U(v, 520)), inner = room - 2 * pad, w = 0;
+    String8 lines[4];
+    u32 n =
+        wrap_text(v, Font_Sans, fs, Str8(v->linked_note, v->linked_note_len), inner, inner, lines, ArrayCount(lines));
+    for (u32 i = 0; i < n; i++)
+        w = Max(w, g->text_width(g->ctx, Font_Sans, fs, lines[i]));
+    w = v->link_ask_count ? room : w + 2 * pad;
+    f32 h = lh * (f32)n + rh * (f32)v->link_ask_count + U(v, 8), x = left + (v->W - left - U(v, 12) - w) / 2,
+        y = v->H - U(v, 62) - h;
     g->rect(g->ctx, x, y, w, h, v->pal.panel);
-    g->text(g->ctx, Font_Sans, fs, x + U(v, 10), y + h * 0.68f, said, v->pal.dim, 0);
+    if (v->link_ask_count) { /* (it is to be clicked: a panel as the others are) */
+        Gfx_Frame(g, x, y, w, h, 1, v->pal.panel_line);
+        hot_add(v, x, y, w, h, Hot_Panel, 0);
+    }
+    for (u32 i = 0; i < n; i++)
+        g->text(g->ctx, Font_Sans, fs, x + pad, y + U(v, 4) + lh * ((f32)i + 0.76f), lines[i], v->pal.dim, 0);
+    for (u32 k = 0; k < v->link_ask_count; k++) {
+        f32 ry = y + U(v, 4) + lh * (f32)n + rh * (f32)k;
+        spot(v, x + U(v, 4), ry, w - U(v, 8), rh, Hot_LinkFolder, k, Spot_Pointer);
+        ArenaTemp t = ScratchGet(0, 0);
+        String8 said = middle_cut(v, t.arena, Font_Sans, fs, Str8(v->link_ask[k], v->link_ask_len[k]), inner);
+        g->text(g->ctx, Font_Sans, fs, x + pad, ry + rh * 0.68f, said, v->pal.link, 0);
+        ScratchRelease(t);
+    }
 }
 
 /* for a script: `SHARE ID`, `through` behind it; and the note */
@@ -127,6 +197,8 @@ String8 View_Linked(View *v, Arena *arena) {
              v->linked[k].through ? " through" : "");
     if (v->linked_note_len)
         OutF(&o, "note %.*s\n", (int)v->linked_note_len, (char *)v->linked_note);
+    for (u32 k = 0; k < v->link_ask_count; k++)
+        OutF(&o, "ask %.*s\n", (int)v->link_ask_len[k], (char *)v->link_ask[k]);
     return Str8(start, (usize)(arena->base + arena->pos - start));
 }
 

@@ -192,7 +192,7 @@ typedef struct {
     u64 key, since;
     b32 asked;
     /* which folder of the one is which of the other, the one that is a map of files; and what that was worked out from */
-    b32 folder_known;
+    b32 folder_known, folder_picked; /* picked: by the user */
     MapNo folder_there, folder_here;
     u64 folder_word, folder_files;
     Arena *folder_arena;
@@ -593,6 +593,7 @@ internal f32 row_h(App *a); /* app_row.c */
 internal void draw_row(App *a);
 internal void panes_say(App *a);                                                   /* app_panes.c */
 internal void links_begin(App *a, MapTab *from, MapTab *to, String8 id, b32 show); /* app_links.c */
+internal void links_folder_picked(App *a, u32 k);
 internal Pane *pane_of(App *a, MapTab *tab);
 internal b32 pair_of(App *a, MapTab **left, MapTab **right);
 internal void tab_close_asked(MapTab *tab);
@@ -1227,6 +1228,9 @@ internal void run_commands(MapTab *tab) {
             break;
         case VCmd_Connect:
             connect_begin(tab);
+            break;
+        case VCmd_LinkFolder:
+            links_folder_picked(tab->app, c.line);
             break;
         case VCmd_ShowIn: {
             MapTab *other = tab_of(tab->app, (MapNo)c.number);

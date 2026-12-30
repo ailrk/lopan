@@ -178,6 +178,7 @@ enum {
     Hot_ChatBack,     /* ... its words put back into the line */
     Hot_Start,        /* a button of the card for the first minute (StartDo_*) */
     Hot_StartIdea,    /* something one could ask, into the line */
+    Hot_LinkFolder,   /* a row under the note at the foot: which folder it is */
     Hot_ChatNow,      /* ... sent all the same */
     Hot_ReaderAnswer, /* may an agent read this map: Allow, No */
     Hot_ReaderSign,   /* one that may, or may not: ended, or asked about again */
@@ -1131,6 +1132,9 @@ struct View {
     u32 linked_count;
     u8 linked_note[240];
     u32 linked_note_len;
+    u8 link_ask[LINK_ASKS][1200];
+    u32 link_ask_len[LINK_ASKS], link_ask_count;
+    b32 link_chosen;
     struct {
         MapNo no;
         u8 name[48];
@@ -1370,6 +1374,7 @@ internal void chat_clear(View *v);
 internal void chat_map_goes(View *v);
 internal View *map_of(View *v, MapNo no);
 internal b32 follows(View *v);
+internal String8 middle_cut(View *v, Arena *arena, FontId font, f32 size, String8 s, f32 room);
 internal View *chat_map(View *v); /* the one it is about */
 internal b32 log_under(View *v, f32 x, f32 y);
 internal void chat_line_leave(View *v);
@@ -2563,7 +2568,8 @@ void View_SetShown(View *v, View *beside, View *works) {
 
 b32 View_OnTalk(View *v, f32 x, f32 y) {
     Hot *h = hot_at(v, x, y);
-    return log_under(v, x, y) || (h && (h->kind == Hot_ReaderAnswer || h->kind == Hot_Start));
+    return log_under(v, x, y) ||
+           (h && (h->kind == Hot_ReaderAnswer || h->kind == Hot_Start || h->kind == Hot_LinkFolder));
 }
 
 void View_RoomShared(View *v) {

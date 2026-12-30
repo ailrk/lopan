@@ -470,7 +470,7 @@ internal void take_mousedown(View *v, u32 button, f32 x, f32 y, u32 clicks, u32 
     }
     if (button != VButton_Left)
         return;
-    if (reader_press(v, hot_at(v, x, y)) || halt_press(v, hot_at(v, x, y)))
+    if (reader_press(v, hot_at(v, x, y)) || halt_press(v, hot_at(v, x, y)) || link_press(v, hot_at(v, x, y)))
         return; /* (whatever else is open stays as it is) */
     v->down_clicks = clicks;
     v->down_mods = mods;

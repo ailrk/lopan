@@ -534,9 +534,13 @@ Show in %.*s	%.*s で表示
 nothing there stands for this	これに対応するものはそこにありません
 Not found in %.*s: the code has changed	%.*s に見つかりません：コードが変更されています
 The line has moved: it is %.*s, now at %u	行が移動しました：%.*s、現在は %u 行目です
-Two folders are alike, %.*s and %.*s: which one it is can't be told	%.*s と %.*s の 2 つのフォルダーが似ていて、どちらか判断できません
-The program knows its files by other paths: nothing can be lit by them	プログラムは別のパスでファイルを認識しているため、対応する場所を示せません
 what you choose is lit on the map beside it	選んだものを隣のマップで光らせます
+The program knows its files by other paths, and two folders are alike. Click the right one.	プログラムは別のパスでファイルを認識しており、似たフォルダーが 2 つあります。正しいほうをクリックしてください。
+The program knows its files by other paths. Is this right? A click says yes.	プログラムは別のパスでファイルを認識しています。これで正しいですか？クリックで「はい」になります。
+The program knows its files by other paths, and none is like the files here.	プログラムは別のパスでファイルを認識しており、ここのファイルに似たものはありません。
+%.*s here is %.*s there	ここの %.*s は向こうの %.*s です
+%.*s  ·  %u of %u files fit	%.*s  ·  %u / %u ファイルが一致
+Forget the folder you picked for links	リンク用に選んだフォルダーを忘れる
 Swap the two sides	左右を入れ替える
 Not side by side any more	並べて表示をやめる
 Show beside the map you see	表示中のマップの隣に表示

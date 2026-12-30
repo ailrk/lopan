@@ -15,6 +15,7 @@ enum {
     Act_CopyName,
     Act_CopyWhat,
     Act_ShowIn,
+    Act_LinkForget,
     Act_Edit,
     Act_GoTo,
     Act_GoOut,
@@ -204,6 +205,8 @@ internal void menu_open_at(View *v, f32 x, f32 y) {
     menu_add(v, Act_Grain, "Detail level\xe2\x80\xa6");
     menu_add(v, Act_Afresh, "Redo the layout");
     menu_add(v, Act_Rescan, "Rescan files");
+    if (v->link_chosen)
+        menu_add(v, Act_LinkForget, "Forget the folder you picked for links");
     menu_rule(v);
     menu_add(v, Act_Export, "Export as HTML");
     menu_add(v, Act_Settings, "Settings\xe2\x80\xa6");
@@ -395,6 +398,9 @@ internal void menu_do_map(View *v, u32 act) {
         break;
     case Act_Afresh:
         command(v, VCmd_Arrange, Str8(0, 0), 1, Str8(0, 0));
+        break;
+    case Act_LinkForget:
+        command(v, VCmd_LinkFolder, Str8(0, 0), LINK_FORGET, Str8(0, 0));
         break;
     case Act_Rescan:
         ask(v, VCmd_Rescan);

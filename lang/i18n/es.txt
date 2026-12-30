@@ -534,9 +534,13 @@ Show in %.*s	Mostrar en %.*s
 nothing there stands for this	allí nada corresponde a esto
 Not found in %.*s: the code has changed	No se encuentra en %.*s: el código ha cambiado
 The line has moved: it is %.*s, now at %u	La línea se ha movido: es %.*s, ahora en %u
-Two folders are alike, %.*s and %.*s: which one it is can't be told	Dos carpetas se parecen, %.*s y %.*s: no se puede saber cuál es
-The program knows its files by other paths: nothing can be lit by them	El programa conoce sus archivos por otras rutas: no se puede iluminar nada con ellas
 what you choose is lit on the map beside it	lo que eliges se ilumina en el mapa de al lado
+The program knows its files by other paths, and two folders are alike. Click the right one.	El programa conoce sus archivos por otras rutas y hay dos carpetas parecidas. Haz clic en la correcta.
+The program knows its files by other paths. Is this right? A click says yes.	El programa conoce sus archivos por otras rutas. ¿Es correcto esto? Un clic dice que sí.
+The program knows its files by other paths, and none is like the files here.	El programa conoce sus archivos por otras rutas y ninguna se parece a los archivos de aquí.
+%.*s here is %.*s there	%.*s de aquí es allí %.*s
+%.*s  ·  %u of %u files fit	%.*s  ·  coinciden %u de %u archivos
+Forget the folder you picked for links	Olvidar la carpeta elegida para los enlaces
 Swap the two sides	Intercambiar los dos lados
 Not side by side any more	Dejar de mostrarlos lado a lado
 Show beside the map you see	Mostrar junto al mapa que ves

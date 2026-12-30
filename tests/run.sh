@@ -1877,6 +1877,25 @@ X
     out=$(linked "$(elm); tab 1; beside 2; sh echo where silent > $t/elm.map.answer; goto leaf; turns 0.5; goto other; print; turns 4; linked; tab 2; goto x; print")
     check "links: a source that doesn't answer holds nothing up (got: $out)" '[ "$out" = "other|-|x|" ]'
     rm -f "$t/elm.map.answer"
+    # the map goes to what is lit when too little of it is in sight to be recognised, and stays where it is otherwise
+    stood() { linked "$(elm); tab 1; beside 2; goto leaf; turns 2; tab 2; mdrag 600 250 $1 250; wait 1; turns 0.3; state; tab 1; goto other; turns 1; goto leaf; turns 2; tab 2; state" | tr '|' '\n' | sed -n 's/^camera \([^ ]*\).*/\1/p' | tr '\n' ' '; }
+    out="$(stood 60)/ $(stood 320)"
+    check "links: ... it goes to where that is if only a sliver is in sight, and else stays (got: $out)" \
+        'echo "$out" | awk '"'"'{ exit !($1 != $2 && $4 == $5 && $4 != "") }'"'"
+    # a program built elsewhere knows its files by other paths: which folder is which is asked, and only a click says yes
+    mkdir -p "$t/shopcode"; printf 'int cache_put(int n) {\n    return n;\n}\n' > "$t/shopcode/shop.c"
+    { printf 'n|.||dir||0|0|heap\nn|block|.|file||1|2|block\na|.|paths|w1\npath|/ci/build/job7/shop.c\nof|block|file|/ci/build/job7/shop.c|2|2|cache_put\n'; } | map "$t/built.map"
+    built="tab $(printf -- '--with=%s\t%s\tflags=is where' "$made" "$t/built.map"); turns 1.5; tab 1; beside 2"
+    codes() { timeout 60 "$app" "$t/shopcode" --size 1300x760 --script "worker window; turns 1.5; $built; $1" 2>/dev/null | tr '\n' '|'; }
+    out=$(codes "goto shop.c#cache_put; turns 1.5; linked; panes; hand 970 682; turns 1.5; linked; panes; tab 2; goto block; turns 1.5; linked")
+    check "links: of a program built elsewhere it is asked which folder is which, and a click says yes (got: $out)" \
+        '[ "$out" = "note The program knows its files by other paths. Is this right? A click says yes.|ask shopcode here is /ci/build/job7 there  ·  1 of 1 files fit|* shopcode 0 34 647 726|built.map (test-source) 653 34 647 726|1.00 block|* shopcode 0 34 647 726|built.map (test-source) 653 34 647 726|1.00 shop.c#cache_put|" ]'
+    out=$(codes "goto shop.c#cache_put; turns 1.5; hand 970 682; turns 1.5; linked; key escape; fit; wait 1; rclick 100 130; menu Forget the folder you picked for links; turns 1; goto shop.c#cache_put; turns 1.5; linked")
+    check "links: ... which can be taken back: then it is asked again (got: $out)" 'case $out in "1.00 block|note "*"|ask "*) true ;; *) false ;; esac'
+    # a folder, and the one it is in: by the files themselves
+    mkdir -p "$t/around"; cp -r "$t/shopcode" "$t/around/"
+    out=$(timeout 60 "$app" "$t/around" --size 1300x760 --script "worker window; turns 1.5; tab $t/around/shopcode; turns 1.5; tab 1; beside 2; goto shopcode/shop.c#cache_put; turns 1; linked; tab 2; goto shop.c; turns 1; linked" 2>/dev/null | tr '\n' '|')
+    check "links: two maps of code light each other by their files (got: $out)" '[ "$out" = "1.00 shop.c#cache_put|1.00 shopcode/shop.c|" ]'
     # by the menu for a map behind, which comes in front then
     at=$(linked "$(elm); tab 1; goto leaf; wait 1; turns 0.5; state" | tr '|' '\n' | sed -n 's/^sel_at //p')
     out=$(linked "$(elm); tab 1; goto leaf; wait 1; turns 0.5; rclick $at; turns 0.2; menu Show in elm; turns 2; tabs; linked")

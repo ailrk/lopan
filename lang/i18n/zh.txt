@@ -534,9 +534,13 @@ Show in %.*s	在 %.*s 中显示
 nothing there stands for this	那里没有与此对应的内容
 Not found in %.*s: the code has changed	在 %.*s 中找不到：代码已更改
 The line has moved: it is %.*s, now at %u	该行已移动：它是 %.*s，现在位于第 %u 行
-Two folders are alike, %.*s and %.*s: which one it is can't be told	两个文件夹相似，%.*s 和 %.*s：无法判断是哪一个
-The program knows its files by other paths: nothing can be lit by them	程序以其他路径记录其文件：无法据此点亮任何内容
 what you choose is lit on the map beside it	选中的内容会在旁边的地图上亮起
+The program knows its files by other paths, and two folders are alike. Click the right one.	程序以其他路径记录其文件，且有两个相似的文件夹。请点击正确的那个。
+The program knows its files by other paths. Is this right? A click says yes.	程序以其他路径记录其文件。这样对应正确吗？点击表示正确。
+The program knows its files by other paths, and none is like the files here.	程序以其他路径记录其文件，且没有与此处文件相似的。
+%.*s here is %.*s there	此处的 %.*s 即彼处的 %.*s
+%.*s  ·  %u of %u files fit	%.*s  ·  %u/%u 个文件匹配
+Forget the folder you picked for links	忘记为链接选定的文件夹
 Swap the two sides	交换左右两边
 Not side by side any more	不再并排显示
 Show beside the map you see	与当前地图并排显示

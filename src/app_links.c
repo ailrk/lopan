@@ -63,6 +63,8 @@ internal b32 links_same_paths(LinkPaths const *paths, MapTab *files, Arena *aren
 }
 
 internal void links_go_on(App *a);
+internal void links_light(App *a, MapTab *to, ViewLinked const *hits, u32 count, String8 note);
+internal b32 link_folder_kept(App *a, Arena *arena, MapTab *there, MapTab *files, Folder *out);
 
 internal void folder_work(MapTab *tab, Job *j) {
     Unused(tab);
@@ -87,7 +89,11 @@ internal void folder_done(MapTab *tab, Job *j) {
     ArenaTemp t = ScratchGet(0, 0);
     if (j->link_paths.state == Link_Answered) {
         Folder same;
-        if (links_same_paths(&j->link_paths, files, t.arena, &same)) {
+        MapTab *there = tab;
+        if (link_folder_kept(a, l->folder_arena, there, files, &l->folder.folder)) {
+            l->folder.state = Folder_Found;
+            l->folder_picked = b_true;
+        } else if (links_same_paths(&j->link_paths, files, t.arena, &same)) {
             l->folder.state = Folder_Found;
             l->folder.folder.there.s = Str8Copy(l->folder_arena, same.there.s);
         } else {
@@ -101,6 +107,8 @@ internal void folder_done(MapTab *tab, Job *j) {
         }
     }
     ScratchRelease(t);
+    View_SetLinkChosen(tab->view, l->folder_picked);
+    View_SetLinkChosen(files->view, l->folder_picked);
     links_go_on(a);
 }
 
@@ -112,7 +120,7 @@ internal b32 links_folder(App *a, MapTab *there, MapTab *files) {
     if (l->folder_known && l->folder_there == there->no && l->folder_here == files->no && l->folder_word == word &&
         l->folder_files == of)
         return b_true;
-    l->folder_known = b_false;
+    l->folder_known = l->folder_picked = b_false;
     l->folder_there = there->no;
     l->folder_here = files->no;
     l->folder_word = word;
@@ -123,6 +131,125 @@ internal b32 links_folder(App *a, MapTab *there, MapTab *files) {
     j->link_late = there->link_late;
     job_start(there, j);
     return b_false;
+}
+
+/* ---- the user says which it is ----
+ *
+ * What they picked is kept for these two together, that program and this folder, not for the path: many builds use the same one.
+ * A file in the state directory, the newest first, a line each: HASH, the folder there, the folder here. The hash is of the two.
+ * (A script keeps what it picks for as long as it runs) */
+
+#define LINK_FOLDERS_KEPT 200
+
+internal String8 link_folders_path(App *a, Arena *arena) {
+    String8 state = a->scripted ? Str8(0, 0) : OS_UserDir(arena, OS_Dir_State);
+    return state.size ? Str8PathJoin(arena, state, Str8Lit("lopan/link-folders")) : Str8(0, 0);
+}
+
+internal String8 link_folders_key(Arena *arena, MapTab *there, MapTab *files) {
+    return HashToHex(
+        arena, HashBytes(Str8Cat3(arena, grain_place(arena, there->place), Str8Lit("\n"), Proj_Root(files->proj))));
+}
+
+/* what was picked for them before; false: nothing */
+internal b32 link_folder_kept(App *a, Arena *arena, MapTab *there, MapTab *files, Folder *out) {
+    ArenaTemp t = ScratchGet(&arena, 1);
+    String8 path = link_folders_path(a, t.arena), key = link_folders_key(t.arena, there, files);
+    b32 found = b_false;
+    for (String8 rest = path.size ? OS_FileRead(t.arena, path) : Str8(0, 0); rest.size && !found;) {
+        String8 line = Str8Eat(&rest, '\n');
+        found = Str8Match(Str8Eat(&line, '\t'), key);
+        if (found) {
+            out->there.s = Str8Unescape(arena, Str8Eat(&line, '\t'));
+            out->here.s = Str8Unescape(arena, line);
+        }
+    }
+    ScratchRelease(t);
+    return found;
+}
+
+/* folder 0: what was picked is forgotten */
+internal void link_folder_keep(App *a, MapTab *there, MapTab *files, Folder const *folder) {
+    ArenaTemp t = ScratchGet(0, 0);
+    String8 path = link_folders_path(a, t.arena), key = link_folders_key(t.arena, there, files);
+    if (path.size) {
+        Out o = OutMake();
+        u32 lines = 0;
+        if (folder) {
+            String8 fields[] = { key, folder->there.s, folder->here.s };
+            Wire_Put(&o, fields, ArrayCount(fields));
+            OutStr(&o, Str8Lit("\n"));
+            lines++;
+        }
+        for (String8 rest = OS_FileRead(t.arena, path); rest.size && lines < LINK_FOLDERS_KEPT;) {
+            String8 line = Str8Eat(&rest, '\n'), about = line;
+            if (!line.size || Str8Match(Str8Eat(&about, '\t'), key))
+                continue;
+            OutF(&o, "%.*s\n", Str8Expand(line));
+            lines++;
+        }
+        OS_MakeDirs(Str8PathDir(path));
+        OS_FileWritePrivate(path, OutString(&o));
+        ArenaRelease(o.arena);
+    }
+    ScratchRelease(t);
+}
+
+/* row `k` of what was asked was picked, or, with LINK_FORGET, what was picked isn't so any more: then it is asked again */
+internal void links_folder_picked(App *a, u32 k) {
+    Links *l = &a->links;
+    MapTab *there = tab_of(a, l->folder_there), *files = tab_of(a, l->folder_here);
+    if (!there || !files || !there->proj || !files->proj)
+        return;
+    if (k == LINK_FORGET) {
+        link_folder_keep(a, there, files, 0);
+        l->folder_known = l->folder_picked = b_false;
+        View_SetLinkChosen(there->view, b_false);
+        View_SetLinkChosen(files->view, b_false);
+        l->key = 0; /* (what is chosen is asked about anew) */
+        return;
+    }
+    if (!l->folder_known || l->folder.state == Folder_Found || k > 1)
+        return;
+    if (k == 1)
+        l->folder.folder = l->folder.other;
+    l->folder.state = Folder_Found;
+    l->folder_picked = b_true;
+    link_folder_keep(a, there, files, &l->folder.folder);
+    View_SetLinkChosen(there->view, b_true);
+    View_SetLinkChosen(files->view, b_true);
+    l->key = 0;
+}
+
+/* a row for a folder that it may be: as a question that a click answers with yes */
+internal String8 links_ask_row(Arena *arena, MapTab *files, Folder const *folder) {
+    String8 here = folder->here.s.size ? folder->here.s : Str8PathBase(Proj_Root(files->proj));
+    String8 there = folder->there.s.size ? folder->there.s : Str8Lit(".");
+    return Str8F(arena, TRF("%.*s here is %.*s there"), Str8Expand(View_Said(arena, here)),
+                 Str8Expand(View_Said(arena, there)));
+}
+
+/* It can't be told which folder is which: that is said, and where there is a guess, asked */
+internal void links_ask(App *a, MapTab *to, MapTab *files) {
+    Links *l = &a->links;
+    FolderFound *f = &l->folder;
+    ArenaTemp t = ScratchGet(0, 0);
+    String8 rows[LINK_ASKS];
+    u32 count = 0;
+    if (f->state == Folder_Alike || f->matched)
+        rows[count++] = links_ask_row(t.arena, files, &f->folder);
+    if (f->state == Folder_Alike)
+        rows[count++] = links_ask_row(t.arena, files, &f->other);
+    if (count == 1)
+        rows[0] = Str8F(t.arena, TRF("%.*s  \xc2\xb7  %u of %u files fit"), Str8Expand(rows[0]), f->matched, f->under);
+    char const *said = TRF("The program knows its files by other paths, and none is like the files here.");
+    if (count == 1)
+        said = TRF("The program knows its files by other paths. Is this right? A click says yes.");
+    else if (count)
+        said = TRF("The program knows its files by other paths, and two folders are alike. Click the right one.");
+    links_light(a, to, 0, 0, Str8C(said));
+    View_SetLinkAsk(to->view, rows, count);
+    ScratchRelease(t);
 }
 
 /* ---- the other map is asked ---- */
@@ -217,13 +344,11 @@ internal void links_go_on(App *a) {
     } else if (paths && from_files != to_files) {
         if (!links_folder(a, from_files ? to : from, from_files ? from : to))
             return;
-        folder = l->folder.state == Folder_Found ? &l->folder.folder : 0;
-        if (!folder && !l->none.size)
-            l->none =
-                l->folder.state == Folder_Alike
-                    ? Str8F(l->arena, TRF("Two folders are alike, %.*s and %.*s: which one it is can't be told"),
-                            Str8Expand(l->folder.folder.there.s), Str8Expand(l->folder.other.there.s))
-                    : Str8Copy(l->arena, TR("The program knows its files by other paths: nothing can be lit by them"));
+        folder = &l->folder.folder;
+        if (l->folder.state != Folder_Found) {
+            links_ask(a, to, from_files ? from : to);
+            return;
+        }
     }
     if (to_files) {
         links_where_files(a, to, folder);
