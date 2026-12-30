@@ -4,7 +4,12 @@ The version is in `VERSION`; `lopan --version` prints it, between releases with 
 
 ## Unreleased
 
-- Closing a project (Ctrl+W, or the menu) ended the whole window with a crash. It goes back to the start screen again.
+## 0.11.1
+
+0.11.0 with one mend. If you have 0.10.1 or 0.11.0, take this one.
+
+- Closing a project, by `Ctrl+W` or by the menu, crashed the window. It goes back to the start screen again. This was so since 0.10.1, with
+  a map of code and with one that another program draws.
 
 ## 0.11.0
 
