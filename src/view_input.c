@@ -1177,10 +1177,30 @@ internal b32 map_has_keys(View *v) {
     return !editor && !list && !v->menu_open && !v->help && !v->settings_open;
 }
 
-/* What is on the clipboard, into the box at the top; on the map itself, into
- * a search opened for it. A name copied from elsewhere often brings the end
- * of its line along, or lines after it: the box takes one line, the first
- * that has something in it. Without one nothing happens. */
+/* the end of a line that came along with it, as from a terminal, is no part of what was copied */
+internal String8 line_without_end(String8 s) {
+    if (s.size && s.str[s.size - 1] == '\n')
+        s.size--;
+    if (s.size && s.str[s.size - 1] == '\r')
+        s.size--;
+    return s;
+}
+
+/* a box has other words in it: who it is for hears of that */
+internal void box_typed(View *v, TextBox const *b) {
+    if (b->text == v->query && v->prompt == Prompt_Search)
+        run_search(v);
+    else if (b->text == v->list_query)
+        v->list_at = 0;
+    else if (b->text == v->editor.find.words)
+        find_changed(v);
+    else if (b->text == v->editor.cell.value)
+        v->editor.cell.why_len = 0;
+}
+
+/* What is on the clipboard, whole or not at all, and if not, why; on the map itself into a search opened for it. What is
+ * only looked for is one line, the first with something in it: a name copied from elsewhere often brings the end of its
+ * line along, or lines after it. What is written somewhere (a value, a name, a note) is what was copied, or nothing */
 void View_Paste(View *v, String8 s) {
     if (!v->ix)
         return;
@@ -1188,21 +1208,35 @@ void View_Paste(View *v, String8 s) {
         chat_text(v, s, b_false);
         return;
     }
-    String8 line = first_line_with_text(s);
-    if (!line.size)
+    TextBox b;
+    b32 open = box_with_keys(v, &b), looks = !open || b.text != v->editor.cell.value;
+    if (open && v->searching)
+        looks = v->prompt == Prompt_Search;
+    if (!open && !map_has_keys(v))
         return;
-    b32 into_editor =
-        v->editor.open && v->editor.focused && !v->editor.nothing && (v->editor.find.typing || v->editor.cell.typing);
-    if (!v->searching && !into_editor) {
-        if (!map_has_keys(v))
-            return;
-        search_open(v);
+    ArenaTemp t = ScratchGet(0, 0);
+    String8 in = looks ? Str8Copy(t.arena, first_line_with_text(s)) : line_without_end(s);
+    char const *why = 0;
+    if (looks) { /* a tab was between two words: a space is, too */
+        for (usize i = 0; i < in.size; i++)
+            in.str[i] = in.str[i] < 0x20 ? ' ' : in.str[i];
+    } else {
+        for (usize i = 0; i < in.size && !why; i++)
+            why = in.str[i] < 0x20 ? TRF("what was copied has several lines, or tabs: nothing was added") : 0;
     }
-    while (line.size) { /* a tab was between two words: a space is, too */
-        View_Text(v, Str8Eat(&line, '\t'));
-        if (line.size)
-            View_Text(v, Str8Lit(" "));
+    if (in.size && !why) {
+        if (!open) {
+            search_open(v);
+            b = query_box(v);
+        }
+        if (box_put(v, &b, in, b_false))
+            box_typed(v, &b);
+        else
+            why = TRF("too long for this box: nothing was added");
     }
+    if (why)
+        View_ToastBad(v, Str8C(why), v->now);
+    ScratchRelease(t);
 }
 
 String8 View_Typed(View *v) {

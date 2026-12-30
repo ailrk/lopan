@@ -512,3 +512,5 @@ Click to be asked again.	Klicken, um wieder gefragt zu werden.
 %.*s may then read this map. What it reads may be sent to its maker.	%.*s darf diese Karte dann lesen. Was gelesen wird, kann an den Hersteller gehen.
 Click to take that out: it then gets your message, and not the map.	Klicken, um das wegzunehmen: Dann geht nur die Nachricht hin, nicht die Karte.
 Click to let it read this map, with your next message.	Klicken, damit diese Karte mit der nächsten Nachricht gelesen werden darf.
+what was copied has several lines, or tabs: nothing was added	das Kopierte hat mehrere Zeilen oder Tabulatoren: nichts wurde hinzugefügt
+too long for this box: nothing was added	zu lang für dieses Feld: nichts wurde hinzugefügt

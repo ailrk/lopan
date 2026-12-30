@@ -57,8 +57,9 @@ internal void editor_value_drop(View *v) {
         return; /* nothing was typed yet: nothing is lost, nothing to say */
     char msg[260];
     int n = snprintf(msg, sizeof(msg), TRF("that cell changed or is no longer shown; not written: %.*s"),
-                     (int)v->editor.cell.value_len, (char *)v->editor.cell.value);
-    View_ToastBad(v, Str8(msg, n), v->now);
+                     (int)text_cut(Str8(v->editor.cell.value, v->editor.cell.value_len), 150),
+                     (char *)v->editor.cell.value);
+    View_ToastBad(v, Str8(msg, Min(n, (int)sizeof(msg) - 1)), v->now);
 }
 
 /* e: a new value for the cell under the cursor is typed, where it stands */
@@ -241,9 +242,11 @@ internal void draw_editor_foot(View *v, f32 x, f32 w, f32 top) {
             note = Str8(v->editor.cell.why, v->editor.cell.why_len);
         if (note_only)
             n = snprintf(buf, sizeof(buf), "%.*s", (int)text_cut(note, 300), (char *)note.str);
-        else
-            n = snprintf(buf, sizeof(buf), TRF("new value: %.*s_"), (int)v->editor.cell.value_len,
-                         (char *)v->editor.cell.value);
+        else {
+            String8 value = Str8(v->editor.cell.value, v->editor.cell.value_len);
+            value = Str8Skip(value, text_tail(value, 300));
+            n = snprintf(buf, sizeof(buf), TRF("new value: %.*s_"), Str8Expand(value));
+        }
         u8 fb[400];
         String8 said;
         text_fit(v, Font_Mono, U(v, 12), Str8(buf, (usize)n), w - U(v, 190), &said, fb, sizeof(fb));

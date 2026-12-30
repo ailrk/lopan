@@ -677,8 +677,8 @@ KINDS
     out=$(on "$post" --script "clipboard \\n  sort\\t \\nand more; type /; key ctrl+v; key enter; print; clipboard one\\ttwo; type /; key ctrl+v; typed" 2>/dev/null | tr '\n' '|') || true
     check "app: a paste into the search: its first line, a tab as a space (got: $out)" '[ "$out" = "back/sort|one two|" ]'
     long=$(printf 'xx'; for k in $(seq 1 60); do printf '漢'; done)
-    out=$(on "$post" --script "clipboard $long; type /; key ctrl+v; typed" 2>/dev/null) || true
-    check "app: a paste too long for the box is cut between characters (kept: $(printf '%s' "$out" | wc -c) bytes)" '[ "$(printf "%s" "$out" | wc -c)" = 158 ] && printf "%s" "$out" | iconv -f UTF-8 -t UTF-8 > /dev/null 2>&1'
+    out=$(on "$post" --script "clipboard $long; type /; type ab; key ctrl+v; typed; state" 2>/dev/null | sed -n '1p; s/^toast //p' | tr '\n' '|') || true
+    check "app: a paste too long for the box is refused whole, with a word (got: $out)" '[ "$out" = "ab|too long for this box: nothing was added|" ]'
     out=$(on "$post" --script "goto front/desk; clipboard sort; key ctrl+v; typed; print; key enter; print" 2>/dev/null | tr '\n' '|') || true
     check "app: Ctrl+V on the map opens the search with it, and goes nowhere before Enter (got: $out)" '[ "$out" = "sort|front/desk|back/sort|" ]'
     # (whether a box is open: a letter is typed into it, or else is a key of the map)

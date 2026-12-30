@@ -396,7 +396,7 @@ typedef struct {
     u8 why[300];  /* the source refused it: why, until it is changed */
     u32 why_len;
     b32 drawn; /* its field stood in the text in this frame: else the foot says what is typed */
-    u8 value[120];
+    u8 value[KB(4)];
     u32 value_len;
     Caret caret; /* in it */
     /* the cell the value is for: its edit id as the source gave it when e was
@@ -1335,6 +1335,7 @@ internal f32 choice_width(View *v, f32 fs, String8 name);
 internal b32 editor_find_text(View *v, String8 s);
 internal b32 editor_value_text(View *v, String8 s);
 internal void type_into(View *v, TextBox *b, String8 s);
+internal void find_changed(View *v);
 internal String8 box_picked(TextBox const *b);
 internal u32 text_places(String8 s);
 internal void find_again(View *v);

@@ -3465,6 +3465,67 @@ static void test_boxes(void) {
     }
 }
 
+/* a paste goes in whole or not at all, and is a step of its own; what is written somewhere is what was copied */
+static void test_paste(void) {
+    View *v = held_view();
+    u8 *many = calloc(1, KB(5));
+    MemSet(many, 'x', KB(5));
+    struct {
+        u32 prompt;
+        char const *copied, *is;
+        b32 said;
+    } const lines[] = { { Prompt_Search, "\n  two words\t\nand more", "two words", 0 },
+                        { Prompt_Rename, "name\n", "name", 0 },
+                        { Prompt_Rename, "name\r\n", "name", 0 },
+                        { Prompt_Rename, "two\nlines", "", 1 },
+                        { Prompt_Note, "a\ttab", "", 1 },
+                        { Prompt_Setting, "  spaces  ", "  spaces  ", 0 } };
+    for (u32 i = 0; i < ArrayCount(lines); i++) {
+        search_open(v);
+        v->prompt = lines[i].prompt;
+        v->toast_len = 0;
+        View_Paste(v, Str8C(lines[i].copied));
+        CHECK_STR(View_Typed(v), lines[i].is);
+        CHECK((v->toast_len > 0) == lines[i].said);
+    }
+    for (u32 p = 0; p < 2; p++) { /* too long: nothing of it, and what stands there stays */
+        search_open(v);
+        v->prompt = p ? Prompt_Rename : Prompt_Search;
+        View_Text(v, Str8Lit("ab"));
+        v->toast_len = 0;
+        View_Paste(v, Str8(many, sizeof(v->query) - 1));
+        CHECK_STR(View_Typed(v), "ab");
+        CHECK(v->toast_len > 0);
+        View_Paste(v, Str8Lit("cd"));
+        View_Key(v, 'z', VMod_Ctrl);
+        CHECK_STR(View_Typed(v), "ab");
+    }
+    View_Key(v, VKey_Escape, 0);
+
+    /* a cell's new value */
+    EditorCell *e = &v->editor.cell;
+    v->editor.open = v->editor.focused = e->typing = b_true;
+    v->editor.nothing = b_false;
+    struct {
+        char const *copied;
+        b32 in;
+    } const cells[] = { { "first line\nsecond line", 0 }, { "a\tb", 0 }, { "  a b  ", 1 }, { "42", 1 }, { "", 1 } };
+    for (u32 i = 0; i < ArrayCount(cells); i++) {
+        e->value_len = 0;
+        v->toast_len = 0;
+        View_Paste(v, Str8C(cells[i].copied));
+        CHECK_STR(Str8(e->value, e->value_len), cells[i].in ? cells[i].copied : "");
+        CHECK((v->toast_len > 0) == !cells[i].in);
+    }
+    for (u32 more = 0; more < 2; more++) {
+        e->value_len = 0;
+        View_Paste(v, Str8(many, sizeof(e->value) + more));
+        CHECK(e->value_len == (more ? 0 : sizeof(e->value)));
+    }
+    v->editor.open = v->editor.focused = e->typing = b_false;
+    free(many);
+}
+
 /* lines as they are drawn: up and down in them, their ends, the pointer; and that the cursor is always in sight */
 static void test_line_rows(void) {
     View *v = held_view();
@@ -4880,6 +4941,7 @@ int main(void) {
     test_chat_in_log();
     test_line_keys();
     test_line_rows();
+    test_paste();
     test_boxes();
     test_chat_blinks();
     test_wheel_kind();

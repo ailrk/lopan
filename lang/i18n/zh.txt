@@ -512,3 +512,5 @@ Click to be asked again.	单击可重新询问。
 %.*s may then read this map. What it reads may be sent to its maker.	发送后，%.*s 可以读取此地图。它读取的内容可能会发送给其提供商。
 Click to take that out: it then gets your message, and not the map.	单击可取消：它只会收到您的消息，读不到地图。
 Click to let it read this map, with your next message.	单击后，它可随您的下一条消息读取此地图。
+what was copied has several lines, or tabs: nothing was added	复制的内容有多行或制表符：未添加任何内容
+too long for this box: nothing was added	此框放不下：未添加任何内容

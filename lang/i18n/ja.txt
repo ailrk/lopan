@@ -512,3 +512,5 @@ Click to be asked again.	クリックすると、もう一度確認します。
 %.*s may then read this map. What it reads may be sent to its maker.	送信すると、%.*s はこのマップを読めます。読んだ内容は提供元に送信されることがあります。
 Click to take that out: it then gets your message, and not the map.	クリックで取り消します。メッセージだけが届き、マップは読まれません。
 Click to let it read this map, with your next message.	クリックすると、次のメッセージでこのマップを読めるようになります。
+what was copied has several lines, or tabs: nothing was added	コピーした内容に複数の行かタブがあります：何も追加していません
+too long for this box: nothing was added	この欄には長すぎます：何も追加していません

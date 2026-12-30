@@ -532,13 +532,19 @@ internal f32 box_draw_line(View *v, TextBox *b, f32 fs, f32 x, f32 y, f32 h, f32
     box_rows(v, b, fs, 0, &n);
     String8 s = box_text(b);
     /* `top` is the first letter in sight: no further on than the cursor, and none left out that there is room for */
-    u32 from = Min(c->top, c->at), to = (u32)s.size;
+    u32 from = Min(c->top, c->at);
     while (from < c->at && box_width(v, b, Str8Substr(s, from, c->at)) > room)
         from = text_next(s, from);
     while (from && box_width(v, b, Str8Skip(s, text_prev(s, from))) <= room)
         from = text_prev(s, from);
-    while (to > c->at && box_width(v, b, Str8Substr(s, from, to)) > room)
-        to = text_prev(s, to);
+    u32 to = c->at;
+    for (f32 used = box_width(v, b, Str8Substr(s, from, to)); to < s.size;) {
+        u32 next = text_next(s, to);
+        used += box_width(v, b, Str8Substr(s, to, next));
+        if (used > room)
+            break;
+        to = next;
+    }
     c->top = from;
     u32 first = Clamp(from, box_first(c), to), last = Clamp(from, box_last(c), to);
     if (first < last) {
