@@ -23,10 +23,21 @@
 typedef struct {
     String8 key, value;
 } Setting;
+Slice(SettingSlice, Setting);
 
-internal Arena *g_arena;
-internal Setting g_settings[1024];
-internal u32 g_setting_count;
+/* What the file said when it was read. Never changed once it is there: workers read it while the window's thread reads the
+ * file anew, so that makes another one, and what was read from the old one stays */
+typedef struct {
+    String8 text; /* the file, in which the settings are */
+    SettingSlice all;
+} SettingTable;
+
+internal Arena *g_arena;                     /* only for the one thread that loads and sets */
+internal SettingTable const *g_settings_now; /* written with release, read with acquire; 0: not read yet */
+
+internal SettingTable const *settings_now(void) {
+    return __atomic_load_n(&g_settings_now, __ATOMIC_ACQUIRE);
+}
 
 String8 Settings_Path(Arena *arena) {
     String8 named = OS_Env("LOPAN_SETTINGS");
@@ -41,12 +52,16 @@ internal void settings_apply(void) {
     OS_SetUserDir(OS_Dir_State, Settings_Get("state"));
 }
 
-void Settings_Load(void) {
-    if (!g_arena)
-        g_arena = ArenaForever(MB(16));
-    g_setting_count = 0;
-    String8 path = Settings_Path(g_arena);
-    String8 text = path.size ? OS_FileRead(g_arena, path) : (String8){ 0 };
+/* the settings in the text of a file, which lies in g_arena, too */
+internal SettingTable const *settings_read(String8 text) {
+    u32 lines = 1;
+    for (usize i = 0; i < text.size; i++)
+        lines += text.str[i] == '\n';
+
+    SettingTable *t = PushStruct(g_arena, SettingTable);
+    t->text = text;
+    SettingSlice all = SettingSliceMake(g_arena, lines);
+    u32 count = 0;
     while (text.size) {
         String8 line = Str8Trim(Str8Eat(&text, '\n'));
         if (!line.size || line.str[0] == '#')
@@ -54,18 +69,35 @@ void Settings_Load(void) {
         usize k = 0;
         while (k < line.size && line.str[k] != ' ' && line.str[k] != '\t')
             k++;
-        if (g_setting_count == ArrayCount(g_settings))
-            break;
-        g_settings[g_setting_count].key = Str8Prefix(line, k);
-        g_settings[g_setting_count++].value = Str8Trim(Str8Skip(line, k));
+        Setting *setting = &all.v[count++];
+        setting->key = Str8Prefix(line, k);
+        setting->value = Str8Trim(Str8Skip(line, k));
     }
+    t->all = SettingSliceSub(all, 0, count);
+    return t;
+}
+
+void Settings_Load(void) {
+    if (!g_arena)
+        g_arena = ArenaForever(MB(16));
+    ArenaTemp scratch = ScratchGet(0, 0);
+    String8 path = Settings_Path(scratch.arena);
+    String8 text = path.size ? OS_FileRead(scratch.arena, path) : (String8){ 0 };
+
+    /* (read often, and seldom another: only then does it take room) */
+    SettingTable const *now = settings_now();
+    if (!now || !Str8Match(now->text, text))
+        __atomic_store_n(&g_settings_now, settings_read(Str8Copy(g_arena, text)), __ATOMIC_RELEASE);
+    ScratchRelease(scratch);
     settings_apply();
 }
 
+/* from any thread; what it gives stays as long as the program runs */
 String8 Settings_Get(char const *key) {
-    for (u32 i = 0; i < g_setting_count; i++)
-        if (Str8Match(g_settings[i].key, Str8Literal(key)))
-            return g_settings[i].value;
+    SettingTable const *now = settings_now();
+    for (u32 i = 0; now && i < now->all.count; i++)
+        if (Str8Match(now->all.v[i].key, Str8Literal(key)))
+            return now->all.v[i].value;
     return (String8){ 0 };
 }
 
@@ -200,20 +232,20 @@ String8 Settings_Edit(Arena *arena, String8 text, String8 key, String8 value) {
  * Nothing is written when the file already says so. False if it could not
  * be written (a file that is read only, as one a package manager made). */
 b32 Settings_Set(char const *key, String8 value) {
+    ArenaTemp scratch = ScratchGet(0, 0);
     Settings_Load();
     value = Str8Trim(value);
-    String8 path = Settings_Path(g_arena);
-    if (!path.size)
-        return b_false;
+    String8 path = Settings_Path(scratch.arena);
+    String8 was = path.size ? OS_FileRead(scratch.arena, path) : (String8){ 0 };
+    String8 now = Settings_Edit(scratch.arena, was, Str8Literal(key), value);
 
-    String8 was = OS_FileRead(g_arena, path);
-    String8 now = Settings_Edit(g_arena, was, Str8Literal(key), value);
-    if (Str8Match(was, now))
-        return b_true;
-
-    OS_MakeDirs(Str8PathDir(path));
-    b32 ok = OS_FileWrite(path, now);
-    Settings_Load(); /* as the file says now */
+    b32 ok = path.size != 0;
+    if (ok && !Str8Match(was, now)) {
+        OS_MakeDirs(Str8PathDir(path));
+        ok = OS_FileWrite(path, now);
+        Settings_Load(); /* as the file says now */
+    }
+    ScratchRelease(scratch);
     return ok;
 }
 

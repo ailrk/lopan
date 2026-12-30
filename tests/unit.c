@@ -17,6 +17,7 @@
 #include <fcntl.h>
 #include <time.h>
 #include <signal.h>
+#include <pthread.h>
 #include <sys/stat.h>
 #if !defined(_WIN32)
 #include <sys/wait.h>
@@ -877,6 +878,71 @@ static void test_settings(Arena *arena) {
     ScratchRelease(t);
     Settings_Set("cache", Str8(0, 0));
     /* back to the run's own file (never unset: the next Settings_Set would write the user's) */
+    setenv("LOPAN_SETTINGS", g_settings_file, 1);
+    Settings_Load();
+    char cmd[256];
+    snprintf(cmd, sizeof(cmd), "rm -rf '%s'", dir);
+    if (system(cmd) != 0)
+        fprintf(stderr, "note  could not remove %s\n", dir);
+}
+
+/* A worker reads the settings, the folders and the language while the window's thread reads them anew, again and again: it
+ * finds them as they were or as they are, and never half of it. (A theme that is in both files is always there) */
+typedef struct {
+    i32 over;
+    u32 reads, no_theme, other_dir, other_words;
+} AnewReader;
+
+static void *anew_reader(void *data) {
+    AnewReader *r = data;
+    while (!__atomic_load_n(&r->over, __ATOMIC_ACQUIRE)) {
+        ArenaTemp t = ScratchGet(0, 0);
+        r->no_theme += !Str8Match(Settings_Get("theme"), Str8Lit("dark"));
+        String8 dir = OS_UserDir(t.arena, OS_Dir_Cache);
+        r->other_dir += !Str8Match(dir, Str8Lit("/tmp/one")) && !Str8Match(dir, Str8Lit("/tmp/another/longer"));
+        String8 word = TR("Search   /");
+        r->other_words += !Str8Match(word, Str8Lit("one")) && !Str8Match(word, Str8Lit("another"));
+        r->reads++;
+        ScratchRelease(t);
+    }
+    ScratchThreadFree();
+    return 0;
+}
+
+static void test_read_while_set_anew(Arena *arena) {
+    char tmpl[] = "/tmp/lopan-unit-XXXXXX";
+    char *dir = mkdtemp(tmpl);
+    if (!dir)
+        return;
+    String8 file = Str8F(arena, "%s/settings", dir);
+    String8 said[2] = { Str8Lit("left select\ncache /tmp/one\ntheme dark\n"),
+                        Str8Lit("cache /tmp/another/longer\nscale 1\nlines cut\ntheme dark\n") };
+    OS_FileWrite(file, said[0]);
+    OS_MakeDirs(Str8F(arena, "%s/i18n", dir));
+    OS_FileWrite(Str8F(arena, "%s/i18n/xx.txt", dir), Str8Lit("# Xish\nSearch   /\tone\n"));
+    OS_FileWrite(Str8F(arena, "%s/i18n/yy.txt", dir), Str8Lit("# Yish\nSearch   /\tanother\n"));
+    setenv("LOPAN_HOME", dir, 1);
+    setenv("LOPAN_SETTINGS", (char *)Str8CStr(arena, file), 1);
+    Settings_Load();
+    Tr_Load(Str8Lit("xx"));
+
+    AnewReader r = { 0 };
+    pthread_t thread;
+    if (pthread_create(&thread, 0, anew_reader, &r) == 0) {
+        for (u32 i = 1; i <= 300; i++) {
+            OS_FileWrite(file, said[i % 2]);
+            Settings_Load();
+            Tr_Load(i % 2 ? Str8Lit("yy") : Str8Lit("xx"));
+        }
+        __atomic_store_n(&r.over, 1, __ATOMIC_RELEASE);
+        pthread_join(thread, 0);
+        CHECK(r.reads > 0);
+        CHECK(r.no_theme == 0);
+        CHECK(r.other_dir == 0);
+        CHECK(r.other_words == 0);
+    }
+    unsetenv("LOPAN_HOME");
+    Tr_Load(Str8Lit("en"));
     setenv("LOPAN_SETTINGS", g_settings_file, 1);
     Settings_Load();
     char cmd[256];
@@ -5546,6 +5612,7 @@ int main(void) {
     test_layout();
     test_watch(arena);
     test_settings(arena);
+    test_read_while_set_anew(arena);
     test_inbox(arena);
     test_sessions(arena);
     test_mailbox_stays(arena);

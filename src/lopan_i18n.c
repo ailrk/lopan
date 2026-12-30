@@ -25,11 +25,19 @@ typedef struct {
     String8 en, tr;
 } TrEntry;
 
-global Arena *tr_arena;
-global TrEntry *tr_table; /* open addressing by the hash of the English */
-global u32 tr_cap;
-global u8 tr_code[16];
-global u32 tr_code_len;
+/* A language as it was read. Never changed once it is there: workers say things in it while the window's thread takes
+ * another one, and what they were given stays */
+typedef struct {
+    TrEntry *all; /* open addressing by the hash of the English */
+    u32 cap;      /* 0: English, nothing to look up */
+    String8 code;
+} TrTable;
+
+global TrTable const *tr_now; /* written with release, read with acquire; 0: none was loaded */
+
+internal TrTable const *tr_table(void) {
+    return __atomic_load_n(&tr_now, __ATOMIC_ACQUIRE);
+}
 
 internal u64 tr_hash(String8 s) {
     u64 h = 1469598103934665603ull;
@@ -75,15 +83,9 @@ internal String8 tr_file_of(Arena *arena, String8 dir, String8 code) {
     return Str8F(arena, "%.*s/%.*s.txt", Str8Expand(dir), Str8Expand(code));
 }
 
-void Tr_Load(String8 language) {
-    if (tr_arena)
-        ArenaRelease(tr_arena);
-    tr_arena = ArenaAlloc(MB(64));
-    tr_table = 0;
-    tr_cap = 0;
-    tr_code_len = 0;
-    Arena *arena = tr_arena;
-    String8 code = Str8Trim(language);
+internal TrTable const *tr_read(Arena *arena, String8 language) {
+    TrTable *t = PushStruct(arena, TrTable);
+    String8 code = Str8Copy(arena, Str8Trim(language));
     if (!code.size)
         code = tr_system(arena);
     String8 dir = tr_dir(arena);
@@ -98,19 +100,17 @@ void Tr_Load(String8 language) {
         }
     }
     if (!text.size) {
-        MemCopy(tr_code, "en", 2);
-        tr_code_len = 2;
-        return;
+        t->code = Str8Lit("en");
+        return t;
     }
-    tr_code_len = (u32)Min(code.size, sizeof(tr_code));
-    MemCopy(tr_code, code.str, tr_code_len);
+    t->code = code;
     u32 lines = 1;
     for (usize i = 0; i < text.size; i++)
         lines += text.str[i] == '\n';
-    tr_cap = 16;
-    while (tr_cap < lines * 2)
-        tr_cap *= 2;
-    tr_table = PushArray(arena, TrEntry, tr_cap);
+    t->cap = 16;
+    while (t->cap < lines * 2)
+        t->cap *= 2;
+    t->all = PushArray(arena, TrEntry, t->cap);
     while (text.size) {
         String8 line = Str8Eat(&text, '\n');
         if (line.size && line.str[line.size - 1] == '\r')
@@ -123,38 +123,46 @@ void Tr_Load(String8 language) {
         String8 en = Str8Unescape(arena, Str8Prefix(line, tab)), tr = Str8Unescape(arena, Str8Skip(line, tab + 1));
         if (!en.size || !tr.size)
             continue;
-        u32 at = (u32)tr_hash(en) & (tr_cap - 1);
-        while (tr_table[at].en.size && !Str8Match(tr_table[at].en, en))
-            at = (at + 1) & (tr_cap - 1);
-        tr_table[at].en = en;
-        tr_table[at].tr = tr;
+        u32 at = (u32)tr_hash(en) & (t->cap - 1);
+        while (t->all[at].en.size && !Str8Match(t->all[at].en, en))
+            at = (at + 1) & (t->cap - 1);
+        t->all[at].en = en;
+        t->all[at].tr = tr;
     }
+    return t;
 }
 
-internal TrEntry *tr_find(String8 en) {
-    if (!tr_cap || !en.size)
+/* (what a language takes is a few times its file, and one is only taken by a click: the ones before are kept) */
+void Tr_Load(String8 language) {
+    __atomic_store_n(&tr_now, tr_read(ArenaForever(MB(64)), language), __ATOMIC_RELEASE);
+}
+
+internal TrEntry const *tr_find(String8 en) {
+    TrTable const *t = tr_table();
+    if (!t || !t->cap || !en.size)
         return 0;
-    u32 at = (u32)tr_hash(en) & (tr_cap - 1);
-    while (tr_table[at].en.size) {
-        if (Str8Match(tr_table[at].en, en))
-            return &tr_table[at];
-        at = (at + 1) & (tr_cap - 1);
+    u32 at = (u32)tr_hash(en) & (t->cap - 1);
+    while (t->all[at].en.size) {
+        if (Str8Match(t->all[at].en, en))
+            return &t->all[at];
+        at = (at + 1) & (t->cap - 1);
     }
     return 0;
 }
 
 String8 Tr(String8 en) {
-    TrEntry *e = tr_find(en);
+    TrEntry const *e = tr_find(en);
     return e ? e->tr : en;
 }
 
 char const *TrC(char const *en) {
-    TrEntry *e = tr_find(Str8C(en));
+    TrEntry const *e = tr_find(Str8C(en));
     return e ? (char const *)e->tr.str : en;
 }
 
 String8 Tr_Language(void) {
-    return Str8(tr_code, tr_code_len);
+    TrTable const *t = tr_table();
+    return t ? t->code : Str8(0, 0);
 }
 
 /* where a code is in lang/i18n/order; those not in it after all that are */

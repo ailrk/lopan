@@ -112,36 +112,46 @@ b32 OS_ProcAsk(OS_Proc *proc, Arena *arena, String8 input, String8 end, String8 
 
 /* ---- where things are kept ---- */
 
-internal u8 g_user_dir[3][1024];
-internal usize g_user_dir_len[3];
+#define USER_DIR_MOST 1024
+
+/* The directories the user chose. Workers read them while the window sets them anew: a path that is there is never changed,
+ * another one takes its place */
+internal String8 const *g_user_dir[3];
+internal Arena *g_user_dir_arena; /* only for the one thread that sets them */
 
 void OS_SetUserDir(OS_DirKind kind, String8 path) {
-    if ((u32)kind > 2 || path.size >= sizeof(g_user_dir[0]))
+    if ((u32)kind >= ArrayCount(g_user_dir) || path.size >= USER_DIR_MOST)
         return;
+    ArenaTemp scratch = ScratchGet(0, 0);
+    String8 dir = Str8Copy(scratch.arena, path);
     /* ~ is the home directory, as it would be in a shell */
-    usize n = 0;
     if (path.size && path.str[0] == '~' && (path.size == 1 || path.str[1] == '/' || OS_IS_SEP(path.str[1]))) {
         String8 home = OS_Env("HOME");
-        if (home.size + path.size < sizeof(g_user_dir[0])) {
-            Str8Put(Str8Of(g_user_dir[kind]), 0, home);
-            n = home.size;
-            path = Str8Skip(path, 1);
-        }
+        if (home.size + path.size < USER_DIR_MOST)
+            dir = Str8Cat2(scratch.arena, home, Str8Skip(path, 1));
     }
-    Str8Put(Str8Of(g_user_dir[kind]), n, path);
-    g_user_dir_len[kind] = n + path.size;
-    for (usize i = 0; i < g_user_dir_len[kind]; i++)
-        if (OS_IS_SEP(g_user_dir[kind][i]))
-            g_user_dir[kind][i] = '/';
+    for (usize i = 0; i < dir.size; i++)
+        if (OS_IS_SEP(dir.str[i]))
+            dir.str[i] = '/';
+
+    String8 const *now = __atomic_load_n(&g_user_dir[kind], __ATOMIC_ACQUIRE);
+    if (!Str8Match(now ? *now : (String8){ 0 }, dir)) {
+        if (!g_user_dir_arena)
+            g_user_dir_arena = ArenaForever(MB(1));
+        String8 *next = PushStruct(g_user_dir_arena, String8);
+        *next = Str8Copy(g_user_dir_arena, dir);
+        __atomic_store_n(&g_user_dir[kind], next, __ATOMIC_RELEASE);
+    }
+    ScratchRelease(scratch);
 }
 
 /* the directory the user chose (a setting), else the one $XDG_..._HOME names; empty if neither */
 internal String8 user_dir_chosen(Arena *arena, OS_DirKind kind) {
-    String8 chosen = { 0 };
-    if ((u32)kind <= 2)
-        chosen = Str8Prefix(Str8Of(g_user_dir[kind]), g_user_dir_len[kind]);
-    if (chosen.size && OS_IsAbsolute(chosen))
-        return Str8Copy(arena, chosen);
+    String8 const *chosen = 0;
+    if ((u32)kind < ArrayCount(g_user_dir))
+        chosen = __atomic_load_n(&g_user_dir[kind], __ATOMIC_ACQUIRE);
+    if (chosen && OS_IsAbsolute(*chosen))
+        return Str8Copy(arena, *chosen);
     String8 set = OS_Env(kind == OS_Dir_Cache   ? "XDG_CACHE_HOME"
                          : kind == OS_Dir_State ? "XDG_STATE_HOME"
                                                 : "XDG_CONFIG_HOME");

@@ -3,6 +3,11 @@
 // read anew they are other strings; those from before stay, too: a program reads them a few times
 Setting.key : String8 static
 Setting.value : String8 static
+type SettingSlice ('r : region)
+SettingTable.text : String8 static
+SettingTable.all : SettingSlice static
+settings_now : unit -> SettingTable const ptr static option
+settings_read : String8 static -> SettingTable const ptr static
 settings_apply : unit -> unit
 
 type SettingLine ('r : region)
