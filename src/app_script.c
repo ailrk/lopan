@@ -413,11 +413,13 @@ internal b32 sc_agent_here(ScriptArgs *s) {
     return b_true;
 }
 
-/* picked [DIR]: as if the folder dialog had ended with that; none: it could not be shown; `-`: the user left it */
+/* picked [DIR]: as if the folder dialog had ended with that; none: it could not be shown; `-`: the user left it; `--`: the same,
+ * as zenity says it, with an empty name */
 internal b32 sc_picked(ScriptArgs *s) {
     char dir[1024] = { 0 };
     char const *list[] = { dir, 0 }, *left[] = { 0 };
-    MemCopy(dir, s->rest.str, Min(s->rest.size, sizeof(dir) - 1));
+    if (!Str8Match(s->rest, Str8Lit("--")))
+        MemCopy(dir, s->rest.str, Min(s->rest.size, sizeof(dir) - 1));
     folder_picked(s->a, !s->rest.size ? 0 : Str8Match(s->rest, Str8Lit("-")) ? left : list, 0);
     folder_take(s->a);
     return b_true;
@@ -530,7 +532,7 @@ enum {
  *   older          this machine's sessions of a lopan before 0.11 are in the list, too, from the next `refresh` on
  *   copied         what was last copied            time           how long a frame takes (stderr)
  *   shot FILE      a picture (.png or .bmp)        close / open DIR   the project
- *   picked [DIR]   as if the folder dialog had ended with that; none: it could not be shown; -: the user left it
+ *   picked [DIR]   as if the folder dialog had ended with that; none: it could not be shown; -, --: the user left it
  *   blanks         may the screen go dark and lock by itself while the window is open
  */
 internal struct {

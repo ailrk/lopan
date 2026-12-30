@@ -995,11 +995,12 @@ internal void spawn_editor(App *a, String8 tmpl, String8 full, u32 line) {
         View_Toast(a->view, TR("could not start the editor (set LOPAN_EDITOR)"), app_now(a));
 }
 
-/* the folder dialog has ended, on whatever thread. No list: it could not be shown; an empty one: the user left it */
+/* The folder dialog has ended, on whatever thread. No list: it could not be shown; an empty one: the user left it,
+ * for which SDL gives an empty name where the dialog is zenity */
 internal void SDLCALL folder_picked(void *userdata, const char *const *list, int filter) {
     App *a = userdata;
     Unused(filter);
-    if (list && !list[0])
+    if (list && (!list[0] || !list[0][0]))
         return;
     a->pending_dir = list ? SDL_strdup(list[0]) : 0;
     SDL_SetAtomicInt(&a->has_pending, 1);
