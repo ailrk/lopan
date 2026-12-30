@@ -324,7 +324,12 @@ internal b32 is_plumbing(Index *ix, String8 key) {
         if (Str8Match(key, Str8C(words[i])))
             return b_true;
     (void)ix;
-    return Str8HasPrefix(key, Str8Lit("layer")) || Str8HasPrefix(key, Str8Lit("copy:"));
+    /* (offers are for a person's click, and who can't click isn't told of them) */
+    char const *leads[] = { "layer", "copy:", "offer:", "mark:" };
+    for (u32 i = 0; i < ArrayCount(leads); i++)
+        if (Str8HasPrefix(key, Str8C(leads[i])))
+            return b_true;
+    return b_false;
 }
 
 internal void out_tabs(Out *o, Tab const *tabs, u32 count) {

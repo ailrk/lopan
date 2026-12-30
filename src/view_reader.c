@@ -23,13 +23,6 @@
 #define READER_STILL 1.0  /* seconds */
 #define READER_NO    60.0 /* so long the sign of a `no` stands, and again when the agent asks again */
 
-/* does this character change how others are shown, or not show at all? Controls, marks of direction, of no width */
-internal b32 hides_or_turns(u32 cp) {
-    return cp < 0x20 || (cp >= 0x7f && cp < 0xa0) || cp == 0xad || cp == 0x61c || (cp >= 0x200b && cp <= 0x200f) ||
-           (cp >= 0x2028 && cp <= 0x202e) || (cp >= 0x2060 && cp <= 0x206f) || cp == 0xfeff ||
-           (cp >= 0xe0000 && cp < 0xe0080);
-}
-
 /* a double quote, of whatever shape: the line's own must be the only ones */
 internal b32 is_quote(u32 cp) {
     return cp == '"' || cp == 0xab || cp == 0xbb || (cp >= 0x201c && cp <= 0x201f) || cp == 0x2033 || cp == 0x2036 ||
@@ -42,7 +35,7 @@ internal u32 reader_words(String8 s, u8 *out, u32 cap, u32 letters) {
     for (usize i = 0, len; i < s.size && letters; i += len) {
         u32 cp = utf8_at(s, i, &len);
         b32 space = cp == '\n' || cp == '\t' || cp == '\r';
-        if (hides_or_turns(cp) && !space)
+        if (Wire_HidesOrTurns(cp) && !space)
             continue;
         if (n + len > cap)
             break;

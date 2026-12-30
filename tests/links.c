@@ -599,6 +599,299 @@ static void test_files_and_program(Arena *arena) {
     Proj_Close(program.project);
 }
 
+/* ---- offers and marks ---- */
+
+/* a map with nothing but these attributes of its root, a line each: KEY, a tab, the value as the wire has it */
+static Index *with_attributes(char const *lines) {
+    Index *ix = Idx_Make();
+    Idx_Parse(ix, Str8F(ix->arena, "lopan\t1\nn\t.\t\tdir\t\t0\t0\tshop\nn\tm1\t.\tblock\t\t0\t0\tm1\n%s", lines),
+              Str8Lit("attributes"));
+    Idx_Link(ix);
+    return ix;
+}
+
+static void test_offers_read(Arena *arena) {
+    Index *ix = with_attributes("a\t.\toffer:unhalt\tfile\\tDon't halt here any more\\thalt\n"
+                                "a\t.\toffer:halt\tfile\\tHalt when this line allocates\\t!halt\\tone more field\n"
+                                "a\t.\toffer:show\texample.org/tree\\tShow it\n"
+                                "a\tm1\toffer:other\tfile\\tNot the root's\n"
+                                "a\t.\toffered\tfile\\tNo offer\n"
+                                /* none of these can be used */
+                                "a\t.\toffer:\tfile\\tNo word\n"
+                                "a\t.\toffer:two words\tfile\\tA space\n"
+                                "a\t.\toffer:line\\nquit\tfile\\tAnother line\n"
+                                "a\t.\toffer:abcdefghijklmnopqrstuvwxy\tfile\\tToo long a word\n"
+                                "a\t.\toffer:nokind\t\\tNo kind\n"
+                                "a\t.\toffer:notext\tfile\n"
+                                "a\t.\toffer:control\tfile\\tred \x1b[31m\n"
+                                "a\t.\toffer:only\tfile\\tA condition that is none\\t!\n"
+                                "a\t.\toffer:only2\tfile\\tNor this\\ta b\n");
+    Offers offers = Offers_Of(ix, arena);
+    CHECK(offers.count == 3 && offers.all == 3);
+    if (offers.count == 3) {
+        CHECK_STR(offers.v[0].word, "halt");
+        CHECK_STR(offers.v[0].kind, "file");
+        CHECK_STR(offers.v[0].text, "Halt when this line allocates");
+        CHECK_STR(offers.v[0].only, "halt");
+        CHECK(offers.v[0].without);
+        CHECK_STR(offers.v[1].word, "show");
+        CHECK(!offers.v[1].only.size && !offers.v[1].without);
+        CHECK_STR(offers.v[2].word, "unhalt");
+        CHECK_STR(offers.v[2].only, "halt");
+        CHECK(!offers.v[2].without);
+    }
+    Idx_Release(ix);
+
+    /* what would hide or turn the text beside it is left out, and what is too long is cut between two letters */
+    ix = with_attributes(
+        "a\t.\toffer:a\tfile\\t\xe2\x80\xaeHalt\xe2\x80\x8b\xd8\x9c here\n"
+        "a\t.\toffer:b\tfile\\t\xe2\x80\xae\xe2\x80\x8b\n"
+        "a\t.\toffer:c\tfile\\t\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9"
+        "1234567890123456789012345678\xe2\x80\x8b\xf0\x9f\x98\x80\xe6\x97\xa5tail\n");
+    offers = Offers_Of(ix, arena);
+    CHECK(offers.count == 2);
+    if (offers.count == 2) {
+        CHECK_STR(offers.v[0].text, "Halt here");
+        CHECK_STR(offers.v[1].text, "\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9\xc3\xa9"
+                                    "1234567890123456789012345678\xf0\x9f\x98\x80\xe6\x97\xa5");
+    }
+    Idx_Release(ix);
+
+    /* more than there is room for */
+    Out many = OutMake();
+    for (u32 i = 0; i < OFFERS_MOST + 2; i++)
+        OutF(&many, "a\t.\toffer:w%c\tfile\\trow\n", 'j' - (char)i);
+    OutStr(&many, Str8("\0", 1));
+    ix = with_attributes((char const *)OutString(&many).str);
+    offers = Offers_Of(ix, arena);
+    CHECK(offers.count == OFFERS_MOST && offers.all == OFFERS_MOST + 2);
+    CHECK_STR(offers.v[0].word, "wa");
+    Idx_Release(ix);
+    ArenaRelease(many.arena);
+}
+
+static void test_marks_read(Arena *arena) {
+    Index *ix =
+        with_attributes("a\t.\tmark:thread-1\there\\tstands here\\tfile\\t/build/shop/src/cache.c\\t58\\t58\\tput\n"
+                        "a\t.\tmark:halt-3\thalt\\thalts here\\tfile\\t/a\\\\\\\\b.c\\t12\\t12\n"
+                        "a\t.\tmark:odd\tstar\\tshines\\texample.org/tree\\toak\n"
+                        "a\tm1\tmark:other\there\\tnot the root's\\ttick\n"
+                        "a\t.\tmark:\there\\tno name\\ttick\n"
+                        "a\t.\tmark:nosign\t\\tno sign\\ttick\n"
+                        "a\t.\tmark:notext\there\\t\\ttick\n"
+                        "a\t.\tmark:noplace\there\\tnowhere\n"
+                        "a\t.\tmark:badplace\there\\tno address\\ttwo words\\toak\n");
+    Marks marks = Marks_Of(ix, arena);
+    CHECK(marks.count == 3 && marks.all == 3);
+    if (marks.count == 3) {
+        CHECK_STR(marks.v[0].name, "halt-3");
+        CHECK_STR(marks.v[0].address.fields, "/a\\\\b.c\t12\t12"); /* still escaped, as an address is */
+        CHECK_STR(marks.v[1].name, "odd");
+        CHECK_STR(marks.v[1].sign, "star");
+        CHECK_STR(marks.v[1].address.kind, "example.org/tree");
+        CHECK_STR(marks.v[2].sign, "here");
+        CHECK_STR(marks.v[2].text, "stands here");
+        CHECK_STR(marks.v[2].address.fields, "/build/shop/src/cache.c\t58\t58\tput");
+    }
+    Idx_Release(ix);
+
+    Out many = OutMake();
+    for (u32 i = 0; i < MARKS_MOST + 5; i++)
+        OutF(&many, "a\t.\tmark:m%03u\thalt\\thalts\\ttick\n", MARKS_MOST + 4 - i);
+    OutStr(&many, Str8("\0", 1));
+    ix = with_attributes((char const *)OutString(&many).str);
+    marks = Marks_Of(ix, arena);
+    CHECK(marks.count == MARKS_MOST && marks.all == MARKS_MOST + 5);
+    CHECK_STR(marks.v[0].name, "m000");
+    Idx_Release(ix);
+    ArenaRelease(many.arena);
+}
+
+static Mark mark(char const *name, char const *sign, char const *at) {
+    return (Mark){ .name = Str8C(name), .sign = Str8C(sign), .text = Str8Lit("t"), .address = address(at) };
+}
+
+static void test_marks_arrived(void) {
+    Mark was[] = { mark("a", "here", "tick\t1"), mark("b", "halt", "tick\t2"), mark("c", "here", "tick\t3") };
+    Marks none = { 0 }, before = { was, 3, 3 };
+    CHECK(Marks_Arrived(&none, &none) == 0);
+    CHECK(Marks_Arrived(&none, &before) == &was[0]);
+    CHECK(Marks_Arrived(&before, &before) == 0);
+    CHECK(Marks_Arrived(&before, &none) == 0); /* it went on */
+
+    Mark now[3];
+    MemCopy(now, was, sizeof(now));
+    Marks after = { now, 3, 3 };
+    now[2] = mark("c", "here", "tick\t4"); /* moved */
+    CHECK(Marks_Arrived(&before, &after) == &now[2]);
+    now[2] = mark("c", "here", "tock\t3"); /* the same fields, and another kind */
+    CHECK(Marks_Arrived(&before, &after) == &now[2]);
+    now[2] = mark("d", "here", "tick\t3"); /* another thread, at the same place */
+    CHECK(Marks_Arrived(&before, &after) == &now[2]);
+    now[2] = mark("d", "halt", "tick\t9"); /* a halt is set somewhere: no reason to go there */
+    CHECK(Marks_Arrived(&before, &after) == 0);
+    now[1] = mark("b", "here", "tick\t2"); /* it halts there now */
+    CHECK(Marks_Arrived(&before, &after) == &now[1]);
+}
+
+/* the rows for one place, their words with a space between; where the marks are is spelled as the place is */
+static String8 rows_at(Arena *arena, Offers const *offers, char const *const *at, u32 at_count, Marks const *marks) {
+    Address addresses[4], marked[8];
+    for (u32 i = 0; i < at_count; i++)
+        addresses[i] = address(at[i]);
+    for (u32 i = 0; i < marks->count; i++)
+        marked[i] = marks->v[i].address;
+    OfferRow rows[OFFERS_MOST];
+    u32 count = Offers_At(offers, addresses, at_count, marks, marked, rows);
+    String8 all = Str8(0, 0);
+    for (u32 i = 0; i < count; i++)
+        all = Str8F(arena, "%.*s%s%.*s:%u", Str8Expand(all), i ? " " : "", Str8Expand(offers->v[rows[i].offer].word),
+                    rows[i].address);
+    return all;
+}
+
+static void test_offers_at(Arena *arena) {
+    Offers offers = { .count = 3 };
+    offers.v[0] =
+        (Offer){ .word = Str8Lit("halt"), .kind = Str8Lit("file"), .only = Str8Lit("halt"), .without = b_true };
+    offers.v[1] = (Offer){ .word = Str8Lit("show"), .kind = Str8Lit("tree") };
+    offers.v[2] = (Offer){ .word = Str8Lit("unhalt"), .kind = Str8Lit("file"), .only = Str8Lit("halt") };
+
+    Mark set[] = { mark("h", "halt", "file\ta.c\t12\t12"), mark("t", "here", "file\ta.c\t30\t30") };
+    Marks marks = { set, 2, 2 }, none = { 0 };
+#define ROWS(marks_, ...)                                                                                              \
+    rows_at(arena, &offers, (char const *[]){ __VA_ARGS__ },                                                           \
+            sizeof((char const *[]){ __VA_ARGS__ }) / sizeof(char const *), marks_)
+    CHECK_STR(ROWS(&marks, "file\ta.c\t12\t12"), "unhalt:0");
+    CHECK_STR(ROWS(&marks, "file\ta.c\t10\t20"), "unhalt:0"); /* a box with the mark somewhere in it */
+    CHECK_STR(ROWS(&marks, "file\ta.c\t13\t20"), "halt:0");
+    CHECK_STR(ROWS(&marks, "file\ta.c\t30\t30"), "halt:0"); /* another sign is there */
+    CHECK_STR(ROWS(&marks, "file\tb.c\t12\t12"), "halt:0");
+    CHECK_STR(ROWS(&none, "file\ta.c\t12\t12"), "halt:0");
+    /* the nearest of the kind is sent, and it is the one that is looked at */
+    CHECK_STR(ROWS(&marks, "tree\toak", "file\ta.c\t40\t40", "file\ta.c\t12\t12"), "halt:1 show:0");
+    CHECK_STR(ROWS(&marks, "tick"), "");
+    CHECK(rows_at(arena, &offers, 0, 0, &marks).size == 0);
+
+    /* a mark that isn't on this map */
+    Address at = address("file\ta.c\t12\t12"), marked[2] = { 0 };
+    OfferRow rows[OFFERS_MOST];
+    CHECK(Offers_At(&offers, &at, 1, &marks, marked, rows) == 1 && rows[0].offer == 0);
+}
+
+static void test_mark_place(Arena *arena) {
+    Index *ix = shop();
+    Folder folder = { { Str8Lit("/build/shop") }, { Str8(0, 0) } };
+    u32 put = Idx_Find(ix, Str8Lit("src/cache.c#put"));
+    LineNo first = ix->nodes[put].line0, last = ix->nodes[put].line1;
+
+    Mark there = mark("a", "here", "file\t/build/shop/src/cache.c\t41\t41\tput");
+    MarkPlace place = Mark_Place(&there, ix, &folder, arena);
+    CHECK(place.node == put && place.at.part.line0 == 41 && place.at.part.line1 == 41);
+    CHECK_STR(place.at.path.s, "src/cache.c");
+    CHECK_STR(Address_OfPlace(&place.at, arena).fields, "src/cache.c\t41\t41\tput");
+
+    /* the code has moved since: it is where the name is, and its lines are the ones here */
+    Mark moved = mark("a", "here", "file\t/build/shop/src/cache.c\t900\t900\tput");
+    place = Mark_Place(&moved, ix, &folder, arena);
+    CHECK(place.node == put && place.at.part.line0 == first && place.at.part.line1 == last);
+
+    char const *nowhere[] = { "file\t/build/shop/src/cache.c\t900\t900\tgone", "file\t/build/shop/src/none.c\t1\t1",
+                              "file\t/usr/include/stdio.h\t1\t1", "example.org/tree\toak" };
+    for (u32 i = 0; i < ArrayCount(nowhere); i++) {
+        Mark lost = mark("a", "here", nowhere[i]);
+        CHECK(Mark_Place(&lost, ix, &folder, arena).node == NODE_NONE);
+    }
+    Idx_Release(ix);
+}
+
+static void test_may_have(void) {
+    PathThere some[] = { { Str8Lit("/b/a.c") }, { Str8Lit("/b/b.c") } };
+    LinkPaths paths = { .paths = some, .count = 2, .all = 2 };
+    CHECK(Link_MayHave(&paths, (PathThere){ Str8Lit("/b/b.c") }));
+    CHECK(!Link_MayHave(&paths, (PathThere){ Str8Lit("/b/c.c") }));
+    paths.all = 3; /* one that it didn't name */
+    CHECK(Link_MayHave(&paths, (PathThere){ Str8Lit("/b/c.c") }));
+}
+
+/* a click, from the row to what is said of it; and every way it can go wrong */
+static void test_do(Arena *arena) {
+#define SHOP "n\t.\t\tdir\t\t0\t0\tshop\n"
+    LinkEnd program = open_source(arena, "halting", "",
+                                  Str8Lit(SHOP "a\t.\toffer:halt\tfile\\tHalt here\\t!halt\n"
+                                               "does\thalt\t1\\thalts in put\n"
+                                               "does\tno\t0\\tno code from this line\\tand a field\n"
+                                               "does\tbare\t1\ndoes\todd\tyes\\tof course\n"
+                                               "does\tred\t1\\tred \x1b[31m\n"));
+    Address there = address("file\t/build/a\\\\b.c\t40\t71\tput");
+    Offer halt = { .word = Str8Lit("halt") }, no = { .word = Str8Lit("no") }, bare = { .word = Str8Lit("bare") },
+          odd = { .word = Str8Lit("odd") }, red = { .word = Str8Lit("red") }, other = { .word = Str8Lit("other") };
+
+    program.late = LINK_LATE_MOST; /* however late it was before */
+    LinkDone done = Link_Do(&program, &halt, &there, arena);
+    CHECK(done.state == Do_Done);
+    CHECK_STR(done.says, "halts in put");
+    CHECK(was_asked(arena, "halting", "\ndo\thalt|file\t/build/a\\\\b.c\t40\t71\tput\n"));
+    CHECK(program.late == LINK_LATE_MOST);
+
+    done = Link_Do(&program, &no, &there, arena);
+    CHECK(done.state == Do_Not);
+    CHECK_STR(done.says, "no code from this line");
+    done = Link_Do(&program, &bare, &there, arena);
+    CHECK(done.state == Do_Done && !done.says.size);
+    done = Link_Do(&program, &odd, &there, arena);
+    CHECK(done.state == Do_Unknown && !done.says.size);
+    done = Link_Do(&program, &red, &there, arena);
+    CHECK(done.state == Do_Done && !done.says.size);
+    done = Link_Do(&program, &other, &there, arena);
+    CHECK(done.state == Do_Not);
+    CHECK_STR(done.says, "nothing of that word is done here");
+
+    /* it ends without a word: it may have been done. After that it can't hear any more */
+    says_next(arena, "halting", "do gone\n");
+    CHECK(Link_Do(&program, &halt, &there, arena).state == Do_Unknown);
+    CHECK(Link_Do(&program, &halt, &there, arena).state == Do_Not);
+    Proj_Close(program.project);
+}
+
+static void test_do_unanswered(Arena *arena) {
+    LinkEnd mute = open_source(arena, "unanswered", "", Str8Lit(SHOP));
+    says_next(arena, "unanswered", "do silent\n");
+    Address there = address("tick");
+    u64 t0 = OS_NowMs();
+    CHECK(Link_Do(&mute, &(Offer){ .word = Str8Lit("halt") }, &there, arena).state == Do_Unknown);
+    u64 took = OS_NowMs() - t0;
+    CHECK(took >= LINK_DO_MS - 100 && took < LINK_DO_MS + 3000);
+    CHECK(!mute.late);
+    String8 asked = OS_FileRead(arena, Str8F(arena, "%s/unanswered.asked", g_home));
+    usize first = Str8FindSubstr(asked, Str8Lit("\ndo\t"));
+    CHECK(first != STR8_NOT_FOUND);
+    CHECK(Str8FindSubstr(Str8Skip(asked, first + 1), Str8Lit("\ndo\t")) == STR8_NOT_FOUND); /* asked once */
+    Proj_Interrupt(mute.project);
+    Proj_Close(mute.project);
+}
+
+/* an agent that reads the map isn't told what a click could do, nor of the marks */
+static void test_agents_not_told(Arena *arena) {
+    LinkEnd program = open_source(arena, "told", "",
+                                  Str8Lit(SHOP "a\t.\toffer:halt\tfile\\tHalt here\n"
+                                               "a\t.\tmark:t\there\\tstands here\\ttick\na\t.\tolder\tyes\n"));
+    Index *ix = Proj_IndexNew(program.project, 0);
+    Idx_Link(ix);
+    Out o = OutMake();
+    Seen *seen = 0;
+    MapAsk ask = { .tool = Str8Lit("describe"), .place = Str8Lit(".") };
+    Ask_Map(program.project, ix, &ask, &seen, arena, &o);
+    String8 told = OutString(&o);
+    CHECK(Str8FindSubstr(told, Str8Lit("older: yes")) != STR8_NOT_FOUND);
+    CHECK(Str8FindSubstr(told, Str8Lit("alt here")) == STR8_NOT_FOUND);
+    CHECK(Str8FindSubstr(told, Str8Lit("stands here")) == STR8_NOT_FOUND);
+    ArenaRelease(o.arena);
+    Seen_Release(seen);
+    Idx_Release(ix);
+    Proj_Close(program.project);
+}
+
 int main(void) {
     Arena *arena = ArenaAlloc(GB(1));
     if (!mkdtemp(g_home)) {
@@ -622,6 +915,15 @@ int main(void) {
     test_late(arena);
     test_late_too_often(arena);
     test_files_and_program(arena);
+    test_offers_read(arena);
+    test_marks_read(arena);
+    test_marks_arrived();
+    test_offers_at(arena);
+    test_mark_place(arena);
+    test_may_have();
+    test_do(arena);
+    test_do_unanswered(arena);
+    test_agents_not_told(arena);
     printf("%d checks of links, %d failed\n", g_checks, g_failed);
     char cmd[256];
     snprintf(cmd, sizeof(cmd), "rm -rf '%s'", g_home);

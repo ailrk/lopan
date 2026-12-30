@@ -28,7 +28,10 @@ void Wire_Write(i32 fd, String8 word, String8 body);
 u32 Wire_Fields(Arena *arena, String8 body, String8 *out,
                 u32 max);                                /* a body's fields, those missing empty; how many it had */
 void Wire_Put(Out *o, String8 const *fields, u32 count); /* and written */
-u32 Wire_Lines(String8 text);                            /* its lines, and one more: room for as many records */
+/* Of a text for people from another program: does this character change how others are shown, or not show at all? Controls,
+ * marks of direction, of no width */
+b32 Wire_HidesOrTurns(u32 character);
+u32 Wire_Lines(String8 text); /* its lines, and one more: room for as many records */
 /* ---- how a project is opened ---- */
 
 /* grain: how fine the map is cut: "file" (files are the places, links between

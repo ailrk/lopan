@@ -114,3 +114,9 @@ u32 Wire_Lines(String8 text) {
         n += text.str[i] == '\n';
     return n + 1;
 }
+
+b32 Wire_HidesOrTurns(u32 cp) {
+    return cp < 0x20 || (cp >= 0x7f && cp < 0xa0) || cp == 0xad || cp == 0x61c || (cp >= 0x200b && cp <= 0x200f) ||
+           (cp >= 0x2028 && cp <= 0x202e) || (cp >= 0x2060 && cp <= 0x206f) || cp == 0xfeff ||
+           (cp >= 0xe0000 && cp < 0xe0080);
+}

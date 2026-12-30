@@ -166,9 +166,85 @@ typedef struct {
     u64 all; /* how many the source has */
 } LinkPaths;
 
+/* may that file be one of them? If the source has more than it named, any may */
+b32 Link_MayHave(LinkPaths const *paths, PathThere path);
+
 /* All wait on the network. What they answer is in the arena */
 LinkIs Link_AskIs(LinkEnd *end, LinkAsk const *ask, Arena *arena);
 LinkWhere Link_AskWhere(LinkEnd *end, Address const *addresses, u32 count, Arena *arena);
 LinkPaths Link_AskPaths(LinkEnd *end, Arena *arena);
+
+/* ---- what a source offers to do at an address, and its marks ---- */
+
+/* Both are attributes of its root, `offer:WORD` and `mark:NAME`, and only words to be shown: nothing comes of them until
+ * somebody picks the row (Link_Do) */
+
+#define OFFERS_MOST     8
+#define OFFER_WORD_MOST 24 /* bytes */
+#define OFFER_TEXT      40 /* letters */
+#define MARKS_MOST      200
+#define LINK_DO_TEXT    200   /* letters of what is said after it was done */
+#define LINK_DO_MS      10000 /* so long an answer is waited for: it may have to read much first */
+
+/* a mark's sign, `here` or `halt` or one that lopan doesn't know, which is drawn as a dot */
+typedef String8 Sign;
+
+typedef struct {
+    String8 word; /* what is sent */
+    String8 kind; /* of the addresses that it is for */
+    String8 text; /* the row in the menu */
+    Sign only;    /* only where such a mark is, or, */
+    b32 without;  /* where none is; empty: no matter */
+} Offer;
+typedef struct {
+    Offer v[OFFERS_MOST]; /* by their word */
+    u32 count, all;       /* all: with those left out for want of room */
+} Offers;
+
+typedef struct {
+    String8 name; /* the same mark has the same, wherever it goes */
+    Sign sign;
+    String8 text;
+    Address address;
+} Mark;
+typedef struct {
+    Mark *v; /* by their name */
+    u32 count, all;
+} Marks;
+
+/* They point into the index and the arena */
+Offers Offers_Of(Index *ix, Arena *arena);
+Marks Marks_Of(Index *ix, Arena *arena);
+/* the first `here` that wasn't there before, or stood elsewhere: a map may go there. 0: none */
+Mark const *Marks_Arrived(Marks const *before, Marks const *now);
+
+/* Where a mark is on a map of files. Its lines are as they are here: of code that has moved, those of what has the name */
+typedef struct {
+    u32 node; /* NODE_NONE: it isn't on this map */
+    FileHere at;
+} MarkPlace;
+MarkPlace Mark_Place(Mark const *mark, Index *files, Folder const *folder, Arena *arena);
+Address Address_OfPlace(FileHere const *file, Arena *arena); /* as the map of files spells it: only to be compared */
+
+/* The rows for the menu of a box or a line, whose addresses are `at`, the nearest first. marked: where each of the marks
+ * is, spelled as `at` is; one without a kind isn't on that map */
+typedef struct {
+    u32 offer;   /* which */
+    u32 address; /* and which of `at` is sent with it */
+} OfferRow;
+u32 Offers_At(Offers const *offers, Address const *at, u32 at_count, Marks const *marks, Address const *marked,
+              OfferRow rows[OFFERS_MOST]);
+
+typedef enum {
+    Do_Done,
+    Do_Not,
+    Do_Unknown, /* no answer, or none that can be read: it may have been done */
+} DoState;
+typedef struct {
+    DoState state;
+    String8 says; /* may be empty */
+} LinkDone;
+/* The row was picked: called for that and for nothing else. Asked once. there: the address as the source spells it */
+LinkDone Link_Do(LinkEnd *end, Offer const *offer, Address const *there, Arena *arena);
 
 #endif /* LOPAN_LINKS_H */

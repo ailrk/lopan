@@ -16,6 +16,7 @@
  *                          `where` is answered. By any but its first address a node is found `through` something nearer
  *   nothing TEXT ADDRESS   that place is known, and nothing is there: TEXT says so to who asks where it is
  *   path PATH              one of the files its addresses may name (paths)
+ *   does WORD ANSWER NEXT  the answer to `do WORD`, whatever the address; NEXT as for an edit
  * It is read again at each refresh, and what changed is worked out from it. So a test changes the map by changing the file:
  * written beside it and then renamed, or half of it may be read.
  *
@@ -307,7 +308,7 @@ static Text changes(void) {
 static int is_news(Piece type) {
     return type.size != 1 && !is(type, "stat") && !is(type, "node") && !is(type, "drop") && !is(type, "find") &&
            !is(type, "edit") && !is(type, "halt") && !is(type, "halts") && !is(type, "of") && !is(type, "nothing") &&
-           !is(type, "path");
+           !is(type, "path") && !is(type, "does");
 }
 
 static int has_line(Map const *map, Piece line) {
@@ -650,6 +651,21 @@ static void edit(Piece op) {
     answer_text("ok", "0\t\tthe map says nothing of this edit\t");
 }
 
+/* WORD, and an address on the next line */
+static void do_word(Piece word) {
+    for (size_t i = 0; i < now.count; i++) {
+        Piece line = now.lines[i], says = field(line, 2);
+        if (!is(field(line, 0), "does") || !same(field(line, 1), word))
+            continue;
+        char *plain = room_for(says.size + 1);
+        unescape(plain, says.size + 1, says);
+        unescape(next, sizeof(next), field(line, 3));
+        answer_text("ok", plain);
+        return;
+    }
+    answer_text("no", "nothing of that word is done here");
+}
+
 /* MAP.answer, if it is for this question: 1, and all is said */
 static int said_literally(char const *word) {
     Text all = { 0 };
@@ -768,6 +784,8 @@ int main(void) {
             where(asked);
         } else if (!strcmp(word, "paths")) {
             paths(asked);
+        } else if (!strcmp(word, "do")) {
+            do_word(eat(&asked, '\n'));
         } else if (!strcmp(word, "edit")) {
             edit(eat(&asked, '\n'));
         } else if (!strcmp(word, "quit")) {

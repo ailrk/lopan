@@ -2,6 +2,7 @@
  * Links between two maps, all of it that needs no window (lopan_links.h).
  */
 #include "lopan_links.h"
+#include "lopan_wire.h"
 
 /* ---- addresses ---- */
 
@@ -80,20 +81,28 @@ b32 Address_File(Address const *address, Arena *arena, FileThere *out) {
     return b_true;
 }
 
-Address Address_OfFile(FileThere const *file, Arena *arena) {
+internal Address file_address(String8 path, FilePart const *part, Arena *arena) {
     ArenaTemp t = ScratchGet(&arena, 1);
     Out o = { .arena = t.arena };
     u8 *start = t.arena->base + t.arena->pos;
-    OutField(&o, file->path.s);
-    OutF(&o, "\t%u\t%u", file->part.line0, file->part.line1);
-    if (file->part.name.size) {
+    OutField(&o, path);
+    OutF(&o, "\t%u\t%u", part->line0, part->line1);
+    if (part->name.size) {
         OutStr(&o, Str8Lit("\t"));
-        OutField(&o, file->part.name);
+        OutField(&o, part->name);
     }
     String8 fields = Str8(start, (usize)(t.arena->base + t.arena->pos - start));
     Address address = { Str8Lit("file"), Str8Copy(arena, fields) };
     ScratchRelease(t);
     return address;
+}
+
+Address Address_OfFile(FileThere const *file, Arena *arena) {
+    return file_address(file->path.s, &file->part, arena);
+}
+
+Address Address_OfPlace(FileHere const *file, Arena *arena) {
+    return file_address(file->path.s, &file->part, arena);
 }
 
 void Address_Write(Out *o, Address const *address) {
@@ -411,18 +420,32 @@ internal LinkState link_ask(LinkEnd *end, Arena *arena, char const *word, String
     return Link_Refused;
 }
 
-/* what a source says for people: a line, cut to so many letters. False if it can't be shown */
-internal b32 text_for_people(String8 text, String8 *out) {
-    if (!text.size || has_control(text))
+/* the letter that begins at text[at], and where the next one does */
+internal u32 letter_at(String8 text, usize at, usize *next) {
+    u8 first = text.str[at];
+    u32 letter = first < 0x80 ? first : first < 0xe0 ? first & 0x1f : first < 0xf0 ? first & 0x0f : first & 0x07;
+    for (*next = at + 1; *next < text.size && (text.str[*next] & 0xc0) == 0x80; (*next)++)
+        letter = letter << 6 | (text.str[*next] & 0x3f);
+    return letter;
+}
+
+/* What a source says for people: a line of so many letters at most, without those that would hide or turn what stands beside
+ * it. False if it can't be shown */
+internal b32 text_for_people(String8 text, u32 most, Arena *arena, String8 *out) {
+    if (has_control(text))
         return b_false;
-    usize end = 0;
-    for (u32 letters = 0; end < text.size && letters < LINK_TEXT; letters++) {
-        end++;
-        while (end < text.size && (text.str[end] & 0xc0) == 0x80) /* the rest of a letter of several bytes */
-            end++;
+    u8 *shown = PushArrayNoZero(arena, u8, text.size + 1);
+    usize size = 0, next;
+    u32 letters = 0;
+    for (usize at = 0; at < text.size && letters < most; at = next) {
+        if (Wire_HidesOrTurns(letter_at(text, at, &next)))
+            continue;
+        MemCopy(shown + size, text.str + at, next - at);
+        size += next - at;
+        letters++;
     }
-    *out = Str8Prefix(text, end);
-    return b_true;
+    *out = Str8(shown, size);
+    return size > 0;
 }
 
 LinkIs Link_AskIs(LinkEnd *end, LinkAsk const *ask, Arena *arena) {
@@ -451,7 +474,7 @@ LinkIs Link_AskIs(LinkEnd *end, LinkAsk const *ask, Arena *arena) {
         if (!Address_Read(line, &address))
             continue;
         if (Str8Match(address.kind, Str8Lit("none")))
-            text_for_people(Str8Unescape(arena, Str8Eat(&address.fields, '\t')), &is.none);
+            text_for_people(Str8Unescape(arena, Str8Eat(&address.fields, '\t')), LINK_TEXT, arena, &is.none);
         else
             is.addresses[is.count++] = address;
     }
@@ -533,7 +556,8 @@ LinkWhere Link_AskWhere(LinkEnd *end, Address const *addresses, u32 count, Arena
         } else if (Str8Match(field[0], Str8Lit("none"))) {
             LinkNone none;
             u32 of;
-            if (!whole_number(field[1], &of) || of >= count || said_none[of] || !text_for_people(field[2], &none.text))
+            if (!whole_number(field[1], &of) || of >= count || said_none[of] ||
+                !text_for_people(field[2], LINK_TEXT, arena, &none.text))
                 continue;
             none.address = of;
             said_none[of] = b_true;
@@ -564,4 +588,180 @@ LinkPaths Link_AskPaths(LinkEnd *end, Arena *arena) {
     }
     paths.all = Max(paths.all, (u64)paths.count);
     return paths;
+}
+
+b32 Link_MayHave(LinkPaths const *paths, PathThere path) {
+    if (paths->all > paths->count)
+        return b_true;
+    for (u32 i = 0; i < paths->count; i++)
+        if (Str8Match(paths->paths[i].s, path.s))
+            return b_true;
+    return b_false;
+}
+
+/* ---- offers and marks ---- */
+
+/* a word that goes over the wire as it is: letters, digits and a few signs */
+internal b32 is_word(String8 word, usize most) {
+    if (!word.size || word.size > most)
+        return b_false;
+    for (usize i = 0; i < word.size; i++) {
+        u8 c = word.str[i];
+        b32 letter = (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9');
+        if (!letter && c != '-' && c != '_' && c != '.')
+            return b_false;
+    }
+    return b_true;
+}
+
+/* KIND TEXT [ONLY] */
+internal b32 offer_read(String8 word, String8 value, Arena *arena, Offer *out) {
+    *out = (Offer){ .word = word };
+    if (!is_word(word, OFFER_WORD_MOST))
+        return b_false;
+    out->kind = Str8Eat(&value, '\t');
+    Address none_of_it;
+    if (!Address_Read(out->kind, &none_of_it))
+        return b_false;
+    if (!text_for_people(Str8Unescape(arena, Str8Eat(&value, '\t')), OFFER_TEXT, arena, &out->text))
+        return b_false;
+    String8 only = Str8Eat(&value, '\t');
+    if (!only.size)
+        return b_true;
+    out->without = only.str[0] == '!';
+    out->only = out->without ? Str8Skip(only, 1) : only;
+    return is_word(out->only, OFFER_WORD_MOST); /* a condition that can't be read is not passed over */
+}
+
+/* SIGN TEXT ADDRESS */
+internal b32 mark_read(String8 name, String8 value, Arena *arena, Mark *out) {
+    *out = (Mark){ .name = name, .sign = Str8Eat(&value, '\t') };
+    if (!name.size || !is_word(out->sign, OFFER_WORD_MOST))
+        return b_false;
+    return text_for_people(Str8Unescape(arena, Str8Eat(&value, '\t')), LINK_TEXT, arena, &out->text) &&
+           Address_Read(value, &out->address);
+}
+
+/* the root's attribute at `i`, if its key begins so: what is behind that. (They are in the index by their key) */
+internal b32 of_root(Index *ix, u32 i, String8 lead, String8 *rest) {
+    Attr const *a = &ix->attrs[i];
+    if (ix->root == NODE_NONE || a->node != ix->root || !Str8HasPrefix(a->key, lead))
+        return b_false;
+    *rest = Str8Skip(a->key, lead.size);
+    return b_true;
+}
+
+Offers Offers_Of(Index *ix, Arena *arena) {
+    Offers offers = { .count = 0 };
+    for (u32 i = 0; i < ix->attr_count; i++) {
+        String8 word;
+        Offer offer;
+        if (!of_root(ix, i, Str8Lit("offer:"), &word) || !offer_read(word, ix->attrs[i].value, arena, &offer))
+            continue;
+        offers.all++;
+        if (offers.count < OFFERS_MOST)
+            offers.v[offers.count++] = offer;
+    }
+    return offers;
+}
+
+Marks Marks_Of(Index *ix, Arena *arena) {
+    Marks marks = { .v = PushArray(arena, Mark, MARKS_MOST) };
+    for (u32 i = 0; i < ix->attr_count; i++) {
+        String8 name;
+        Mark mark;
+        if (!of_root(ix, i, Str8Lit("mark:"), &name) || !mark_read(name, ix->attrs[i].value, arena, &mark))
+            continue;
+        marks.all++;
+        if (marks.count < MARKS_MOST)
+            marks.v[marks.count++] = mark;
+    }
+    return marks;
+}
+
+internal b32 is_here(Mark const *mark) {
+    return Str8Match(mark->sign, Str8Lit("here"));
+}
+
+Mark const *Marks_Arrived(Marks const *before, Marks const *now) {
+    for (u32 i = 0; i < now->count; i++) {
+        Mark const *mark = &now->v[i];
+        if (!is_here(mark))
+            continue;
+        b32 stood_there = b_false;
+        for (u32 k = 0; k < before->count && !stood_there; k++) {
+            Mark const *was = &before->v[k];
+            stood_there = is_here(was) && Str8Match(was->name, mark->name) &&
+                          Str8Match(was->address.kind, mark->address.kind) &&
+                          Str8Match(was->address.fields, mark->address.fields);
+        }
+        if (!stood_there)
+            return mark;
+    }
+    return 0;
+}
+
+MarkPlace Mark_Place(Mark const *mark, Index *files, Folder const *folder, Arena *arena) {
+    MarkPlace place = { .node = NODE_NONE };
+    FileThere there;
+    if (!Address_File(&mark->address, arena, &there) || !Folder_Here(folder, there.path, arena, &place.at.path))
+        return place;
+    place.at.part = there.part;
+    FilesHit hit = Files_Where(files, &place.at);
+    place.node = hit.node;
+    if (hit.state == Files_Moved) {
+        place.at.part.line0 = files->nodes[hit.node].line0;
+        place.at.part.line1 = files->nodes[hit.node].line1;
+    }
+    return place;
+}
+
+u32 Offers_At(Offers const *offers, Address const *at, u32 at_count, Marks const *marks, Address const *marked,
+              OfferRow rows[OFFERS_MOST]) {
+    u32 count = 0;
+    for (u32 i = 0; i < offers->count; i++) {
+        Offer const *offer = &offers->v[i];
+        u32 nearest = 0;
+        while (nearest < at_count && !Str8Match(at[nearest].kind, offer->kind))
+            nearest++;
+        if (nearest == at_count)
+            continue;
+
+        b32 has_mark = b_false;
+        for (u32 k = 0; k < marks->count && offer->only.size && !has_mark; k++)
+            has_mark = Str8Match(marks->v[k].sign, offer->only) && marked[k].kind.size &&
+                       Address_Meets(&at[nearest], &marked[k]);
+        if (offer->only.size && has_mark == offer->without)
+            continue;
+        rows[count++] = (OfferRow){ .offer = i, .address = nearest };
+    }
+    return count;
+}
+
+LinkDone Link_Do(LinkEnd *end, Offer const *offer, Address const *there, Arena *arena) {
+    LinkDone done = { .state = Do_Not };
+    if (Proj_Gone(end->project))
+        return done; /* it can't have heard */
+
+    Out body = OutMake();
+    OutStr(&body, offer->word);
+    OutStr(&body, Str8Lit("\n"));
+    Address_Write(&body, there);
+    /* (not by link_ask: a click is asked however late the source was before, and says nothing of how fast it answers `is`) */
+    String8 answer;
+    AskResult asked = Proj_Ask(end->project, arena, "do", OutString(&body), LINK_DO_MS, &answer);
+    ArenaRelease(body.arena);
+    if (asked == Asked_Late || asked == Asked_Gone) {
+        done.state = Do_Unknown;
+        return done;
+    }
+    if (asked == Asked_Yes) {
+        String8 word = Str8Eat(&answer, '\t');
+        b32 yes = Str8Match(word, Str8Lit("1")), no = Str8Match(word, Str8Lit("0"));
+        done.state = yes ? Do_Done : no ? Do_Not : Do_Unknown;
+        answer = yes || no ? Str8Unescape(arena, Str8Eat(&answer, '\t')) : Str8(0, 0);
+    }
+    if (!text_for_people(answer, LINK_DO_TEXT, arena, &done.says))
+        done.says = Str8(0, 0);
+    return done;
 }

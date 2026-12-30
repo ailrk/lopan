@@ -567,11 +567,12 @@ that offers it.
   take the place of the other. A box counts if a mark lies anywhere in its lines.
 - For a box the lines are all of its own, for the editor the one with the cursor.
   TEXT should fit both.
-- WORD is up to 24 bytes, TEXT up to 40 characters, in the source's words. Up to
-  eight, sorted by WORD; more are left out, as is one with a control character
-  in it.
+- WORD, and the sign in ONLY, are up to 24 letters, digits, `-`, `_` and `.`.
+  TEXT is up to 40 characters, in the source's words. Up to eight offers, sorted
+  by WORD; more are left out, as is one that isn't written like this or has a
+  control character in it.
 - Several addresses may fit: the first of that KIND is sent, which is the
-  nearest.
+  nearest, and it is the one that ONLY is about.
 
 ```
 do  halt                          the row was clicked. Then the address, a line
@@ -580,13 +581,15 @@ file  /build/shop/src/cache.c  40  71  cache_put
 ```
 
 PATH is spelled as the source itself spells it, as for `where`. If lopan can't
-tell which folder there is which folder here, the row isn't offered. The message
-is shown at the foot, also when it was done. There is no undo: what can be taken
-back has an offer of its own for that. A `do` is asked once: if no answer comes,
-the window says that it isn't known whether it was done, and doesn't ask again.
+tell which folder there is which folder here, the row isn't offered; nor is it in
+a file that isn't among the source's `paths`, if it named them all. The message
+(up to 200 characters) is shown at the foot, also when it was done. There is no
+undo: what can be taken back has an offer of its own for that. A `do` is asked
+once: if no answer comes within 10 seconds, the window says that it isn't known
+whether it was done, and doesn't ask again.
 
-Only a person's click sends a `do`. An agent or a script can't, and what the
-other map's source says can't lead to one: it is only told what a click was on.
+Only picking the row sends a `do`. Nothing that another map's source says can
+lead to one, and an agent has no word for it and isn't told of offers or marks.
 
 **Marks at places of another map.** *Not out yet, and it may still change.* What
 a source has to show at a line, whoever shows that line, is an attribute of the
