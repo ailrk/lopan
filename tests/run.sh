@@ -448,7 +448,7 @@ EOF
         (cd "$ly" && git checkout -q src/c.js); mv "$t/layers.now" "$ly/.lopan/layers"
         check "layers there: a command that took its place meanwhile doesn't run on the old click (got: $out)" '[ "$out" = "3|4|" ] && [ ! -e "$ly/.lopan/swapped" ]'
         again="sh echo // >> $ly/src/c.js; refresh; wait 1; refresh; wait 1; state"
-        out=$(there "layer bad; state; wait 9; $again; $again; layer bad; state" | tr '|' '\n' | grep '^toast' | sed 's/updated in.*/updated/; s/^toast //' | tr '\n' '|') || true
+        out=$(there "layer bad; state; wait 9; $again; wait 11; $again; layer bad; state" | tr '|' '\n' | grep '^toast' | sed 's/updated in.*/updated/; s/^toast //' | tr '\n' '|') || true
         (cd "$ly" && git checkout -q src/c.js)
         check "layers there: one that fails is told once, and not run again before somebody asks (got: $out)" '[ "$out" = "layer bad failed|updated|updated|layer bad failed|" ] && [ "$(wc -l < "$ly/.lopan/tried")" = 2 ]'
     fi
@@ -2971,8 +2971,12 @@ X
     out=$(changing "wait 1; change; wait 1; state" | sed -n 's/^toast //p')
     check "source: the note of an update says nothing of files read (got: $out)" 'echo "$out" | grep -q "^updated in" && ! echo "$out" | grep -q "read"'
     # on a map that changes by itself, the note of an update does not wipe an answer to the reader's own key
-    kept=$(changing "goto lid; change; type r; change; state; wait 4; change; state" | sed -n 's/^toast //p' | cut -c1-12 | tr '\n' '|')
+    kept=$(changing "goto lid; type r; change; state; wait 4; change; state" | sed -n 's/^toast //p' | cut -c1-12 | tr '\n' '|')
     check "source: an answer stays up through an update, which is said once it has been read (got: $kept)" 'echo "$kept" | grep -q "^this map doe|updated in "'
+    # nor does it stand there for as long as the map changes: said once, and again after ten seconds in which nothing did. (7, 9 and 11
+    # seconds between the changes: `sh` and `state` take one each)
+    kept=$(changing "wait 1; change; state; wait 5; change; state; wait 7; change; state; wait 9; change; state" | awk '/^uses /{ printf "|" } /^toast /{ printf "%s", $2 }')
+    check "source: the note of an update is said once, and again when the map was still for ten seconds (got: $kept)" '[ "$kept" = "|updated|||updated" ]'
     # a script needs no screen, though the environment names one that is not there
     out=$(SDL_VIDEODRIVER=x11 DISPLAY=:987 "$app" "$m" --script "print" 2>&1 | head -1)
     check "script: runs without a screen, whatever SDL_VIDEODRIVER says (got: $out)" '[ "$out" = . ] || [ -z "$out" ]'

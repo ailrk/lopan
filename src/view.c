@@ -1384,6 +1384,7 @@ struct View {
     f64 toast_t0;
     b32 toast_bad;  /* something was refused: in red */
     b32 toast_news; /* it tells of what happened by itself, not of what the reader did */
+    f64 news_after; /* before that time no such note is said again */
     b32 help;
     Scrolled help_rows;
     b32 grain_menu; /* the picker g opens */
@@ -2084,12 +2085,16 @@ void View_ToastBad(View *v, String8 text, f64 now) {
     v->toast_bad = b_true;
 }
 
-/* A note of what happened by itself (the map was updated): it does not take
- * the place of one that answers what the reader just did, which a live map
- * would otherwise wipe before it was read */
+/* A note of what happened by itself (the map was updated). Said once and not again until the map was still for ten seconds: the
+ * map of a running program changes all the time, and the note would stand over it for as long. It does not take the place of one
+ * that answers what the reader just did */
 void View_ToastNews(View *v, String8 text, f64 now) {
+    b32 said = now < v->news_after;
     b32 answer_up = v->toast_len && !v->toast_news && now - v->toast_t0 < 3.4;
-    if (answer_up)
+    if (answer_up && !said)
+        return; /* (the next one says it) */
+    v->news_after = now + 10;
+    if (said)
         return;
     View_Toast(v, text, now);
     v->toast_news = b_true;
