@@ -744,6 +744,7 @@ typedef u64 LogNo; /* the number of an entry: counted up, never given twice; 0: 
 
 typedef struct {
     LogNo no;
+    MapNo map; /* on which its places are */
     f64 at;
     u8 kind;        /* Log_Change, Log_Say, Log_Prompt, Log_Act */
     u8 change;      /* a change's kind (ChangeKind) */
@@ -857,6 +858,7 @@ typedef struct {
 /* what the user wrote and the session hasn't taken yet */
 typedef struct {
     u64 number;
+    MapNo map;   /* it was written on that one, and goes by its way: a leave to read is for that map alone */
     LogNo entry; /* where it stands in the log */
     u8 box[16], text[CHAT_TEXT], place[300];
     u32 box_len, text_len, place_len;
@@ -909,6 +911,8 @@ typedef struct {
     b32 menu_pointed; /* the pointer is on a row of it */
     u8 place[300];    /* what goes along with it: settled when its first letter is written */
     u32 place_len;
+    MapNo place_map; /* on which it is: from another map it doesn't go along */
+    b32 elsewhere;   /* `to` can't be reached from the map in front */
     u64 no_place;    /* the x was clicked while this was to go along (its id, hashed): it doesn't */
     b32 asked;       /* agents can ask for this map (View_SetAsked) */
     u64 reads_of;    /* the session (its mailbox and its number) for which it was last said that it may read, */
@@ -994,9 +998,13 @@ typedef struct {
     Log log;
     Chat chat;
     Start start;
+    View *maps[VIEW_MAPS_MOST];
+    u32 map_count;
+    View *front; /* the one of them that shows all this */
 } Talk;
 
 struct View {
+    MapNo no;
     Arena *arena;    /* what outlives an index */
     Arena *ix_arena; /* what is derived from the current one */
     Project *proj;
@@ -1205,6 +1213,7 @@ struct View {
     AskState find_state;
     Reader readers[8];
     u32 reader_count;
+    MapNo reader_of;  /* the map that line is about */
     u64 reader_line;  /* the line that stands: about whom, and where; 0: none */
     f64 reader_since; /* ... since when it has stood there */
     f32 reader_h;     /* what it takes of the top */
@@ -1340,6 +1349,8 @@ internal void trail_selected(View *v, u32 node); /* view_trail.c */
 /* view_chat.c */
 internal void panels_toggle(View *v);
 internal void chat_clear(View *v);
+internal void chat_map_goes(View *v);
+internal View *map_of(View *v, MapNo no);
 internal void chat_line_leave(View *v);
 internal void chat_place_settle(View *v);
 internal b32 log_shown(View *v);
@@ -2479,6 +2490,10 @@ View *View_MakeBeside(View *other) {
     Arena *arena = ArenaAlloc(GB(1));
     View *v = PushStruct(arena, View);
     v->talk = other ? other->talk : PushStruct(ArenaAlloc(GB(1)), Talk);
+    Assert(v->talk->map_count < VIEW_MAPS_MOST);
+    v->talk->maps[v->talk->map_count++] = v;
+    if (!other)
+        v->talk->front = v;
     v->hist.to = v->hist.cut_for = NONE;
     v->arena = arena;
     v->ix_arena = ArenaAlloc(GB(16));
@@ -2506,6 +2521,48 @@ View *View_MakeBeside(View *other) {
 
 View *View_Make(void) {
     return View_MakeBeside(0);
+}
+
+void View_SetMapNo(View *v, MapNo no) {
+    v->no = no;
+}
+
+void View_SetFront(View *v) {
+    if (v->talk->front == v)
+        return;
+    v->talk->front = v;
+    v->talk->chat.menu = v->talk->chat.typing = b_false; /* (the words stay) */
+}
+
+/* the map of that number; 0: it is closed */
+internal View *map_of(View *v, MapNo no) {
+    if (v->no == no)
+        return v;
+    for (u32 k = 0; k < v->talk->map_count; k++)
+        if (v->talk->maps[k]->no == no)
+            return v->talk->maps[k];
+    return 0;
+}
+
+void View_Release(View *v) {
+    Talk *talk = v->talk;
+    chat_map_goes(v);
+    View_Clear(v);
+    for (u32 k = 0; k < talk->map_count; k++)
+        if (talk->maps[k] == v)
+            talk->maps[k--] = talk->maps[--talk->map_count];
+    if (talk->front == v)
+        talk->front = talk->map_count ? talk->maps[0] : 0;
+    Editor *e = &v->editor;
+    Caret *carets[] = { &v->list_caret, &v->query_caret, &e->cell.caret, &e->find.caret };
+    for (u32 i = 0; i < ArrayCount(carets); i++)
+        box_free(carets[i]);
+    Arena *own[] = { e->text.arena, e->panel.text.arena, e->find.arena, e->sent_arena,
+                     v->find_arena, v->stats_arena,      v->cmd_arena };
+    for (u32 i = 0; i < ArrayCount(own); i++)
+        if (own[i])
+            ArenaRelease(own[i]);
+    ArenaRelease(v->arena); /* it itself is in it */
 }
 
 void View_SetScale(View *v, f32 ui) {

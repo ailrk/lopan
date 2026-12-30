@@ -523,6 +523,35 @@ internal b32 sc_card(ScriptArgs *s) {
     printf("%.*s\n", Str8Expand(j ? j->label : Str8Lit("-")));
     return b_true;
 }
+/* `tab PLACE`: opened as one more map, in front; `tab N`: the Nth comes in front; `tab close`: the one in front goes */
+internal b32 sc_tab(ScriptArgs *s) {
+    App *a = s->a;
+    if (Str8Match(s->rest, Str8Lit("close"))) {
+        tab_close(a->tab);
+        return b_true;
+    }
+    u32 n = (u32)Str8ToU64(s->rest, 10);
+    if (n) {
+        if (n <= a->tab_count)
+            tab_show(a->tabs[n - 1]);
+        return n <= a->tab_count || sc_fail("no such map:", s->rest);
+    }
+    MapTab *tab = tab_add(a);
+    if (!tab)
+        return sc_fail("no room for one more map:", s->rest);
+    tab_show(tab);
+    open_project(tab, s->rest);
+    return tab->proj || job_modal(tab);
+}
+/* the maps, a line each: `*` the one in front, its place; `-`: none yet */
+internal b32 sc_tabs(ScriptArgs *s) {
+    for (u32 i = 0; i < s->a->tab_count; i++) {
+        MapTab *tab = s->a->tabs[i];
+        printf("%s%.*s\n", tab == s->a->tab ? "* " : "",
+               Str8Expand(tab->proj ? Str8PathBase(tab->place) : Str8Lit("-")));
+    }
+    return b_true;
+}
 internal b32 sc_open(ScriptArgs *s) {
     open_project(s->a->tab, s->rest);
     return s->a->tab->proj || job_modal(s->a->tab);
@@ -549,6 +578,8 @@ enum {
  *   press X Y      the left button down, and held  release X Y    let go there
  *   held           what the view holds of its index   hold NAME ID   one of them made to hold a node
  *   worker         slow work from here on on a thread of its own; `worker window`: and the script goes on beside it
+ *   tab PLACE      opened as one more map, in front; tab N: the Nth comes in front; tab close: the one in front goes
+ *   tabs           the maps, a line each, * before the one in front
  *   turns SECONDS  the window's own loop, that long              card   what the card over the map says, - without one
  *   unfold         the selection's pages           page next|prev|K|close
  *   step ID        the selection's link to ID, taken (a step of the trail)
@@ -630,6 +661,8 @@ internal struct {
     { "blanks", sc_blanks, Sc_NoProject },
     { "worker", sc_worker, Sc_NoProject },
     { "turns", sc_turns, Sc_NoProject | Sc_OwnClock },
+    { "tab", sc_tab, Sc_NoProject },
+    { "tabs", sc_tabs, Sc_NoProject },
     { "card", sc_card, Sc_NoProject },
 };
 

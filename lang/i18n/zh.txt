@@ -480,6 +480,8 @@ being taken back	正在撤回
 no sign that it has this: was it started so that lopan can write to it?	没有收到的迹象：启动时是否允许 lopan 向它写入？
 on its way	发送中
 not taken: its lopan-agent does not answer	未接收：它的 lopan-agent 没有响应
+reached from another map	可从另一张地图联系
+written on another map	在另一张地图上写的
 waits for the one before it	等待前一条
 not sent: nobody says if it is busy	未发送：不知道它是否忙碌
 looks busy for %u min	似乎已忙碌 %u 分钟

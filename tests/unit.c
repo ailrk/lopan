@@ -5260,11 +5260,17 @@ static void test_tones(Arena *arena) {
 }
 
 /* a small map of one file */
-static Index *map_of(char const *name) {
+static Index *small_map(char const *name) {
     Index *ix = Idx_Make();
     Idx_AddNode(ix, Str8Lit("."), Str8(0, 0), Str8Lit("dir"), Str8Lit("p"), Str8Lit("h"), 0, 0);
     Idx_AddNode(ix, Str8C(name), Str8Lit("."), Str8Lit("file"), Str8C(name), Str8Lit("h"), 1, 9);
     Idx_Link(ix);
+    for (u32 i = 0; i < ix->node_count; i++) {
+        Node *n = &ix->nodes[i];
+        n->x = n->y = i * 10;
+        n->w = 200 - i * 40;
+        n->h = 150 - i * 40;
+    }
     return ix;
 }
 
@@ -5272,9 +5278,9 @@ static Index *map_of(char const *name) {
  * project comes into it, until the window says so; and the places looked at are each map's own */
 static void test_two_maps_one_talk(void) {
     View *left = View_Make(), *right = View_MakeBeside(left), *other = View_Make();
-    View_SetIndex(left, 0, map_of("l.c"), 1);
-    View_SetIndex(right, 0, map_of("r.c"), 1);
-    View_SetIndex(other, 0, map_of("o.c"), 1);
+    View_SetIndex(left, 0, small_map("l.c"), 1);
+    View_SetIndex(right, 0, small_map("r.c"), 1);
+    View_SetIndex(other, 0, small_map("o.c"), 1);
     View_Message(left, Str8Lit("say"), Str8Lit("claude"), Str8Lit("s"), 0, Str8Lit("l.c"), Str8Lit("from the left"), 1);
     View_Message(right, Str8Lit("say"), Str8Lit("claude"), Str8Lit("s"), 0, Str8Lit("r.c"), Str8Lit("and the right"),
                  2);
@@ -5289,10 +5295,104 @@ static void test_two_maps_one_talk(void) {
 
     View_Clear(right);
     CHECK(log_count(left) == said && left->talk->chat.text_len == 3);
-    View_SetIndex(right, 0, map_of("r2.c"), 3);
+    View_SetIndex(right, 0, small_map("r2.c"), 3);
     CHECK(log_count(left) == said && left->talk->chat.text_len == 3);
     View_TalkClear(right);
     CHECK(log_count(left) == 0 && left->talk->chat.text_len == 0);
+}
+
+/* the next command of that kind; what stands before it goes */
+static ViewCmd told(View *v, ViewCmdKind kind) {
+    ViewCmd c;
+    do
+        c = View_NextCommand(v);
+    while (c.kind != VCmd_None && c.kind != kind);
+    return c;
+}
+
+/* An agent reads the map that the user allowed it, and no other one of the same window: neither by the same program's number, nor by
+ * the time that a line or a sentence stood for the other map, nor by a message that was written on it */
+static void test_yes_for_one_map(void) {
+    Gfx g = measured(1200, 800);
+    View *a = View_Make(), *b = View_MakeBeside(a);
+    View_SetMapNo(a, 33);
+    View_SetMapNo(b, 34);
+    View_SetIndex(a, 0, small_map("a.c"), 1);
+    View_SetIndex(b, 0, small_map("b.c"), 1);
+    View_SetPlace(a, Str8Lit("prod:shop"), Str8(0, 0));
+    View_SetPlace(b, Str8Lit("prod:bank"), Str8(0, 0));
+
+    /* the same program asks for both: the line for the second is about another map, though it says nearly the same */
+    CHECK(reader_asks(a, 7, Str8Lit("claude"), Str8Lit("one"), Str8(0, 0), Str8(0, 0)));
+    CHECK(reader_asks(b, 7, Str8Lit("claude"), Str8Lit("one"), Str8(0, 0), Str8(0, 0)));
+    View_Draw(a, &g, 10);
+    View_Draw(a, &g, 12);
+    CHECK(click_reader(a, Hot_ReaderAnswer, Read_Yes));
+    CHECK(View_ReaderMay(a, 7) == Read_Yes && View_ReaderMay(b, 7) == Read_Asked);
+    /* (with the first in front, too: what is asked about the other is not hidden) */
+    View_Draw(a, &g, 12.1);
+    CHECK(click_reader(a, Hot_ReaderAnswer, Read_Yes) && View_ReaderMay(b, 7) == Read_Asked);
+    View_Draw(a, &g, 14);
+    CHECK(click_reader(a, Hot_ReaderAnswer, Read_No));
+    CHECK(View_ReaderMay(b, 7) == Read_No && View_ReaderMay(a, 7) == Read_Yes);
+
+    /* the sentence beside the line one writes in stood long enough for the first map, and not for the second */
+    View_ReadersGone(a);
+    View_ReadersGone(b);
+    AgentSession s = { .id = Str8Lit("0123456789ab"), .session = Str8Lit("two"), .state = Str8Lit("works") };
+    View_SetSessions(a, &s, 1, 0, 1000, 1);
+    View_SetAsked(a, b_true);
+    a->now = b->now = 20;
+    chat_attach(a, 0);
+    chat_reads_shown(a);
+    a->now = b->now = 22;
+    View_Text(a, Str8Lit("on the first"));
+    View_Key(a, VKey_Enter, 0);
+    ViewCmd c = told(a, VCmd_Write);
+    u64 first = c.number;
+    CHECK(first && c.may_read);
+    View_SetFront(b);
+    chat_line_take(b);
+    chat_reads_shown(b);
+    View_Text(b, Str8Lit("on the second"));
+    View_Key(b, VKey_Enter, 0);
+    c = told(b, VCmd_Write);
+    CHECK(c.number && c.number != first && !c.may_read);
+
+    /* the first one sent at once, with the second map in front: by the way of the map it was written on */
+    chat_give(b, chat_msg(b, first), 1);
+    CHECK(told(b, VCmd_Write).kind == VCmd_None);
+    c = told(a, VCmd_Write);
+    CHECK(c.number == first && c.may_read);
+    /* a No on the second map ends what was given there, and not on the first; and no message outlives its map */
+    reads_end(b, chat_msg(b, first)->of);
+    CHECK(chat_msg(b, first)->reads);
+    chat_msg(b, first)->failed = b_true;
+    View_Release(a);
+    chat_give(b, chat_msg(b, first), 1);
+    CHECK(told(b, VCmd_Write).kind == VCmd_None && chat_msg(b, first)->failed);
+}
+
+/* what an agent points at is on the map it means: a click on it in the log shows it there, and brings that map in front */
+static void test_log_of_two_maps(void) {
+    View *a = View_Make(), *b = View_MakeBeside(a);
+    View_SetMapNo(a, 33);
+    View_SetMapNo(b, 34);
+    View_SetIndex(a, 0, small_map("same.c"), 1);
+    View_SetIndex(b, 0, small_map("same.c"), 1);
+    View_Message(b, Str8Lit("say"), Str8Lit("claude"), Str8Lit("s"), 0, Str8Lit("same.c"), Str8Lit("look"), 1);
+    CHECK(log_leads(a, log_newest(a)));
+    log_click(a, log_slot(log_newest(a)->no));
+    CHECK(View_Selection(a).size == 0);
+    CHECK_STR(View_Selection(b), "same.c");
+    CHECK(told(a, VCmd_ShowMap).number == 34);
+    /* a change is of the map that is seen, or stands there not at all */
+    log_add_change(b, 1, b_false, 0, 2);
+    CHECK(chat_hides(a, log_newest(a)) && !chat_hides(b, log_newest(b)));
+    View_Select(b, Str8Lit("."));
+    View_Release(b);
+    log_click(a, log_slot(log_newest(a)->no));
+    CHECK(View_Selection(a).size == 0 && told(a, VCmd_ShowMap).kind == VCmd_None);
 }
 
 /* a table: a heading of three columns or more and what is under it, to an empty line; its heading stays in sight, in the
@@ -5699,6 +5799,8 @@ int main(void) {
     test_boxes();
     test_whole_name_first();
     test_two_maps_one_talk();
+    test_yes_for_one_map();
+    test_log_of_two_maps();
     test_chat_blinks();
     test_help_fits();
     test_wheel_kind();

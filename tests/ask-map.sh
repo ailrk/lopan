@@ -341,6 +341,30 @@ if [ -r /proc/self/cmdline ]; then
     wait
 fi
 
+# two maps in one window: the yes is for the one that the line named, and what is asked of the other is asked of the user anew
+sed 's/web front/the counter/; s/shop/bank/' "$t/shop" > "$t/bank"
+bank=$(printf -- '--with=%s\t%s\tflags=find' "$source" "$t/bank")
+one_of() { ls "$desks" 2>/dev/null | sed -n 's/^\([0-9a-f]\{6\}\)[0-9a-f]\{6\}\.lock$/\1/p' | grep -v "^$1$" | head -1; }
+(
+    the_map
+    first=$M
+    call 1 read "{\"map\":\"$first\",\"place\":\"web\"}"
+    call 2 read "{\"map\":\"$first\",\"place\":\"web\"}"
+    second=""
+    for _ in $(seq 80); do second=$(one_of "$first"); [ -z "$second" ] || break; sleep 0.25; done
+    echo "$first $second" > "$t/both"
+    call 3 read "{\"map\":\"$second\",\"place\":\"web\"}"
+    call 4 read "{\"map\":\"$first\",\"place\":\"web\"}"
+) | "$agent" mcp "$t/code" > "$t/out" 2>/dev/null &
+window "desk; wait 2; click $allow; desk; state; tab $bank; desk; state; worker window; turns 4; tab 1; state" # (the last is asked with the second in front)
+wait
+check "two maps in one window have a desk each (got: $(cat "$t/both"))" 'grep -q "^[0-9a-f]\{6\} [0-9a-f]\{6\}$" "$t/both"'
+check "the first is allowed, and read (got: $(answer 2))" 'answer 2 | grep -q "web front"'
+check "the second is not, by the same agent (got: $(answer 3))" 'answer 3 | grep -q "You may not read this map yet" && ! answer 3 | grep -q "counter"'
+check "nor is the first one's yes gone: it is answered with the second in front, and of itself (got: $(answer 4))" 'answer 4 | grep -q "web front" && ! answer 4 | grep -q "counter"'
+check "and the window says of each what holds there (got: $(grep "^reader" "$t/said" | tr "\n" ";"))" \
+    '[ "$(grep "^reader" "$t/said" | head -2 | cut -d" " -f2 | tr "\n" " ")" = "yes asked " ]'
+
 # no key says yes; and a window that a script drives has no desk by itself
 window "reader claude|0f0b||why; wait 2; key enter; key tab; key enter; type y; wait 2; state; sh ls $desks"
 check "no key says yes, and a script's window takes no questions" 'grep -q "^reader asked" "$t/said" && ! grep -q "\.lock" "$t/said"'

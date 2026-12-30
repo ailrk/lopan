@@ -16,8 +16,8 @@
 /* ---- who is meant ---- */
 
 /* the side whose machine the map is of a place on: of its agents the card speaks */
-internal u32 side_main(App *a) {
-    return a->sides[1].way ? 1 : 0;
+internal u32 side_main(MapTab *tab) {
+    return tab->sides[1].way ? 1 : 0;
 }
 
 internal u32 side_of(String8 box) {
@@ -29,8 +29,8 @@ internal String8 side_box(Arena *arena, u32 side, String8 box) {
 }
 
 /* (its first letters stay: they are what is shown of it) */
-internal String8 side_session(App *a, Arena *arena, u32 side, String8 session) {
-    u64 salt = a->sides[side].salt;
+internal String8 side_session(MapTab *tab, Arena *arena, u32 side, String8 session) {
+    u64 salt = tab->sides[side].salt;
     return salt && session.size
                ? Str8F(arena, "%.*s" VIEW_SESSION_ON "%llx", Str8Expand(session), (unsigned long long)salt)
                : session;
@@ -39,7 +39,7 @@ internal String8 side_session(App *a, Arena *arena, u32 side, String8 session) {
 /* ---- the map it is open for ---- */
 
 internal void side_open(MapTab *tab, u32 k, WayMap map) {
-    AgentSide *s = &tab->app->sides[k];
+    AgentSide *s = &tab->sides[k];
     s->files = map.files;
     /* (a window that a script drives has no desk, unless it says so: nobody could say yes there but the script) */
     map.desk = map.files || (tab->app->scripted && !tab->desk_wanted) ? Str8(0, 0) : Str8Lit("new");
@@ -51,9 +51,10 @@ internal void side_open(MapTab *tab, u32 k, WayMap map) {
     s->count = s->left_out = 0;
 }
 
-internal void side_close(App *a, u32 k) {
-    AgentSide *s = &a->sides[k];
-    Way_Close(s->way, a->scripted || a->quit); /* (at the end nobody else could end one that hangs on a dead line) */
+internal void side_close(MapTab *tab, u32 k) {
+    AgentSide *s = &tab->sides[k];
+    Way_Close(s->way, tab->app->scripted ||
+                          tab->app->quit); /* (at the end nobody else could end one that hangs on a dead line) */
     if (s->arena)
         ArenaRelease(s->arena);
     *s = (AgentSide){ 0 };
@@ -65,8 +66,8 @@ internal void agents_forget(MapTab *tab) {
     if (tab->news_held)
         ArenaClear(tab->news_held);
     tab->held = tab->held_last = 0;
-    tab->app->connecting = Connecting_No;
-    tab->app->next_sessions = tab->app->next_start = 0;
+    tab->connecting = Connecting_No;
+    tab->next_sessions = tab->next_start = 0;
 }
 
 internal void agents_open(MapTab *tab) {
@@ -80,12 +81,12 @@ internal void agents_open(MapTab *tab) {
                                    .files = Proj_FilesHere(tab->proj) };
     b32 is_there = Proj_There(tab->proj, t.arena, &there.key, &there.folders, &there.files);
     String8 host = Proj_RemoteHost(tab->proj);
-    if (tab->app->sides[1].way && !(is_there && Str8Match(Way_Host(tab->app->sides[1].way), host)))
-        side_close(tab->app, 1);
-    if (!tab->app->sides[0].way)
-        tab->app->sides[0].way = Way_Make(Str8(0, 0));
-    if (is_there && !tab->app->sides[1].way)
-        tab->app->sides[1].way = Way_Make(host);
+    if (tab->sides[1].way && !(is_there && Str8Match(Way_Host(tab->sides[1].way), host)))
+        side_close(tab, 1);
+    if (!tab->sides[0].way)
+        tab->sides[0].way = Way_Make(Str8(0, 0));
+    if (is_there && !tab->sides[1].way)
+        tab->sides[1].way = Way_Make(host);
     side_open(tab, 0, here);
     if (is_there)
         side_open(tab, 1, there);
@@ -98,7 +99,7 @@ internal void agents_close(MapTab *tab) {
         return;
     agents_forget(tab);
     for (u32 k = 0; k < 2; k++)
-        side_close(tab->app, k);
+        side_close(tab, k);
 }
 
 /* The name in the settings leads to this very computer: one way is enough, and it is the one that knows the map by its own
@@ -107,19 +108,19 @@ internal void sides_join(MapTab *tab) {
     ArenaTemp t = ScratchGet(0, 0);
     WayMap map = { 0 };
     Proj_There(tab->proj, t.arena, &map.key, &map.folders, &map.files);
-    side_close(tab->app, 1);
+    side_close(tab, 1);
     readers_end(tab);
     side_open(tab, 0, map);
-    Way_Look(tab->app->sides[0].way); /* (a script waits for that) */
+    Way_Look(tab->sides[0].way); /* (a script waits for that) */
     ScratchRelease(t);
 }
 
 /* F5: a line that is gone is tried again now, by the settings as the file has them */
-internal void agents_again(App *a) {
+internal void agents_again(MapTab *tab) {
     for (u32 k = 0; k < 2; k++)
-        if (a->sides[k].way && Way_State(a->sides[k].way) != Way_On) {
+        if (tab->sides[k].way && Way_State(tab->sides[k].way) != Way_On) {
             Settings_Load();
-            Way_Again(a->sides[k].way);
+            Way_Again(tab->sides[k].way);
         }
 }
 
@@ -148,6 +149,25 @@ internal b32 agent_shows(MapTab *tab, InboxMsg const *m) {
     return moved;
 }
 
+/* Does another map of this window hear the same? Then what is said stands in the log once, by the one in front, else the first of
+ * them */
+internal b32 heard_twice(MapTab *tab, u32 k) {
+    App *a = tab->app;
+    b32 before = b_true; /* those that stand before this one */
+    for (u32 i = 0; i < a->tab_count; i++) {
+        if (a->tabs[i] == tab)
+            before = b_false;
+        b32 goes_first = a->tabs[i] == a->tab || (before && a->tab != tab);
+        for (u32 j = 0; j < 2 && goes_first && a->tabs[i] != tab; j++) {
+            AgentWay *mine = tab->sides[k].way, *way = a->tabs[i]->sides[j].way;
+            if (way && mine && Way_State(way) == Way_On && Way_Same(way, mine) &&
+                Str8Match(Way_Key(way), Way_Key(mine)))
+                return b_true;
+        }
+    }
+    return b_false;
+}
+
 internal void message_show(MapTab *tab, InboxMsg const *m) {
     if (Str8Match(m->kind, Str8Lit("focus")))
         agent_shows(tab, m);
@@ -158,8 +178,10 @@ internal void message_show(MapTab *tab, InboxMsg const *m) {
 
 /* paused, the window shows what is said when that ends, all at once */
 internal void message_came(MapTab *tab, u32 side, InboxMsg m) {
-    m.session = side_session(tab->app, tab->app->news_arena, side, m.session);
+    m.session = side_session(tab, tab->app->news_arena, side, m.session);
     pass_said(tab, &m);
+    if (heard_twice(tab, side))
+        return;
     if (!View_Paused(tab->view)) {
         message_show(tab, &m);
         return;
@@ -193,8 +215,8 @@ internal void held_show(MapTab *tab) {
 
 /* ---- the sessions ---- */
 
-internal void sessions_came(App *a, u32 k, AgentNews const *n) {
-    AgentSide *s = &a->sides[k];
+internal void sessions_came(MapTab *tab, u32 k, AgentNews const *n) {
+    AgentSide *s = &tab->sides[k];
     if (!s->arena)
         s->arena = ArenaAlloc(MB(16));
     Arena *arena = s->arena;
@@ -209,7 +231,7 @@ internal void sessions_came(App *a, u32 k, AgentNews const *n) {
         for (u32 f = 0; f < ArrayCount(own); f++)
             *own[f] = Str8Copy(arena, *own[f]);
     }
-    a->next_sessions = 0;
+    tab->next_sessions = 0;
 }
 
 internal void waiting_came(MapTab *tab, u32 k, AgentNews const *n) {
@@ -228,10 +250,10 @@ internal String8 folder_said(Arena *arena, String8 folder) {
 }
 
 /* one of them, as it is to stand in the list */
-internal AgentSession session_said(App *a, Arena *arena, u32 k, AgentSession s) {
-    AgentSide *side = &a->sides[k];
+internal AgentSession session_said(MapTab *tab, Arena *arena, u32 k, AgentSession s) {
+    AgentSide *side = &tab->sides[k];
     s.id = side_box(arena, k, s.id);
-    s.session = side_session(a, arena, k, s.session);
+    s.session = side_session(tab, arena, k, s.session);
     s.folder = k ? View_Said(arena, s.root) : folder_said(arena, s.root);
     s.name = View_Said(arena, s.name);
     s.from = View_Said(arena, s.from);
@@ -256,25 +278,39 @@ internal u32 session_rank(AgentSession const *s) {
     return s->can == Session_Can ? (s->belongs ? 0 : s->last ? 1 : 2) : s->can == Session_Older ? 4 : 3;
 }
 
+/* is it one of another map's machine? */
+internal b32 session_elsewhere(MapTab *tab, String8 box) {
+    App *a = tab->app;
+    for (u32 i = 0; i < a->tab_count && box.size; i++)
+        for (u32 k = 0; k < 2 && a->tabs[i] != tab; k++)
+            for (u32 n = 0; n < a->tabs[i]->sides[k].count; n++)
+                if (side_of(box) == k && Str8Match(a->tabs[i]->sides[k].all[n].id, Str8Skip(box, k)))
+                    return b_true;
+    return b_false;
+}
+
+/* the list is the one of the map in front */
 internal void sessions_show(MapTab *tab, b32 look) {
-    if (!look && OS_NowMs() < tab->app->next_sessions)
+    if (tab->app->tab != tab)
         return;
-    tab->app->next_sessions = OS_NowMs() + SESSIONS_LOOK_MS;
+    if (!look && OS_NowMs() < tab->next_sessions)
+        return;
+    tab->next_sessions = OS_NowMs() + SESSIONS_LOOK_MS;
     ArenaTemp t = ScratchGet(0, 0);
     AgentSession *all = PushArray(t.arena, AgentSession, SESSIONS_MOST);
     u32 n = 0, left_out = 0;
     for (u32 rank = 0; rank < 5; rank++)
         for (u32 k = 0; k < 2; k++)
-            for (u32 i = 0; i < tab->app->sides[k].count; i++) {
-                AgentSession const *s = &tab->app->sides[k].all[i];
+            for (u32 i = 0; i < tab->sides[k].count; i++) {
+                AgentSession const *s = &tab->sides[k].all[i];
                 if (session_rank(s) != rank)
                     continue;
                 if (n < SESSIONS_MOST)
-                    all[n++] = session_said(tab->app, t.arena, k, *s);
+                    all[n++] = session_said(tab, t.arena, k, *s);
                 else
                     left_out++;
             }
-    left_out += tab->app->sides[0].left_out + tab->app->sides[1].left_out;
+    left_out += tab->sides[0].left_out + tab->sides[1].left_out;
     /* two windows on one project hear the same inbox: what each writes has a number of its own. (Where this is in memory
      * differs from one window to the next, also where two are opened at the same moment) */
     if (!tab->app->window_number)
@@ -282,6 +318,11 @@ internal void sessions_show(MapTab *tab, b32 look) {
                                                  (unsigned long long)OS_UnixTime(), (unsigned long long)OS_NowMs())) %
                                   CHAT_WINDOW_DIGITS;
     u64 ms = (OS_UnixTime() * 1000 + OS_NowMs() % 1000) % 10000000000ull;
+    String8 to = View_ChatTo(tab->view);
+    b32 here = b_false;
+    for (u32 i = 0; i < n && !here; i++)
+        here = Str8Match(all[i].id, to);
+    View_SetElsewhere(tab->view, !here && session_elsewhere(tab, to));
     if (View_SetSessions(tab->view, all, n, left_out, OS_UnixTime(), ms * CHAT_WINDOW_DIGITS + tab->app->window_number))
         tab->app->dirty = b_true;
     ScratchRelease(t);
@@ -308,7 +349,7 @@ internal b32 under_git(String8 folder) {
 #define SETUP_OTHER_SERVER 4 /* all is done, but a server called lopan was there that isn't ours: it is left as it is */
 
 internal void connect_said(MapTab *tab, i32 exit, b32 set_up) {
-    tab->app->connecting = Connecting_No;
+    tab->connecting = Connecting_No;
     View_SetOtherServer(tab->view, exit == SETUP_OTHER_SERVER);
     if (exit == SETUP_OTHER_SERVER)
         exit = 0;
@@ -317,43 +358,43 @@ internal void connect_said(MapTab *tab, i32 exit, b32 set_up) {
                   : set_up                ? Str8(0, 0)
                                           : TR("This needs Claude Code 2.1.287 or later. Update it, then try again.");
     View_Connected(tab->view, why, exit != 0, app_now(tab->app));
-    tab->app->next_start = 0;
+    tab->next_start = 0;
     tab->app->dirty = b_true;
 }
 
 /* The user's click, and nothing else, changes their settings, on the machine that the card names. It takes seconds: how it ended
  * comes with the news. A script is not the user: it is only shown how it would go */
 internal void connect_begin(MapTab *tab) {
-    if (tab->app->connecting)
+    if (tab->connecting)
         return;
-    if (!Way_Setup(tab->app->sides[side_main(tab->app)].way, Str8Lit("claude"), tab->app->scripted)) {
+    if (!Way_Setup(tab->sides[side_main(tab)].way, Str8Lit("claude"), tab->app->scripted)) {
         connect_said(tab, 127, b_false);
         return;
     }
-    tab->app->connecting = Connecting_Runs;
-    for (u64 end = OS_NowMs() + 3 * SCRIPT_WAITS_MS; tab->app->scripted && tab->app->connecting && OS_NowMs() < end;
+    tab->connecting = Connecting_Runs;
+    for (u64 end = OS_NowMs() + 3 * SCRIPT_WAITS_MS; tab->app->scripted && tab->connecting && OS_NowMs() < end;
          OS_SleepMs(5))
         agents_step(tab);
 }
 
 internal void setup_came(MapTab *tab, i32 exit) {
-    if (!tab->app->connecting)
+    if (!tab->connecting)
         return;
     if (tab->app->scripted) {
         connect_said(tab, exit, b_true);
         return;
     }
-    tab->app->connecting = Connecting_Looks; /* is it so now? */
-    tab->app->connect_exit = exit;
-    Way_AskHere(tab->app->sides[side_main(tab->app)].way);
+    tab->connecting = Connecting_Looks; /* is it so now? */
+    tab->connect_exit = exit;
+    Way_AskHere(tab->sides[side_main(tab)].way);
 }
 
 internal void here_came(MapTab *tab, WayHere const *h) {
     char const *claude[] = { "none", "not", "yes", "stale" }, *runs[] = { "none", "unknown", "runs", "connected" };
     String8 root = Proj_Root(tab->proj);
-    b32 here = !side_main(tab->app);
+    b32 here = !side_main(tab);
     AgentHere now = { .copilot = h->copilot,
-                      .folder = tab->app->sides[side_main(tab->app)].files || Proj_Folders(tab->proj).size };
+                      .folder = tab->sides[side_main(tab)].files || Proj_Folders(tab->proj).size };
     now.history = here && Proj_FilesHere(tab->proj) && under_git(root);
     for (u32 i = 0; i < ArrayCount(claude); i++)
         if (Str8Match(h->setup, Str8C(claude[i])))
@@ -363,21 +404,24 @@ internal void here_came(MapTab *tab, WayHere const *h) {
             now.runs = (AgentThere)i;
     now.state_dir = h->state_dir;
     now.claude_dir = h->claude_dir;
-    View_SetAgentWord(tab->view, h->word);
-    if (View_SetAgentHere(tab->view, now, app_now(tab->app)))
+    if (tab->app->tab == tab)
+        View_SetAgentWord(tab->view, h->word);
+    if (tab->app->tab == tab && View_SetAgentHere(tab->view, now, app_now(tab->app)))
         tab->app->dirty = b_true;
-    if (tab->app->connecting == Connecting_Looks)
-        connect_said(tab, tab->app->connect_exit, now.claude == Claude_SetUp);
+    if (tab->connecting == Connecting_Looks)
+        connect_said(tab, tab->connect_exit, now.claude == Claude_SetUp);
 }
 
 /* (a window that a script drives is told by it, `agent-here`: what runs on this machine is none of the test's) */
 internal void start_look(MapTab *tab) {
-    AgentWay *way = tab->app->sides[side_main(tab->app)].way;
+    if (tab->app->tab != tab)
+        return;
+    AgentWay *way = tab->sides[side_main(tab)].way;
     ArenaTemp t = ScratchGet(0, 0);
     ViewMachine at = { .state = Way_State(way),
                        .never = !Way_Version(way).size,
                        .why = View_Said(t.arena, Way_Why(way)) };
-    if (side_main(tab->app)) {
+    if (side_main(tab)) {
         at.name = View_Said(t.arena, Way_Machine(way));
         at.host = Way_Host(way);
     }
@@ -385,27 +429,26 @@ internal void start_look(MapTab *tab) {
         tab->app->dirty = b_true;
     ScratchRelease(t);
     if (tab->app->scripted || !(View_StartAsks(tab->view) || View_ChatChooses(tab->view)) ||
-        OS_NowMs() < tab->app->next_start)
+        OS_NowMs() < tab->next_start)
         return;
-    tab->app->next_start = OS_NowMs() + 1000;
+    tab->next_start = OS_NowMs() + 1000;
     Way_AskHere(way);
 }
 
 /* ---- the news, one after the other ---- */
 
 internal void side_came(MapTab *tab, u32 k) {
-    AgentSide *s = &tab->app->sides[k];
+    AgentSide *s = &tab->sides[k];
     ArenaTemp t = ScratchGet(0, 0);
     u64 is = k ? Str8Hash(Str8Cat3(t.arena, Way_Id(s->way), Str8Lit("\n"), Way_Machine(s->way))) | 1 : 0;
     ScratchRelease(t);
     if (s->salt && s->salt != is)
         readers_end(tab); /* the same name leads to another machine now: a yes was not for that one */
     s->salt = is;
-    tab->app->next_start = 0;
-    if (tab->app->connecting == Connecting_Runs &&
-        k == side_main(tab->app)) { /* the line went away meanwhile: how did it end? */
-        tab->app->connecting = Connecting_Looks;
-        tab->app->connect_exit = 0;
+    tab->next_start = 0;
+    if (tab->connecting == Connecting_Runs && k == side_main(tab)) { /* the line went away meanwhile: how did it end? */
+        tab->connecting = Connecting_Looks;
+        tab->connect_exit = 0;
         Way_AskHere(s->way);
     }
 }
@@ -416,7 +459,7 @@ internal void news_take(MapTab *tab, u32 k, AgentNews *n) {
         side_came(tab, k);
         /* fall through */
     case News_Off:
-        tab->app->next_sessions = 0;
+        tab->next_sessions = 0;
         tab->app->dirty = b_true;
         break;
     case News_Cut:
@@ -428,7 +471,7 @@ internal void news_take(MapTab *tab, u32 k, AgentNews *n) {
         message_came(tab, k, n->msg);
         break;
     case News_Sessions:
-        sessions_came(tab->app, k, n);
+        sessions_came(tab, k, n);
         break;
     case News_Waiting:
         waiting_came(tab, k, n);
@@ -442,7 +485,7 @@ internal void news_take(MapTab *tab, u32 k, AgentNews *n) {
         setup_came(tab, n->exit);
         break;
     case News_Here:
-        if (k == side_main(tab->app))
+        if (k == side_main(tab))
             here_came(tab, &n->here);
         break;
     case News_Gone:
@@ -454,30 +497,45 @@ internal void news_take(MapTab *tab, u32 k, AgentNews *n) {
     }
 }
 
+/* can agents ask for it? */
+internal b32 agents_ask(MapTab *tab) {
+    b32 asked = b_false;
+    for (u32 k = 0; k < 2; k++)
+        asked |= tab->sides[k].way && Way_Desk(tab->sides[k].way).size;
+    return asked;
+}
+
+/* It came in front: the chat's list of sessions, the card and what a message lets its session read are about it from now on, and not
+ * from the next look on */
+internal void agents_front(MapTab *tab) {
+    tab->next_sessions = tab->next_start = 0;
+    View_SetAsked(tab->view, agents_ask(tab));
+    sessions_show(tab, b_true);
+}
+
 /* between frames: what has come, and what is due */
 internal void agents_step(MapTab *tab) {
-    if (!tab->app->sides[0].way)
+    if (!tab->sides[0].way)
         return;
     held_show(tab);
     for (u32 k = 0; k < 2; k++) {
-        AgentSide *s = &tab->app->sides[k];
+        AgentSide *s = &tab->sides[k];
         if (!s->way)
             continue;
         ArenaClear(tab->app->news_arena);
         for (AgentNews *n = Way_Step(s->way, tab->app->news_arena); n; n = n->next)
             news_take(tab, k, n);
     }
-    if (tab->app->sides[1].way && Way_State(tab->app->sides[1].way) == Way_On &&
-        Way_State(tab->app->sides[0].way) == Way_On && Way_Same(tab->app->sides[0].way, tab->app->sides[1].way))
+    if (tab->sides[1].way && Way_State(tab->sides[1].way) == Way_On && Way_State(tab->sides[0].way) == Way_On &&
+        Way_Same(tab->sides[0].way, tab->sides[1].way))
         sides_join(tab);
-    b32 older = View_ChatChooses(tab->view) && !tab->app->scripted;
-    b32 asked = b_false;
+    b32 older = tab->app->tab == tab && View_ChatChooses(tab->view) && !tab->app->scripted;
     for (u32 k = 0; k < 2; k++)
-        if (tab->app->sides[k].way) {
-            Way_Older_Too(tab->app->sides[k].way, older || tab->app->older_too);
-            asked |= Way_Desk(tab->app->sides[k].way).size != 0;
+        if (tab->sides[k].way) {
+            Way_Older_Too(tab->sides[k].way, older || tab->app->older_too);
         }
-    View_SetAsked(tab->view, asked);
+    if (tab->app->tab == tab)
+        View_SetAsked(tab->view, agents_ask(tab));
     readers_look(tab);
     sessions_show(tab, b_false);
     start_look(tab);
@@ -485,19 +543,19 @@ internal void agents_step(MapTab *tab) {
 
 /* a script waits for all that there is by now */
 internal void agents_sync(MapTab *tab) {
-    if (!tab->app->sides[0].way)
+    if (!tab->sides[0].way)
         return;
     for (u32 k = 0; k < 2; k++)
-        if (tab->app->sides[k].way)
-            Way_Look(tab->app->sides[k].way);
+        if (tab->sides[k].way)
+            Way_Look(tab->sides[k].way);
     for (u64 end = OS_NowMs() + SCRIPT_WAITS_MS; OS_NowMs() < end;) {
         agents_step(tab);
         b32 all = b_true;
         i32 fd = -1;
         for (u32 k = 0; k < 2; k++)
-            if (tab->app->sides[k].way && !Way_Looked(tab->app->sides[k].way)) {
+            if (tab->sides[k].way && !Way_Looked(tab->sides[k].way)) {
                 all = b_false;
-                fd = Way_Fd(tab->app->sides[k].way);
+                fd = Way_Fd(tab->sides[k].way);
             }
         if (all)
             break;
@@ -529,12 +587,12 @@ internal int SDLCALL wake_work(void *data) {
 #endif
 
 /* before the window sleeps: it is woken when something comes from an agent. How long it may sleep at most, in ms */
-internal i64 agents_wake(App *a) {
+internal i64 agents_wake(MapTab *tab) {
     i64 most = 1000;
 #ifndef _WIN32
     for (u32 k = 0; k < 2; k++) {
-        AgentWake *w = &a->wakes[k];
-        i32 fd = a->sides[k].way ? Way_Fd(a->sides[k].way) : -1;
+        AgentWake *w = &tab->wakes[k];
+        i32 fd = tab->sides[k].way ? Way_Fd(tab->sides[k].way) : -1;
         SDL_SetAtomicInt(&w->fd, fd);
         if (fd < 0 || SDL_GetAtomicInt(&w->waits))
             continue;
@@ -554,11 +612,11 @@ internal i64 agents_wake(App *a) {
     }
 #else
     /* (a pipe that one thread waits for can't be read by another there) */
-    if (a->sides[0].way)
+    if (tab->sides[0].way)
         most = 100;
 #endif
-    if (a->sides[0].way)
-        most = Min(most, Max(0, (i64)a->next_sessions - (i64)OS_NowMs()));
+    if (tab->sides[0].way)
+        most = Min(most, Max(0, (i64)tab->next_sessions - (i64)OS_NowMs()));
     return most;
 }
 
@@ -567,12 +625,12 @@ internal i64 agents_wake(App *a) {
 internal void session_write(MapTab *tab, ViewCmd *c) {
     char const *kinds[] = { "write", "now", "drop" };
     u32 kind = Min(c->line, 2u), k = side_of(c->path);
-    AgentSide *s = &tab->app->sides[k];
+    AgentSide *s = &tab->sides[k];
     String8 box = Str8Skip(c->path, k), pass = Str8(0, 0);
     ArenaTemp t = ScratchGet(0, 0);
     for (u32 i = 0; i < s->count && c->may_read && kind != 2; i++)
         if (Str8Match(s->all[i].id, box) && Way_Desk(s->way).size)
-            pass = pass_make(tab, c->number, side_session(tab->app, t.arena, k, s->all[i].session));
+            pass = pass_make(tab, c->number, side_session(tab, t.arena, k, s->all[i].session));
     if (!s->way || !Way_Write(s->way, box, c->number, kinds[kind], c->key, c->text, pass)) {
         pass_drop(tab, c->number);
         View_NotWritten(tab->view, c->number);

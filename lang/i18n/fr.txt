@@ -480,6 +480,8 @@ being taken back	reprise en cours
 no sign that it has this: was it started so that lopan can write to it?	aucun signe de réception : a-t-elle été lancée de façon que lopan puisse lui écrire ?
 on its way	en route
 not taken: its lopan-agent does not answer	non pris : son lopan-agent ne répond pas
+reached from another map	joignable depuis une autre carte
+written on another map	écrit sur une autre carte
 waits for the one before it	attend le précédent
 not sent: nobody says if it is busy	non envoyé : on ne sait pas si elle est occupée
 looks busy for %u min	semble occupée depuis %u min

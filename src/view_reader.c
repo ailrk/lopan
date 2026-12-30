@@ -115,7 +115,8 @@ void View_ReadersGone(View *v) {
     v->reader_line = 0;
     v->talk->chat.reads_of = 0; /* nor does what was written on that map let anybody read this one */
     for (u32 k = 0; k < v->talk->chat.wait_count; k++)
-        v->talk->chat.waits[k].reads = b_false;
+        if (v->talk->chat.waits[k].map == v->no)
+            v->talk->chat.waits[k].reads = b_false;
 }
 
 ReadMay View_ReaderMay(View *v, u64 word) {
@@ -144,6 +145,8 @@ internal void reads_end(View *v, u64 session) {
     for (u32 k = 0; k < v->talk->chat.wait_count; k++) {
         ChatMsg *m = &v->talk->chat.waits[k];
         ChatSession *s = chat_find(v, m->box, m->box_len);
+        if (m->map != v->no)
+            continue; /* (it was for another map, and is answered there) */
         if (!session || m->of == session || (s && s->hash == session))
             m->reads = b_false;
     }
@@ -195,9 +198,11 @@ ChatRead View_ChatMayRead(View *v) {
     return reads_refused(v, to->hash) ? ChatRead_MayNot : ChatRead_May;
 }
 
-/* the one written to: cleared, it is another, and the sentence has to stand anew */
+/* The one written to, and the map: cleared, it is another session, and with another map in front it is about that. The sentence has
+ * to stand anew each time */
 internal u64 chat_reads_whose(View *v) {
-    return (Str8Hash(Str8(v->talk->chat.to.id, v->talk->chat.to.id_len)) ^ v->talk->chat.to.hash) | 1;
+    u64 key[] = { Str8Hash(Str8(v->talk->chat.to.id, v->talk->chat.to.id_len)), v->talk->chat.to.hash, v->no };
+    return Str8Hash(Str8((u8 *)key, sizeof(key))) | 1;
 }
 
 /* Whoever draws the sentence says so with each frame: a leave that nobody could read is none. While it says that it may
@@ -310,6 +315,17 @@ internal f32 reader_button(View *v, f32 right, f32 y, String8 word, u32 answer) 
     return x;
 }
 
+/* The map an agent waits for: the one seen, else any other of the window, whose user is to hear of it all the same. The line names
+ * it. 0: there is none */
+internal View *reader_map(View *v) {
+    if (reader_asked(v) != NONE)
+        return v;
+    for (u32 k = 0; k < v->talk->map_count; k++)
+        if (reader_asked(v->talk->maps[k]) != NONE)
+            return v->talk->maps[k];
+    return 0;
+}
+
 /* What the line says, broken into lines no wider than `room`. Whole, however narrow the window: only the agent's own
  * reason is cut, and a very long place in its middle */
 typedef struct {
@@ -326,16 +342,16 @@ internal u32 reader_wrap(View *v, ReaderText *out, u32 count, u32 max, FontId fo
     return count;
 }
 
-internal u32 reader_text(View *v, Arena *arena, Reader *r, f32 room, ReaderText *out, u32 max) {
+internal u32 reader_text(View *v, Arena *arena, View *of, Reader *r, f32 room, ReaderText *out, u32 max) {
     f32 fs = U(v, 13);
     u32 n = 0;
     n = reader_wrap(v, out, n, max, Font_Sans,
                     Str8F(arena, TRF("%.*s wants to read this map:"), Str8Expand(reader_name(arena, r))), room,
                     v->pal.ink);
-    String8 place = middle_cut(v, arena, Font_Bold, fs, Str8(v->place, v->place_len), room * 2.5f);
+    String8 place = middle_cut(v, arena, Font_Bold, fs, Str8(of->place, of->place_len), room * 2.5f);
     n = reader_wrap(v, out, n, max, Font_Bold, place, room, v->pal.ink);
-    if (v->program_len) {
-        String8 program = middle_cut(v, arena, Font_Sans, fs, Str8(v->program, v->program_len), room * 1.5f);
+    if (of->program_len) {
+        String8 program = middle_cut(v, arena, Font_Sans, fs, Str8(of->program, of->program_len), room * 1.5f);
         n = reader_wrap(v, out, n, max, Font_Sans, Str8F(arena, TRF("opened with %.*s"), Str8Expand(program)), room,
                         v->pal.ink);
     }
@@ -353,14 +369,14 @@ internal u32 reader_text(View *v, Arena *arena, Reader *r, f32 room, ReaderText 
 /* The line: over all else, beside the search box while there is room. What it takes of the top is kept free of the
  * notes there (draw_note) */
 internal void draw_reader_line(View *v) {
-    u32 k = reader_asked(v);
-    if (k == NONE) {
+    View *of = reader_map(v);
+    if (!of) {
         v->reader_line = 0;
         v->reader_h = 0;
         return;
     }
     Gfx *g = v->g;
-    Reader *r = &v->readers[k];
+    Reader *r = &of->readers[reader_asked(of)];
     ArenaTemp t = ScratchGet(0, 0);
     f32 pad = U(v, 14), lh = U(v, 20), fs = U(v, 13), edge = U(v, 12), bh = U(v, 28);
     f32 left = v->panels_hidden ? edge : edge + search_w(v) + edge;
@@ -374,14 +390,15 @@ internal void draw_reader_line(View *v) {
     b32 beside = w >= U(v, 560); /* else they stand under the text */
     f32 room = w - pad * 2 - (beside ? buttons + pad : 0);
     ReaderText lines[40];
-    u32 count = reader_text(v, t.arena, r, room, lines, ArrayCount(lines));
+    u32 count = reader_text(v, t.arena, of, r, room, lines, ArrayCount(lines));
     f32 h = pad * 2 + lh * count - U(v, 4) + (beside ? 0 : bh + U(v, 10));
 
-    /* another line, or the same elsewhere: it has to stand still anew */
-    u64 at[] = { r->word, (u64)(i64)x, (u64)(i64)y, (u64)(i64)w, (u64)(i64)h, (u64)(i64)v->W };
+    /* another line, the same about another map, or elsewhere in the window: it has to stand still anew */
+    u64 at[] = { of->no, r->word, (u64)(i64)x, (u64)(i64)y, (u64)(i64)w, (u64)(i64)h, (u64)(i64)v->W };
     u64 line = Str8Hash(Str8((u8 *)at, sizeof(at))) | 1;
     if (v->reader_line != line) {
         v->reader_line = line;
+        v->reader_of = of->no;
         v->reader_since = v->now;
     }
     v->reader_h = h + U(v, 8);
@@ -443,12 +460,14 @@ internal b32 reader_press(View *v, Hot *h) {
     if (!h)
         return b_false;
     if (h->kind == Hot_ReaderAnswer) {
-        u32 k = reader_asked(v);
-        if (k != NONE && reader_still(v)) {
-            v->readers[k].may = (ReadMay)h->arg;
-            v->readers[k].no_since = v->now;
+        /* (the one that the line stood for: another would not have stood still yet) */
+        View *of = reader_map(v);
+        if (of && of->no == v->reader_of && reader_still(v)) {
+            Reader *r = &of->readers[reader_asked(of)];
+            r->may = (ReadMay)h->arg;
+            r->no_since = v->now;
             if (h->arg == Read_No)
-                reads_end(v, v->readers[k].of);
+                reads_end(of, r->of);
         }
         return b_true;
     }

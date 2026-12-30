@@ -80,10 +80,15 @@ typedef struct {
 
 typedef struct App App;
 
+#define TABS_MOST VIEW_MAPS_MOST
+
 /* One map and all that belongs to it. (The editor has tabs of its own: hence the name.) The worker reads what the job under way
  * was given, and of this only what is said to be its */
 typedef struct {
     App *app;
+    MapNo no;     /* 0: nothing is in this slot */
+    b32 closing;  /* it is closed for the user, and something is still being done for it (tabs_closing) */
+    u64 end_ms;   /* since when it is to end, or the program */
     Arena *arena; /* goes with it */
     View *view;
     Project *proj;
@@ -107,7 +112,17 @@ typedef struct {
     u8 refused_place[1100],
         refused_why[600]; /* what could not be opened from the start screen, and why: until the next is */
     u32 refused_place_len, refused_why_len;
-    f32 refused_y; /* where that begins: a row under it can't be clicked */
+    f32 refused_y;      /* where that begins: a row under it can't be clicked */
+    AgentSide sides[2]; /* the agents it hears of, here and there (app_agents.c) */
+    AgentWake *wakes;   /* its two of App.wakes */
+    u64 next_sessions;  /* when the list of the sessions is shown anew: it says for how long one is busy */
+    u64 next_start;     /* when to look what there is of agents, for who begins with one */
+    enum {
+        Connecting_No,
+        Connecting_Runs, /* `lopan-agent setup claude` runs */
+        Connecting_Looks /* it has ended: is Claude Code connected now? */
+    } connecting;
+    i32 connect_exit;
     /* agents' questions for this map (app_reader.c) */
     b32 desk_wanted; /* by a script */
     AskWaits asks[32];
@@ -149,9 +164,13 @@ struct App {
     SDL_Window *window;
     SDL_Renderer *renderer;
     Gfx *gfx;
-    MapTab *tab;       /* the map in front: what is typed and clicked goes to it. Never 0, also with no project open */
-    char *copied;      /* a script has no clipboard: what would have gone there */
-    SDL_Rect caret_at; /* as the system was told last */
+    MapTab slots[TABS_MOST]; /* the maps (app_tabs.c), */
+    u64 tabs_made;
+    MapTab *tabs[TABS_MOST]; /* and in the order they are shown */
+    u32 tab_count;           /* at least one, also with no project open */
+    MapTab *tab;             /* the one in front: what is typed and clicked goes to it */
+    char *copied;            /* a script has no clipboard: what would have gone there */
+    SDL_Rect caret_at;       /* as the system was told last */
     int caret_in;
     b32 dirty;              /* the picture is not what is on the screen: draw */
     SDL_Cursor *cursors[8]; /* as View_Cursor counts them */
@@ -163,24 +182,15 @@ struct App {
     u32 recent_count;
     f32 density; /* pixels per window unit */
     b32 scripted, quit, dark, fullscreen;
-    u64 quit_ms;        /* since when it is quitting */
-    SDL_Keymod mods;    /* Shift, Ctrl and the like, as they were at the event being handled (mods_follow) */
-    f64 clock;          /* scripted: the time we pretend it is */
-    b32 goes_on;        /* a script's window that goes on beside its jobs, as one without a script (`worker window`) */
-    u64 window_number;  /* its own, for what is written to a session */
-    AgentSide sides[2]; /* the agents, here and there (app_agents.c) */
-    AgentWake wakes[2];
-    Arena *news_arena; /* what came last */
-    u64 next_sessions; /* when the list of the sessions is shown anew: it says for how long one is busy */
-    b32 older_too;     /* a script wants those of an older lopan in it */
-    u64 next_start;    /* when to look what there is of agents, for who begins with one */
-    enum {
-        Connecting_No,
-        Connecting_Runs, /* `lopan-agent setup claude` runs */
-        Connecting_Looks /* it has ended: is Claude Code connected now? */
-    } connecting;
-    i32 connect_exit;
-    char *pending_dir; /* picked in the folder dialog, to open on the main thread; 0: there was no dialog */
+    SDL_Keymod mods;   /* Shift, Ctrl and the like, as they were at the event being handled (mods_follow) */
+    f64 clock;         /* scripted: the time we pretend it is */
+    b32 goes_on;       /* a script's window that goes on beside its jobs, as one without a script (`worker window`) */
+    u64 window_number; /* its own, for what is written to a session */
+    AgentWake wakes[TABS_MOST][2]; /* (the threads stay: they serve the next map in that slot) */
+    Arena *news_arena;             /* what came last */
+    b32 older_too;                 /* a script wants the sessions of an older lopan in the list */
+    MapNo dialog_for;              /* the map the folder dialog was opened from */
+    char *pending_dir;             /* picked in the folder dialog, to open on the main thread; 0: there was no dialog */
     SDL_AtomicInt has_pending;
     SDL_AtomicInt closing; /* projects that are being closed, each on a thread of its own (proj_let_go) */
     f32 mx, my;
@@ -507,6 +517,7 @@ internal Index *build_index(MapTab *tab, Project *p, Layers *layers, b32 first, 
 }
 
 internal void draw_start(MapTab *tab);
+internal void window_title(App *a);
 internal char const *grain_said(MapTab *tab, String8 grain);
 internal void show_cursor(App *a);
 internal void settings_apply(App *a, b32 theme_too);
@@ -516,10 +527,11 @@ internal void pins_show(MapTab *tab, String8 pins);
 
 #include "app_grains.c"
 internal void agents_open(MapTab *tab); /* app_agents.c */
-internal void agents_again(App *a);
+internal void agents_again(MapTab *tab);
 internal void agents_step(MapTab *tab);
+internal void agents_front(MapTab *tab);
 internal b32 agent_shows(MapTab *tab, InboxMsg const *m);
-internal String8 side_session(App *a, Arena *arena, u32 side, String8 session);
+internal String8 side_session(MapTab *tab, Arena *arena, u32 side, String8 session);
 internal void halts_apply(MapTab *tab);
 #include "app_work.c"
 #include "app_reader.c"
@@ -539,8 +551,8 @@ internal void close_project(MapTab *tab) {
     tab->layer_awaited = Str8(0, 0);
     agents_close(tab);
     tab->undo_count = tab->redo_count = 0;
-    if (tab->app->window)
-        SDL_SetWindowTitle(tab->app->window, "lopan");
+    if (tab->app->tab == tab)
+        window_title(tab->app);
     if (!tab->app->scripted && tab->app->cursors[0]) {
         SDL_SetCursor(tab->app->cursors[0]);
         tab->app->cursor = 0;
@@ -578,6 +590,40 @@ internal void halts_apply(MapTab *tab) {
                                                                  : Halt_Yes);
 }
 
+/* as they are, to one map; ui: how large all is */
+internal void settings_to(MapTab *tab, f32 ui) {
+    ArenaTemp t = ScratchGet(0, 0);
+    String8 follow = Settings_Get("follow");
+    View_SetDark(tab->view, tab->app->dark);
+    View_SetScale(tab->view, ui);
+    if (follow.size)
+        View_SetFollow(tab->view, Str8Match(follow, Str8Lit("on")));
+    View_SetFolded(tab->view, Str8Match(Settings_Get("panel"), Str8Lit("folded")));
+    View_SetInfoFolded(tab->view,
+                       !Str8Match(Settings_Get("info"), Str8Lit("open"))); /* folded unless the lists were opened */
+    View_SetStatsFolded(tab->view,
+                        !Str8Match(Settings_Get("stats"), Str8Lit("open"))); /* folded unless the card was opened */
+    View_SetFeedFolded(tab->view, Str8Match(Settings_Get("log"), Str8Lit("folded")));
+    View_SetStartAway(tab->view, Str8Match(Settings_Get("agent-card"), Str8Lit("away")));
+    View_SetPanelsHidden(tab->view, Str8Match(Settings_Get("panels"), Str8Lit("hidden")));
+    View_SetTilted(tab->view, Str8Match(Settings_Get("view"), Str8Lit("3d")));
+    /* a left drag pans; on code it picks text when the settings say `left select` */
+    View_SetLeftPans(tab->view, !Str8Match(Settings_Get("left"), Str8Lit("select")));
+    /* how long lines are drawn: as the boxes are laid out. Before a project is
+     * open; after, a change lays the map out again and the view follows then */
+    if (!tab->proj)
+        View_SetLines(tab->view, Lines_Parse(Settings_Get("lines")));
+    {
+        String8 sp = Settings_Get("split");
+        View_SetSplit(tab->view, sp.size ? (f32)strtod((char *)Str8CStr(t.arena, sp), 0) : 0.45f);
+    }
+    {
+        String8 mm = Settings_Get("minimap");
+        View_SetMiniSize(tab->view, Str8Match(mm, Str8Lit("big")) ? 1 : Str8Match(mm, Str8Lit("off")) ? 2 : 0);
+    }
+    ScratchRelease(t);
+}
+
 internal void settings_apply(App *a, b32 theme_too) {
     String8 theme = Settings_Get("theme"), scale = Settings_Get("scale"), follow = Settings_Get("follow");
     if (theme_too) {
@@ -585,37 +631,12 @@ internal void settings_apply(App *a, b32 theme_too) {
                   : Str8Match(theme, Str8Lit("light"))
                       ? b_false
                       : (!a->scripted && SDL_GetSystemTheme() == SDL_SYSTEM_THEME_DARK);
-        View_SetDark(a->tab->view, a->dark);
     }
     f64 k = scale.size ? strtod((char *)Str8CStr(a->arena, scale), 0) : 1;
     if (k < 0.5 || k > 4)
         k = 1;
-    View_SetScale(a->tab->view, base_scale(a) * (f32)k);
-    if (follow.size)
-        View_SetFollow(a->tab->view, Str8Match(follow, Str8Lit("on")));
-    View_SetFolded(a->tab->view, Str8Match(Settings_Get("panel"), Str8Lit("folded")));
-    View_SetInfoFolded(a->tab->view,
-                       !Str8Match(Settings_Get("info"), Str8Lit("open"))); /* folded unless the lists were opened */
-    View_SetStatsFolded(a->tab->view,
-                        !Str8Match(Settings_Get("stats"), Str8Lit("open"))); /* folded unless the card was opened */
-    View_SetFeedFolded(a->tab->view, Str8Match(Settings_Get("log"), Str8Lit("folded")));
-    View_SetStartAway(a->tab->view, Str8Match(Settings_Get("agent-card"), Str8Lit("away")));
-    View_SetPanelsHidden(a->tab->view, Str8Match(Settings_Get("panels"), Str8Lit("hidden")));
-    View_SetTilted(a->tab->view, Str8Match(Settings_Get("view"), Str8Lit("3d")));
-    /* a left drag pans; on code it picks text when the settings say `left select` */
-    View_SetLeftPans(a->tab->view, !Str8Match(Settings_Get("left"), Str8Lit("select")));
-    /* how long lines are drawn: as the boxes are laid out. Before a project is
-     * open; after, a change lays the map out again and the view follows then */
-    if (!a->tab->proj)
-        View_SetLines(a->tab->view, Lines_Parse(Settings_Get("lines")));
-    {
-        String8 sp = Settings_Get("split");
-        View_SetSplit(a->tab->view, sp.size ? (f32)strtod((char *)Str8CStr(a->arena, sp), 0) : 0.45f);
-    }
-    {
-        String8 mm = Settings_Get("minimap");
-        View_SetMiniSize(a->tab->view, Str8Match(mm, Str8Lit("big")) ? 1 : Str8Match(mm, Str8Lit("off")) ? 2 : 0);
-    }
+    for (u32 i = 0; i < a->tab_count; i++)
+        settings_to(a->tabs[i], base_scale(a) * (f32)k);
     Arena *arena = a->arena;
     /* the language by its own name; none set: the system's, and which that is */
     String8 language = { 0 };
@@ -661,10 +682,22 @@ internal void settings_apply(App *a, b32 theme_too) {
         { Str8Lit("pause"), Str8Match(Settings_Get("pause"), Str8Lit("program")) ? Str8Lit("program") : Str8Lit("view"),
           TR("space stops the view, or the program too"), b_false }, /* (the last: only where it can be) */
     };
-    b32 can_halt = (Proj_Source(a->tab->proj) & Source_Halts) != 0;
-    View_Settings(a->tab->view, rows, ArrayCount(rows) - !can_halt);
-    halts_apply(a->tab);
+    for (u32 i = 0; i < a->tab_count; i++) {
+        MapTab *tab = a->tabs[i];
+        b32 can_halt = (Proj_Source(tab->proj) & Source_Halts) != 0;
+        View_Settings(tab->view, rows, ArrayCount(rows) - !can_halt);
+        halts_apply(tab);
+    }
 }
+
+/* The editor as it was left, for a map that comes into the window: from then on that knows better than the file, which may not take
+ * what is drawn */
+internal void editor_as_set(MapTab *tab) {
+    View_SetEditorLayout(tab->view, Settings_Get("editor-place"), Settings_Get("editor-size"),
+                         Settings_Get("editor-split"), Settings_Get("editor-panel"));
+}
+
+#include "app_tabs.c"
 
 internal void setting_change(App *a, String8 key, b32 typed, String8 text) {
     char name[32];
@@ -723,8 +756,9 @@ internal void setting_change(App *a, String8 key, b32 typed, String8 text) {
     settings_apply(a, Str8Match(key, Str8Lit("theme")));
     if (Str8Match(key, Str8Lit("grain")))
         View_Toast(a->tab->view, TR("applies to new projects  \xc2\xb7  g for this one"), app_now(a));
-    if (Str8Match(key, Str8Lit("lines")) && a->tab->proj)
-        arrange(a->tab, b_false); /* the boxes take the new width or height */
+    for (u32 i = 0; i < a->tab_count && Str8Match(key, Str8Lit("lines")); i++)
+        if (a->tabs[i]->proj)
+            arrange(a->tabs[i], b_false); /* the boxes take the new width or height */
     if (Str8Match(key, Str8Lit("cache")) || Str8Match(key, Str8Lit("state")))
         View_Toast(a->tab->view, TR("used from now on"), app_now(a));
 }
@@ -822,10 +856,18 @@ internal void SDLCALL folder_picked(void *userdata, const char *const *list, int
     SDL_PushEvent(&wake);
 }
 
+internal void folder_ask(MapTab *tab) {
+    tab->app->dialog_for = tab->no;
+    SDL_ShowOpenFolderDialog(folder_picked, tab->app, tab->app->window, 0, false);
+}
+
 internal void folder_take(App *a) {
     if (!SDL_GetAtomicInt(&a->has_pending) || a->tab->job)
         return;
     SDL_SetAtomicInt(&a->has_pending, 0);
+    MapTab *tab = tab_of(a, a->dialog_for);
+    if (!tab)
+        tab = a->tab; /* (the one it was opened from is closed) */
 #if defined(_WIN32) || defined(__APPLE__)
     String8 none = TR("The folder dialog did not open. `lopan DIR` in a terminal opens a folder.");
 #else
@@ -833,9 +875,9 @@ internal void folder_take(App *a) {
         TR("No folder dialog here: it needs xdg-desktop-portal or zenity. `lopan DIR` in a terminal opens a folder.");
 #endif
     if (a->pending_dir)
-        open_project(a->tab, Str8C(a->pending_dir));
+        open_project(tab, Str8C(a->pending_dir));
     else
-        open_refused(a->tab, Str8(0, 0), none);
+        open_refused(tab, Str8(0, 0), none);
     SDL_free(a->pending_dir);
     a->pending_dir = 0;
     a->dirty = b_true;
@@ -1060,8 +1102,8 @@ internal void run_commands(MapTab *tab) {
             tab->app->quit = b_true;
             break;
         case VCmd_CloseProject:
-            close_project(tab);
-            return; /* nothing after it has a project to act on */
+            tab_close(tab);
+            return; /* nothing after it has a project to act on, and the map itself may be gone */
         case VCmd_Edit:
             open_editor(tab, c.path, c.line);
             break;
@@ -1088,7 +1130,7 @@ internal void run_commands(MapTab *tab) {
         } break;
         case VCmd_OpenProject:
             if (!tab->app->scripted)
-                SDL_ShowOpenFolderDialog(folder_picked, tab->app, tab->app->window, 0, false);
+                folder_ask(tab);
             break;
         case VCmd_Fullscreen:
             tab->app->fullscreen = !tab->app->fullscreen;
@@ -1115,6 +1157,11 @@ internal void run_commands(MapTab *tab) {
         case VCmd_Connect:
             connect_begin(tab);
             break;
+        case VCmd_ShowMap: {
+            MapTab *other = tab_of(tab->app, (MapNo)c.number);
+            if (other)
+                tab_show(other);
+        } break;
         case VCmd_NoRead:
             pass_end(tab, c.number);
             break;
@@ -1532,7 +1579,7 @@ internal void handle_key(App *a, SDL_KeyboardEvent *k) {
     }
     /* the start screen */
     if (key == 'o' && (mods & VMod_Ctrl))
-        SDL_ShowOpenFolderDialog(folder_picked, a, a->window, 0, false);
+        folder_ask(a->tab);
     if (key == 'q' && (mods & VMod_Ctrl))
         a->quit = b_true;
 }
@@ -1715,17 +1762,6 @@ internal b32 sdl_failed(void) {
     return b_false;
 }
 
-/* a map's place in the window, with no project in it yet */
-internal MapTab *tab_make(App *a) {
-    Arena *arena = ArenaAlloc(GB(1));
-    MapTab *tab = PushStruct(arena, MapTab);
-    tab->app = a;
-    tab->arena = arena;
-    tab->view = View_Make();
-    tab->groups = OutMake();
-    return tab;
-}
-
 /* SDL, the window, its renderer and fonts, and the first map's place. A script's window
  * is hidden, on SDL's dummy driver, drawn by the software renderer */
 internal b32 window_open(App *a, int width, int height) {
@@ -1764,7 +1800,7 @@ internal b32 window_open(App *a, int width, int height) {
         return b_false;
     }
     GfxSdl_SetFallbackFinder(a->gfx, find_fallbacks);
-    a->tab = tab_make(a);
+    a->tab = tab_add(a);
     a->density = a->scripted ? 1 : SDL_GetWindowPixelDensity(a->window);
     if (a->density <= 0)
         a->density = 1;
@@ -1791,30 +1827,29 @@ internal b32 wait_event(App *a, SDL_Event *e) {
     if (app_moving(a) || a->dirty)
         return SDL_PollEvent(e);
     u64 now = OS_NowMs();
-    i64 wait = a->tab->proj ? (i64)a->tab->next_refresh - (i64)now : 1000;
-    if (a->tab->job)
-        wait = 1000; /* no look before it is done, and then it wakes this */
+    i64 wait = 1000;
+    for (u32 i = 0; i < a->tab_count; i++) {
+        MapTab *tab = a->tabs[i];
+        if (tab->proj && !tab->job) /* (with a job no look before it is done, and then it wakes this) */
+            wait = Min(wait, (i64)tab->next_refresh - (i64)now);
+        if (tab->proj)
+            wait = Min(wait, agents_wake(tab));
+    }
     f64 change = a->tab->proj ? View_NextChange(a->tab->view, app_now(a)) : -1;
     if (change >= 0 && change * 1000 < wait)
         wait = (i64)(change * 1000) + 1;
     i64 press = a->tab->proj ? long_press(a) : -1;
     if (press >= 0 && press < wait)
         wait = press + 1;
-    if (a->tab->proj)
-        wait = Min(wait, agents_wake(a));
     b32 got = SDL_WaitEventTimeout(e, (i32)Clamp(1, wait, 1000));
     if (change >= 0 && OS_NowMs() >= now + (u64)(change * 1000))
         a->dirty = b_true;
     return got;
 }
 
-/* between frames: jobs done, a folder picked, what the view asked, the inbox, the disk */
-internal void app_work(App *a) {
-    MapTab *tab = a->tab;
-    if (tab->proj)
-        long_press(a);
+/* what one map is at between two frames, whether it is in front or not */
+internal void tab_work(MapTab *tab) {
     job_poll(tab);
-    folder_take(a);
     view_step(tab);
     if (!tab->proj)
         return;
@@ -1825,6 +1860,20 @@ internal void app_work(App *a) {
         tab->next_refresh = OS_NowMs() + REFRESH_MS;
         refresh(tab); /* on the worker, if the watch says anything changed */
     }
+}
+
+/* between frames: jobs done, a folder picked, what the views asked, the inboxes, the disk */
+internal void app_work(App *a) {
+    if (a->tab->proj)
+        long_press(a);
+    tabs_closing(a);
+    folder_take(a);
+    MapTab *tabs[TABS_MOST]; /* (one may close meanwhile) */
+    u32 count = a->tab_count;
+    MemCopy(tabs, a->tabs, sizeof(tabs));
+    for (u32 i = 0; i < count; i++)
+        if (tabs[i]->no && !tabs[i]->closing)
+            tab_work(tabs[i]);
 }
 
 /* an input method (Chinese, Japanese) opens at the cursor of what is typed into */
@@ -1856,22 +1905,43 @@ internal void app_frame(App *a) {
     fetch_wanted(a->tab); /* what that frame lacked: drawn again when it comes */
 }
 
-/* the window is to be closed: what is under way is waited for, or let go of (job_let_go). It stays alive meanwhile */
+/* The window is to be closed: what is under way for its maps is waited for, or let go of (job_let_go). It stays alive meanwhile */
 internal void jobs_end(App *a) {
-    jobs_drop(a->tab, b_true);
-    while (a->tab->job) {
+    b32 busy = b_true;
+    for (u32 slot = 0; slot < TABS_MOST; slot++)
+        if (a->slots[slot].no)
+            jobs_drop(&a->slots[slot], b_true);
+    while (busy) {
+        busy = b_false;
+        for (u32 slot = 0; slot < TABS_MOST; slot++) {
+            MapTab *tab = &a->slots[slot];
+            if (!tab->no || !tab->job)
+                continue;
+            job_let_go(tab);
+            job_poll(tab);
+            busy |= tab->job != 0;
+        }
         SDL_Event e;
-        if (SDL_WaitEventTimeout(&e, 10))
+        if (busy && SDL_WaitEventTimeout(&e, 10))
             do
                 handle_window(a, &e);
             while (SDL_PollEvent(&e));
-        job_let_go(a->tab);
-        job_poll(a->tab);
         if (card_due(a->tab)) {
             a->dirty = b_true;
             app_frame(a);
         }
     }
+}
+
+/* every map closed, with what serves it: all of them are told to end, and then waited for */
+internal void tabs_end(App *a) {
+    for (u32 slot = 0; slot < TABS_MOST; slot++)
+        if (a->slots[slot].no)
+            tab_free(&a->slots[slot]);
+    a->tab_count = 0;
+    a->tab = 0;
+    while (SDL_GetAtomicInt(&a->closing))
+        SDL_Delay(5);
 }
 
 internal void app_loop(App *a) {
@@ -1891,11 +1961,7 @@ internal void app_loop(App *a) {
         app_frame(a);
     }
     jobs_end(a);
-    worker_stop(a->tab);
     SDL_HideWindow(a->window); /* (what it started may take a moment to end) */
-    agents_close(a->tab);
-    while (SDL_GetAtomicInt(&a->closing))
-        SDL_Delay(5);
 }
 
 int main(int argc, char **argv) {
@@ -1909,9 +1975,9 @@ int main(int argc, char **argv) {
     if (status)
         return status < 0 ? 0 : status;
 
-    App app = { 0 };
-    App *a = &app;
-    a->arena = ArenaAlloc(GB(1));
+    Arena *arena = ArenaAlloc(GB(1));
+    App *a = PushStruct(arena, App);
+    a->arena = arena;
     Settings_Load();
     Tr_Load(Settings_Get("language"));
     a->grain_said = args.grain;
@@ -1919,9 +1985,7 @@ int main(int argc, char **argv) {
     if (!window_open(a, args.width, args.height))
         return 1;
     settings_apply(a, b_true);
-    /* at the start only: from then on the window knows better than the file, which may not take what is drawn */
-    View_SetEditorLayout(a->tab->view, Settings_Get("editor-place"), Settings_Get("editor-size"),
-                         Settings_Get("editor-split"), Settings_Get("editor-panel"));
+    editor_as_set(a->tab);
     if (args.theme >= 0) { /* --dark and --light say it for this run */
         a->dark = args.theme;
         View_SetDark(a->tab->view, a->dark);
@@ -1938,12 +2002,11 @@ int main(int argc, char **argv) {
             return 2;
         }
         status = script_run(a, args.script) ? 1 : 0;
-        worker_stop(a->tab);
-        agents_close(a->tab);
+        a->quit = b_true;
+        jobs_end(a);
     } else
         app_loop(a);
-    if (a->tab->proj)
-        Proj_Close(a->tab->proj); /* a remote's connection ends with quit */
+    tabs_end(a); /* (a remote's connection ends with quit) */
     SDL_Quit();
     return status;
 }

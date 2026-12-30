@@ -26,7 +26,7 @@ all() {
     # what a place is: what lopan makes itself, and what the languages report (lopan-code's lang/*.scm)
     printf '%s\n' dir file group text
     grep -ohE '@def\.[a-z]+' "$theirs"/lang/*.scm | sed 's/^@def\.//' | sort -u
-    grep -ohE 'busy_stage\(a, "[^"]*"\)' src/*.c | sed -E 's/.*"(.*)".*/\1/'
+    grep -ohE 'busy_stage\((a|tab), "[^"]*"\)' src/*.c | sed -E 's/.*"(.*)".*/\1/'
     # the layers: names, what each is, the words at its two ends
     grep -hvE '^(#|$)' "$theirs/lang/layers" lang/layers | awk '{print $1}'
     grep -hvE '^(#|$)' "$theirs/lang/layers" lang/layers | grep -oE '"[^"]*"' | sed 's/"//g'

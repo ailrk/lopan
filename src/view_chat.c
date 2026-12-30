@@ -29,7 +29,7 @@ internal b32 chat_on(View *v) {
 
 /* is there somebody who would get what is written? */
 internal b32 chat_writes(View *v) {
-    return chat_on(v) && !v->talk->chat.ended;
+    return chat_on(v) && !v->talk->chat.ended && !v->talk->chat.elsewhere;
 }
 
 /* is there anything of it to be seen: a session to write to, or one that could be? */
@@ -40,6 +40,25 @@ internal b32 chat_any(View *v) {
 
 internal b32 log_shown(View *v) {
     return v->follow || chat_on(v) || v->talk->chat.menu;
+}
+
+internal void chat_wait_drop(View *v, u32 k);
+
+/* That map is closed. What lies in a mailbox waits there on, and stands here again once the map is opened; what could not be
+ * sent stays, to be taken back into the line */
+internal void chat_map_goes(View *v) {
+    Chat *c = &v->talk->chat;
+    for (u32 k = c->wait_count; k-- > 0;)
+        if (c->waits[k].map == v->no && !c->waits[k].failed)
+            chat_wait_drop(v, k);
+}
+
+String8 View_ChatTo(View *v) {
+    return Str8(v->talk->chat.to.id, v->talk->chat.to.id_len);
+}
+
+void View_SetElsewhere(View *v, b32 elsewhere) {
+    v->talk->chat.elsewhere = elsewhere;
 }
 
 internal void chat_clear(View *v) {
@@ -76,6 +95,8 @@ internal b32 chat_wait_shown(View *v, u32 k);
 
 /* another session's words, while one is written to */
 internal b32 chat_hides(View *v, LogEntry const *e) {
+    if (e->kind == Log_Change && e->map != v->no)
+        return b_true; /* what changed is shown of the map that is seen */
     if (log_waits(e->no) && chat_wait_of(v, e) != NONE)
         return chat_on(v) && !chat_wait_shown(v, chat_wait_of(v, e));
     return chat_on(v) && e->kind != Log_Change && e->session && e->session != v->talk->chat.to.hash;
@@ -217,8 +238,14 @@ internal String8 middle_cut(View *v, Arena *arena, FontId font, f32 size, String
 
 /* line: as VCmd_Write has it */
 internal void chat_give(View *v, ChatMsg *m, u32 line) {
-    ViewCmd *c = command(v, VCmd_Write, Str8(m->box, m->box_len), line, Str8(m->text, m->text_len));
-    c->key = Str8Copy(v->cmd_arena, Str8(m->place, m->place_len));
+    View *of = map_of(v, m->map);
+    if (!of) { /* (that map is closed, and with it its way to the session) */
+        m->sent = b_false;
+        m->failed = b_true;
+        return;
+    }
+    ViewCmd *c = command(of, VCmd_Write, Str8(m->box, m->box_len), line, Str8(m->text, m->text_len));
+    c->key = Str8Copy(of->cmd_arena, Str8(m->place, m->place_len));
     c->number = m->number;
     c->may_read = m->reads;
     m->sent = b_true;
@@ -363,7 +390,7 @@ b32 View_SetSessions(View *v, AgentSession const *all, u32 count, u32 left_out, 
     ScratchRelease(t);
     if (chat_on(v)) {
         ChatSession *to = chat_find(v, c->to.id, c->to.id_len);
-        c->ended = !to;
+        c->ended = !to && !c->elsewhere;
         if (to)
             c->to = *to;
     }
@@ -403,6 +430,7 @@ internal b32 chat_keep(View *v, WayWait const *w, f64 now) {
     ChatMsg *m = &c->waits[c->wait_count++];
     MemZero(m, sizeof(*m));
     m->number = w->number;
+    m->map = v->no;
     m->box_len = (u32)w->session.size;
     MemCopy(m->box, w->session.str, m->box_len);
     m->text_len = (u32)w->text.size;
@@ -428,7 +456,8 @@ b32 View_SetWaiting(View *v, String8 machine, WayWait const *waits, u32 count, f
         b32 there = m->box_len > 12, listed = b_false;
         for (u32 i = 0; i < count; i++)
             listed |= waits[i].number == m->number;
-        if (!m->kept || m->got || listed || there != (machine.size != 0) || !chat_find(v, m->box, m->box_len))
+        if (m->map != v->no || !m->kept || m->got || listed || there != (machine.size != 0) ||
+            !chat_find(v, m->box, m->box_len))
             continue;
         chat_wait_drop(v, k);
         other = b_true;
@@ -452,6 +481,7 @@ internal b32 chat_words_back(View *v, ChatMsg const *m) {
     } else {
         c->place_len = m->place_len; /* and what they were about */
         MemCopy(c->place, m->place, m->place_len);
+        c->place_map = m->map;
         c->no_place = 0;
     }
     MemCopy(c->text, m->text, m->text_len);
@@ -517,7 +547,7 @@ internal String8 chat_about(View *v) {
     Chat *c = &v->talk->chat;
     String8 id = { 0 };
     if (c->text_len)
-        id = Str8(c->place, c->place_len);
+        id = c->place_map == v->no ? Str8(c->place, c->place_len) : Str8(0, 0);
     else if (v->sel.at != NONE && N(v, v->sel.at)->parent != NONE)
         id = N(v, v->sel.at)->id;
     return id.size && Str8Hash(id) == c->no_place ? Str8(0, 0) : id;
@@ -529,6 +559,7 @@ internal void chat_place_settle(View *v) {
     String8 id = v->sel.at != NONE && N(v, v->sel.at)->parent != NONE ? N(v, v->sel.at)->id : Str8(0, 0);
     c->place_len = id.size <= sizeof(c->place) ? (u32)id.size : 0;
     MemCopy(c->place, id.str, c->place_len);
+    c->place_map = v->no;
 }
 
 internal void chat_line_leave(View *v) {
@@ -548,14 +579,14 @@ internal void chat_begin(View *v) {
     if (v->panels_hidden)
         panels_toggle(v);
     v->talk->log.folded = b_false;
-    if (chat_on(v) && !c->ended) {
+    if (chat_writes(v)) {
         chat_line_take(v);
         return;
     }
     b32 asked = v->talk->start.asked;
     v->talk->start.asked = b_true;
     start_choose(v);
-    if (chat_on(v) && !c->ended)
+    if (chat_writes(v))
         return; /* there is but one here */
     v->talk->start.asked = asked;
     if (start_ask(v))
@@ -568,7 +599,7 @@ internal void chat_begin(View *v) {
 internal void chat_attach(View *v, u32 k) {
     Chat *c = &v->talk->chat;
     c->menu = b_false;
-    c->ended = b_false;
+    c->ended = c->elsewhere = b_false;
     log_reads(v, c->to.hash, k < c->count ? c->all[k].hash : 0);
     if (k >= c->count) {
         MemZero(&c->to, sizeof(c->to));
@@ -585,7 +616,7 @@ internal void chat_send(View *v) {
     String8 text = Str8Trim(Str8(c->text, c->text_len));
     if (!text.size)
         return;
-    if (!chat_on(v) || c->ended) {
+    if (!chat_writes(v)) {
         c->menu = b_true;
         c->menu_at = 0;
         return; /* the words stay in the line */
@@ -598,6 +629,7 @@ internal void chat_send(View *v) {
     MemZero(m, sizeof(*m));
     c->last_number = Max(c->last_number + CHAT_WINDOW_DIGITS, c->next_number);
     m->number = c->last_number;
+    m->map = v->no;
     m->box_len = c->to.id_len;
     MemCopy(m->box, c->to.id, m->box_len);
     m->text_len = (u32)text.size;
@@ -755,6 +787,8 @@ internal String8 chat_does_said(View *v, Arena *arena, ChatSession const *s, b32
     u64 min = since && v->talk->chat.unix_now > s->since ? (v->talk->chat.unix_now - s->since) / 60 : 0;
     if (ended)
         return TR("ended");
+    if (v->talk->chat.elsewhere && s == &v->talk->chat.to)
+        return TR("reached from another map");
     if (s->away)
         return TR("no connection");
     if (s->does == Chat_Asks)
@@ -910,6 +944,8 @@ internal String8 chat_wait_said(View *v, Arena *arena, u32 k, b32 *may, b32 *bad
     ChatSession *s = chat_find(v, m->box, m->box_len);
     *may = *bad = b_false;
     b32 long_ago = chat_silent(v, m) > CHAT_SIGN_SECONDS && !v->paused;
+    if (!s && m->map != v->no && !m->failed)
+        return TR("written on another map"); /* (whose sessions are not in the list of this one) */
     if (!s) {
         *bad = b_true;
         return m->got ? TR("its session ended, and gave no sign that it has this")

@@ -227,6 +227,8 @@ internal void draw_working(MapTab *tab) {
  * project, is not even taken from it then (needs_project) */
 
 internal void job_begin(MapTab *tab, Job *j);
+internal void open_work(MapTab *tab, Job *j);
+internal void open_unwanted(MapTab *tab, Job *j);
 
 /* those that wait, let go of; `all`: also what any map would do for */
 internal void jobs_drop(MapTab *tab, b32 all) {
@@ -248,7 +250,10 @@ internal void job_finish(MapTab *tab) {
     Job *j = tab->job;
     tab->job = 0;
     View_SetBusy(tab->view, b_false);
-    j->done(tab, j);
+    if (tab->closing && j->work == open_work)
+        open_unwanted(tab, j);
+    else
+        j->done(tab, j);
     /* (a frame drawn meanwhile did without the texts that are not here yet: file_text, fetch_wanted) */
     if (!j->quiet || tab->drew_at_work)
         tab->app->dirty = b_true;
@@ -265,16 +270,16 @@ internal void job_finish(MapTab *tab) {
 
 #define QUIT_EDIT_MS 10000
 
-/* Quitting: a source that went quiet is not waited for. But an edit is, while it is written: for good if a lopan of ours writes it
+/* Quitting, or its map is closed: a source that went quiet is not waited for. But an edit is, while it is written: for good if a lopan of ours writes it
  * here, else for a while */
 internal void job_let_go(MapTab *tab) {
-    if (!tab->app->quit_ms)
-        tab->app->quit_ms = OS_NowMs();
+    if (!tab->end_ms)
+        tab->end_ms = OS_NowMs();
     if (!tab->job || tab->job->let_go)
         return;
     Project *p = __atomic_load_n(&tab->job->proj, __ATOMIC_ACQUIRE);
     b32 edits = tab->job->undo.arena != 0;
-    if (edits && (Proj_WrittenHere(p) || OS_NowMs() - tab->app->quit_ms < QUIT_EDIT_MS))
+    if (edits && (Proj_WrittenHere(p) || OS_NowMs() - tab->end_ms < QUIT_EDIT_MS))
         return;
     tab->job->let_go = b_true;
     Proj_Interrupt(p);
@@ -473,6 +478,16 @@ internal void open_work(MapTab *tab, Job *j) {
     j->ix = build_index(tab, j->proj, j->layers, b_true, Str8(0, 0), 0, 0, 0, &j->msg, 0);
 }
 
+/* its map was closed before it was there */
+internal void open_unwanted(MapTab *tab, Job *j) {
+    if (!j->proj)
+        return;
+    Idx_Release(j->ix);
+    if (j->layers)
+        Layers_Release(j->layers);
+    proj_let_go(tab->app, j->proj);
+}
+
 internal void open_done(MapTab *tab, Job *j) {
     if (!j->proj) {
         if (j->cut_anew)
@@ -519,7 +534,7 @@ internal void open_done(MapTab *tab, Job *j) {
         ScratchRelease(t);
     }
     String8 chosen = same ? Str8Copy(j->arena, View_Selection(tab->view)) : Str8(0, 0);
-    if (!same)
+    if (!same && tab->app->tab_count == 1) /* (else it is of the other maps, too) */
         View_TalkClear(tab->view);
     View_SetIndex(tab->view, tab->proj, j->ix, app_now(tab->app)); /* lets go of the old index */
     if (chosen.size)
@@ -533,13 +548,8 @@ internal void open_done(MapTab *tab, Job *j) {
     if (!same || !(Proj_Can(tab->proj) & Source_Files))
         tab->undo_count = tab->redo_count = 0;
     recent_add(tab->app, real);
-    if (tab->app->window) {
-        ArenaTemp scratch = ScratchGet(0, 0);
-        String8 said = Proj_PlaceSaid(scratch.arena, real, b_true);
-        SDL_SetWindowTitle(tab->app->window,
-                           Str8CStr(scratch.arena, Str8F(scratch.arena, "%.*s - lopan", Str8Expand(said))));
-        ScratchRelease(scratch);
-    }
+    if (tab->app->tab == tab)
+        window_title(tab->app);
     /* a source's own grains, if it has them; the one shown is one of them */
     String8 grains = Proj_Grains(tab->proj);
     View_SetGrains(tab->view, grains);
@@ -609,7 +619,7 @@ internal void grain_work(MapTab *tab, Job *j) {
 
 internal void grain_done(MapTab *tab, Job *j) {
     if (!j->ok) {
-        if (!tab->app->quit)
+        if (!tab->app->quit && !tab->closing)
             open_project_as(tab, j->root, j->grain, j);
         return;
     }
@@ -984,7 +994,7 @@ internal void source_trouble(MapTab *tab) {
 internal void rescan(MapTab *tab) {
     if (!tab->proj)
         return;
-    agents_again(tab->app);
+    agents_again(tab);
     if (Proj_Gone(tab->proj)) { /* its source ended: opened again, the map there was stays till it is */
         open_project_as(tab, opened_as(tab), tab->grain, 0);
         return;

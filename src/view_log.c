@@ -381,6 +381,7 @@ internal LogEntry *log_put(View *v, LogNo no, u32 kind, String8 who, u64 session
     LogEntry *e = &l->all[log_slot(no)];
     MemZero(e, sizeof(*e));
     e->no = no;
+    e->map = v->no;
     e->kind = (u8)kind;
     e->at = now;
     e->session = session;
@@ -504,7 +505,8 @@ void View_Message(View *v, String8 kind, String8 from, String8 session, u64 answ
     if (Str8Match(kind, Str8Lit("act"))) {
         chat_heard(v, from, of, Str8(0, 0));
         LogEntry *e = log_newest(v);
-        if (!(e && e->kind == Log_Act && now - e->at < 120 && e->session == of && Str8Match(e->who, from)))
+        if (!(e && e->kind == Log_Act && now - e->at < 120 && e->session == of && e->map == v->no &&
+              Str8Match(e->who, from)))
             e = log_push(v, Log_Act, from, of, Str8(0, 0), Str8(0, 0), now);
         log_step(v, e, text, place, now);
         return;
@@ -532,18 +534,19 @@ void View_Message(View *v, String8 kind, String8 from, String8 session, u64 answ
     e->number = answers;
     if (text.size > KB(64)) /* (Inbox_Append cut it) */
         log_text_add(v, e, TR("cut here: a message has 64 KB at most"));
-    if (chat_hides(v, e))
+    View *front = v->talk->front;
+    if (!front || chat_hides(front, e))
         return;
     /* not following: the log is not on screen, so it is said once */
     text = e->text; /* without its markdown */
-    if (!log_shown(v) && text.size) {
+    if (!log_shown(front) && text.size) {
         char t[220];
         int n = snprintf(t, sizeof(t), "%.*s: %.*s", (int)Min(from.size, 30), (char *)from.str,
                          (int)Min(text.size, 160), (char *)text.str);
         for (int i = 0; i < n; i++)
             if (t[i] == '\n' || t[i] == '\t')
                 t[i] = ' ';
-        View_Toast(v, Str8(t, Min(n, (int)sizeof(t) - 1)), now);
+        View_Toast(front, Str8(t, Min(n, (int)sizeof(t) - 1)), now);
     }
 }
 
@@ -1196,8 +1199,9 @@ internal void log_draw_message(View *v, LogEntry *e, LogLaid *laid, f32 tx, f32 
 
 /* is there a place on the map that it leads to? */
 internal b32 log_leads(View *v, LogEntry *e) {
-    for (String8 rest = e->places; rest.size;)
-        if (place_find(v, Str8Eat(&rest, '\n')) != NONE)
+    View *of = map_of(v, e->map);
+    for (String8 rest = e->places; of && rest.size;)
+        if (place_find(of, Str8Eat(&rest, '\n')) != NONE)
             return b_true;
     return b_false;
 }
@@ -1396,6 +1400,14 @@ internal void draw_log(View *v) {
 
 /* ---- used ---- */
 
+/* the map that an entry is of, in front, as something on it is gone to. 0: it is closed */
+internal View *log_map_shown(View *v, LogEntry const *e) {
+    View *of = map_of(v, e->map);
+    if (of && of != v)
+        command(v, VCmd_ShowMap, Str8(0, 0), 0, Str8(0, 0))->number = of->no;
+    return of;
+}
+
 /* a click on an entry: what an agent did opens or folds; anything else goes to its place, or shows its places */
 internal void log_click(View *v, u32 slot) {
     LogEntry *e = log_clicked(v, slot);
@@ -1405,7 +1417,9 @@ internal void log_click(View *v, u32 slot) {
         log_fold(v, e->no);
         return;
     }
-    lit_show(v, e->places); /* (one alone is gone to) */
+    View *of = log_map_shown(v, e);
+    if (of)
+        lit_show(of, e->places); /* (one alone is gone to) */
 }
 
 /* a name in a message that is a place on the map (its slot << 20 | where in its text) */
@@ -1418,18 +1432,20 @@ internal void log_click_link(View *v, u32 arg) {
         a--;
     while (b < e->text.size && e->style[b] == Md_Link)
         b++;
-    u32 at = place_named(v, Str8Substr(e->text, a, b));
+    View *of = log_map_shown(v, e);
+    u32 at = of ? place_named(of, Str8Substr(e->text, a, b)) : NONE;
     if (at != NONE)
-        go_to(v, at, b_true);
+        go_to(of, at, b_true);
 }
 
 /* one step of what an agent did (its slot << 20 | which): to its place */
 internal void log_click_step(View *v, u32 arg) {
     LogEntry *e = log_clicked(v, arg >> 20);
     String8 place = e ? log_place(e, arg & 0xfffff) : Str8(0, 0);
-    u32 at = place.size ? place_find(v, place) : NONE;
+    View *of = place.size ? log_map_shown(v, e) : 0;
+    u32 at = of ? place_find(of, place) : NONE;
     if (at != NONE)
-        go_to(v, at, b_true);
+        go_to(of, at, b_true);
 }
 
 internal void log_click_more(View *v, u32 slot) {

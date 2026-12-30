@@ -480,6 +480,8 @@ being taken back	wird zurückgenommen
 no sign that it has this: was it started so that lopan can write to it?	kein Zeichen, dass sie das bekam: wurde sie so gestartet, dass lopan ihr schreiben kann?
 on its way	unterwegs
 not taken: its lopan-agent does not answer	nicht angenommen: ihr lopan-agent antwortet nicht
+reached from another map	über eine andere Karte erreichbar
+written on another map	auf einer anderen Karte geschrieben
 waits for the one before it	wartet auf die davor
 not sent: nobody says if it is busy	nicht gesendet: ob sie beschäftigt ist, ist nicht bekannt
 looks busy for %u min	scheint seit %u min beschäftigt

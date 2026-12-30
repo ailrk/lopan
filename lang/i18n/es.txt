@@ -480,6 +480,8 @@ being taken back	retirándolo
 no sign that it has this: was it started so that lopan can write to it?	sin señal de haberlo recibido: ¿se inició de modo que lopan pueda escribirle?
 on its way	en camino
 not taken: its lopan-agent does not answer	no recogido: su lopan-agent no responde
+reached from another map	se llega a ella desde otro mapa
+written on another map	escrito en otro mapa
 waits for the one before it	espera al anterior
 not sent: nobody says if it is busy	no enviado: no se sabe si está ocupada
 looks busy for %u min	parece ocupada desde hace %u min

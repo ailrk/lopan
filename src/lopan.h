@@ -827,6 +827,7 @@ String8 Way_Id(AgentWay const *w);
 String8 Way_Version(AgentWay const *w); /* empty: it never answered */
 String8
 Way_Why(AgentWay const *w); /* why there is no line, in the words of the command that leads there: its last one */
+String8 Way_Key(AgentWay const *w); /* of the map it is open for: whose inbox it reads */
 String8 Way_Desk(AgentWay const *w);
 b32 Way_Same(AgentWay const *a, AgentWay const *b); /* do both lead to the same machine? */
 i32 Way_Fd(AgentWay const *w);                      /* to be woken by; -1: there is none */

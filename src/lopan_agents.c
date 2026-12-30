@@ -735,6 +735,10 @@ String8 Way_Why(AgentWay const *w) {
     return w->why;
 }
 
+String8 Way_Key(AgentWay const *w) {
+    return w->map.key;
+}
+
 String8 Way_Desk(AgentWay const *w) {
     return w->map.desk;
 }

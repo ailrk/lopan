@@ -1798,6 +1798,23 @@ X
         "worker window; turns 1.6; goto p1; turns 1.2; sh cp $t/picks.map.asked $t/picks-soon; turns 4" -- flags=in-sight > /dev/null 2>&1 || true
     out="$(grep -c '^refresh' "$t/picks-soon") $(told "$t/picks-soon" 1) $(told "$t/picks.map.asked" 1)"
     check "look: ... and a slow source keeps its pause (got: $out)" '[ "$out" = "1 0 1" ]'
+    # several maps in one window: each keeps its place and its source; one that changes behind is seen; and closing is not waited for,
+    # whatever the source of a map is at
+    out=$(beside "$t/book.map" "goto two; turns 0.5; tab $place; turns 3; goto late-one; print; tabs; tab 1; print; tab 2; print; tab close; tabs; print") || true
+    check "tabs: two maps, each with what was selected in it (got: $out)" '[ "$out" = "late-one|book.map|* late.map|two|late-one|* book.map|two|" ]'
+    cp "$t/late.map" "$t/later.map"; sed 's/late-two/come-anew/g' "$t/late.map" > "$t/later.new"
+    out=$(TEST_SOURCE_LATE='' beside "$t/book.map" "tab $place; turns 2; tab 1; sh cp $t/later.new $t/late.map; turns 3; tab 2; goto come-anew; print") || true
+    check "tabs: a map behind goes on (got: $out)" '[ "$out" = "come-anew|" ]'
+    cp "$t/later.map" "$t/late.map"
+    for how in open index-delta; do
+        echo "$how silent" > "$t/late.map.answer"
+        out=$(beside "$t/book.map" "goto two; turns 0.5; tab $place; turns 1; card; tab close; turns 0.3; card; tabs; print") || out="$out hung"
+        check "tabs: one is closed whose source gives no answer to $how (got: $out)" '[ "$out" = "opening late.map (test-source)|-|* book.map|two|" ]'
+        echo "$how silent" > "$t/late.map.answer"
+        out=$(beside "$t/book.map" "goto two; turns 0.5; tab $place; turns 1; tab 1; print") || out="$out hung"
+        check "tabs: ... and the program ends with it still behind (got: $out)" '[ "$out" = "two|" ]'
+        rm -f "$t/late.map.answer"
+    done
     # silence isn't "none": the card of what nothing leads to says so in words, and the search says what it didn't
     # look in. On code, names were matched ("none found"); on another program's map no line was sent, no more is known
     np=$t/nonep; mkdir -p "$np"

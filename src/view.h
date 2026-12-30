@@ -76,6 +76,7 @@ typedef enum {
     VCmd_Write, /* `text` to the agent's session with the mailbox `path`, about the place `key`, by `number`; line 1: not to
                  * be held till the session rests; 2: taken back, if it is still held */
     VCmd_Connect, /* the user wants their Claude Code connected: `lopan-agent setup claude` */
+    VCmd_ShowMap, /* the map `number` is to come in front: something was clicked that is on it */
     VCmd_NoRead, /* the user said No to the session `number` (its id, hashed), or took the leave out: what was written to it
                   * before gives none any more. 0: to all */
     VCmd_Panel, /* the same, and what there is to say about the cell `key` on it is */
@@ -95,10 +96,19 @@ typedef struct {
 } ViewCmd;
 
 View *View_Make(void);
+#define VIEW_MAPS_MOST 32 /* maps in one window */
+typedef u32 MapNo;        /* the number of a map in the window, as that gives it: never twice; 0: none */
+void View_SetMapNo(View *v, MapNo no);
+void View_Release(View *v);         /* with its index. What it had together with others stays */
 View *View_MakeBeside(View *other); /* one more in the same window: with the log and the chat of that one */
 /* What was said, and what is being written, goes with the map it was about. The window decides when: not for the same place opened
  * again, whose source had ended */
 void View_TalkClear(View *v);
+/* That one is in front from now on. What is said of any of them, and what an agent asks about any, is shown there */
+void View_SetFront(View *v);
+/* whom the chat's line writes to; empty: nobody. `elsewhere`: not to be reached from the map in front, but from another one */
+String8 View_ChatTo(View *v);
+void View_SetElsewhere(View *v, b32 elsewhere);
 /* a new index for the same or another project; the view keeps it (and
  * releases the one before). Boxes must be laid out. */
 void View_SetIndex(View *v, Project *p, Index *ix, f64 now);

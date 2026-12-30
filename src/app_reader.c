@@ -85,8 +85,8 @@ internal b32 pass_shown(MapTab *tab, MapAsk const *ask) {
 /* ---- who asks ---- */
 
 /* a program in its session of now, and that program alone, each with its machine: never 0 */
-internal u64 asker_key(App *a, u32 side, u64 of) {
-    u64 salt = a->sides[side].salt;
+internal u64 asker_key(MapTab *tab, u32 side, u64 of) {
+    u64 salt = tab->sides[side].salt;
     return salt ? (of ^ salt) | 1 : of;
 }
 
@@ -96,16 +96,16 @@ internal void readers_say(MapTab *tab, u32 side) {
     for (u32 k = 0; k < tab->desk_reader_count; k++)
         if (tab->desk_readers[k].side == side)
             all = Str8F(t.arena, "%.*s%.*s\n", Str8Expand(all), 12, (char *)tab->desk_readers[k].id);
-    if (tab->app->sides[side].way)
-        Way_Readers(tab->app->sides[side].way, all);
+    if (tab->sides[side].way)
+        Way_Readers(tab->sides[side].way, all);
     ScratchRelease(t);
 }
 
 internal void desk_reader_gone(MapTab *tab, u32 k) {
     DeskReader *r = &tab->desk_readers[k];
     u32 side = r->side;
-    if (r->told && tab->app->sides[side].way)
-        Way_Forget(tab->app->sides[side].way, Str8(r->id, sizeof(r->id)));
+    if (r->told && tab->sides[side].way)
+        Way_Forget(tab->sides[side].way, Str8(r->id, sizeof(r->id)));
     View_ReaderGone(tab->view, r->key);
     Seen_Release(r->seen);
     *r = tab->desk_readers[--tab->desk_reader_count];
@@ -124,7 +124,7 @@ internal void reader_ended(MapTab *tab, u32 side, String8 id) {
 /* The agent's program, to notice when it ends. In another session now, it is no longer who was asked about: that line, that
  * yes or no and its sign go */
 internal void desk_reader(MapTab *tab, u32 side, MapAsk const *ask, u64 key) {
-    u64 program = asker_key(tab->app, side, Desk_Program(ask));
+    u64 program = asker_key(tab, side, Desk_Program(ask));
     for (u32 k = tab->desk_reader_count; k-- > 0;) {
         if (tab->desk_readers[k].key == key)
             return;
@@ -146,7 +146,7 @@ internal void readers_look(MapTab *tab) {
         if (!r->told || View_ReaderMay(tab->view, r->key) == Read_Yes)
             continue;
         r->told = b_false;
-        Way_Forget(tab->app->sides[r->side].way, Str8(r->id, sizeof(r->id)));
+        Way_Forget(tab->sides[r->side].way, Str8(r->id, sizeof(r->id)));
     }
 }
 
@@ -179,9 +179,9 @@ internal DeskReader *reader_of(MapTab *tab, u64 key) {
     return 0;
 }
 
-internal void ask_answer(App *a, u32 side, MapAsk const *ask, char const *how, AskPart part, String8 text) {
-    if (a->sides[side].way)
-        Way_Answer(a->sides[side].way, ask->number, how, part, text);
+internal void ask_answer(MapTab *tab, u32 side, MapAsk const *ask, char const *how, AskPart part, String8 text) {
+    if (tab->sides[side].way)
+        Way_Answer(tab->sides[side].way, ask->number, how, part, text);
 }
 
 internal void ask_done(MapTab *tab, Job *j) {
@@ -194,7 +194,7 @@ internal void ask_done(MapTab *tab, Job *j) {
         return;
     b32 may = View_ReaderMay(tab->view, j->ask_key) == Read_Yes;
     r->told |= may;
-    ask_answer(tab->app, j->ask_side, &j->map_ask, may ? "ok" : "no", may ? j->part : (AskPart){ 0 },
+    ask_answer(tab, j->ask_side, &j->map_ask, may ? "ok" : "no", may ? j->part : (AskPart){ 0 },
                may ? OutString(&j->msg) : Str8(0, 0));
 }
 
@@ -267,7 +267,7 @@ internal void ask_show(MapTab *tab, u32 side, MapAsk const *ask) {
         if (none.size)
             answer = Str8F(t.arena, "%.*s No places here, and left out: %.*s.", Str8Expand(answer), Str8Expand(none));
     }
-    ask_answer(tab->app, side, ask, "ok", (AskPart){ 0 }, answer);
+    ask_answer(tab, side, ask, "ok", (AskPart){ 0 }, answer);
     ScratchRelease(t);
 }
 
@@ -282,7 +282,7 @@ internal void ask_came(MapTab *tab, u32 side, AgentNews const *n) {
         return;
     }
     ask.number = n->question;
-    ask.session = side_session(tab->app, arena, side, ask.session);
+    ask.session = side_session(tab, arena, side, ask.session);
     ask = ask_copy(arena, ask);
     tab->asks[tab->ask_count++] = (AskWaits){ .arena = arena, .side = side, .ask = ask };
 }
@@ -294,27 +294,23 @@ internal b32 ask_next(MapTab *tab) {
     AskWaits w = tab->asks[0];
     MapAsk *ask = &w.ask;
     MemMove(tab->asks, tab->asks + 1, sizeof(tab->asks[0]) * --tab->ask_count);
-    u64 key = asker_key(tab->app, w.side, Desk_Key(ask));
+    u64 key = asker_key(tab, w.side, Desk_Key(ask));
     tab->app->dirty = b_true;
     desk_reader(tab, w.side, ask, key);
-    String8 machine = w.side ? Way_Machine(tab->app->sides[w.side].way) : Str8(0, 0);
+    String8 machine = w.side ? Way_Machine(tab->sides[w.side].way) : Str8(0, 0);
     b32 known = View_ReaderAsks(tab->view, key, ask->from, ask->session, ask->title, machine, ask->why);
     if (known && pass_shown(tab, ask))
         View_ReaderGiven(tab->view, key);
     ReadMay may = known ? View_ReaderMay(tab->view, key) : Read_No;
     if (may != Read_Yes)
-        ask_answer(tab->app, w.side, ask,
-                   !known           ? "full"
-                   : may == Read_No ? "no"
-                                    : "asked",
-                   (AskPart){ 0 }, Str8(0, 0));
+        ask_answer(tab, w.side, ask, !known ? "full" : may == Read_No ? "no" : "asked", (AskPart){ 0 }, Str8(0, 0));
     else if (View_Index(tab->view) && Str8Match(ask->tool, Str8Lit("show")))
         ask_show(tab, w.side, ask);
     else if (View_Index(tab->view) && !Proj_Gone(tab->proj)) {
         ask_told(tab, ask);
         ask_start(tab, w.side, ask, key);
     } else
-        ask_answer(tab->app, w.side, ask, "ok", (AskPart){ 0 }, Str8Lit("The program behind this map has ended."));
+        ask_answer(tab, w.side, ask, "ok", (AskPart){ 0 }, Str8Lit("The program behind this map has ended."));
     ArenaRelease(w.arena);
     return b_true;
 }

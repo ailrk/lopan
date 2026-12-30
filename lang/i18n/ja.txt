@@ -480,6 +480,8 @@ being taken back	取り消し中
 no sign that it has this: was it started so that lopan can write to it?	受け取った形跡がありません：lopan から書き込める形で起動しましたか？
 on its way	送信中
 not taken: its lopan-agent does not answer	未受信：lopan-agent が応答しません
+reached from another map	別のマップから接続しています
+written on another map	別のマップで書いたメッセージです
 waits for the one before it	前のメッセージを待っています
 not sent: nobody says if it is busy	未送信：作業中かどうか不明です
 looks busy for %u min	%u分前から作業中のようです
