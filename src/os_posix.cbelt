@@ -1,0 +1,33 @@
+// cbelt's types for what os_posix.c keeps to itself
+
+file_write : String8 'a -> String8 'b -> b32 -> b32
+// path has room for cap bytes, len of them are written: what is below is written behind it
+unsafe dir_usage : char ptr -> usize -> usize -> u32 -> u64
+page_size : unit -> usize
+c_argv : Arena 'r ptr -> String8 'a ptr -> u32 -> char ptr 'r ptr 'r
+
+pipe_ours : Fd ptr -> b32
+fork_ours : unit -> Pid
+descriptors_end : unit -> i32
+close_all_above_2 : i32 -> unit
+child_start : String8 'a ptr -> u32 -> String8 'b -> b32 -> b32 -> Fd ptr -> Fd ptr -> Pid option
+child_wait : Pid -> i32
+child_ends_within : Pid -> u64 -> i32 ptr -> b32
+
+type Run ('i : region) ('r : region)
+Run.pid : Pid option
+Run.in : Fd
+Run.out : Fd
+Run.input : String8 'i
+Run.arena : Arena 'r ptr 'r
+run_start : Run 'i 'r ptr -> String8 'a ptr -> u32 -> String8 'b -> b32 -> b32 -> unit
+runs_pump : Run 'i 'r ptr -> u32 -> unit
+ThreadWork.arg : unit ptr static
+thread_main : 'a ptr -> unit ptr static option
+
+proc_read : Arena 'r ptr -> Pid -> char const ptr -> String8 'r
+proc_link : Arena 'r ptr -> Pid -> char const ptr -> String8 'r
+asked_to_end : i32 -> unit
+end_waits : i32 -> unit
+
+OS_Watch.fd : Fd

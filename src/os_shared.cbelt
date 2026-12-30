@@ -1,0 +1,10 @@
+// cbelt's types for what os_shared.c keeps to itself
+
+die_of : char const ptr -> unit
+die_as_lopan : unit -> unit
+read_onto : Arena 'r ptr -> Fd -> isize
+user_dir_chosen : Arena 'r ptr -> OS_DirKind -> String8 'r
+change_counts : b32 -> String8 'a -> b32
+cmp_dir : String8 'a const ptr -> String8 'b const ptr -> unit ptr option -> i32
+unsafe dirs_sort : String8 'a ptr -> u32 -> unit
+unsafe dirs_have : String8 'a const ptr -> u32 -> String8 'b -> b32

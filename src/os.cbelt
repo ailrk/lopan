@@ -1,0 +1,109 @@
+// cbelt's types for os.h. Of the two that implement it, os_posix.c is checked against them; os_windows.c, which has the
+// same C types, is not: the checker runs on Linux
+
+// a file or pipe of this program
+newtype Fd = i32
+// a program by its number. 0: there is none, or it isn't known
+newtype Pid = i32 | u32 none 0
+// three clocks, which have nothing to do with one another: one that only goes forward, the calendar's, and what a file
+// says of when it was changed (only to notice that it was)
+newtype ClockMs = u64 none 0
+newtype UnixSeconds = u64 none 0
+newtype FileNs = u64
+OS_Stat.mtime : FileNs
+// a lock that is held: whoever has it lets go of it
+newtype OS_Lock = isize none -1
+
+OS_WriteAll : Fd -> String8 'a -> unit
+OS_ReadSome : Fd -> 'a ptr -> usize -> isize
+OS_ReadWithin : Fd -> u32 -> b32
+OS_ReadWaits : Fd -> b32
+OS_Die : String8 'a -> never
+OS_DieF : char const ptr -> ... -> never
+OS_EPrintF : char const ptr -> ... -> unit
+
+OS_StatPath : String8 'a -> OS_Stat
+OS_FileRead : Arena 'r ptr -> String8 'a -> String8 'r
+OS_ReadAll : Arena 'r ptr -> Fd -> String8 'r
+OS_FileWrite : String8 'a -> String8 'b -> b32
+OS_FileWritePrivate : String8 'a -> String8 'b -> b32
+OS_MakeDirPrivate : String8 'a -> b32
+OS_SetMode : String8 'a -> u32 -> b32
+OS_FileAppend : String8 'a -> String8 'b -> b32
+OS_LockTake : String8 'a -> u32 -> own OS_Lock option
+OS_LockDrop : own OS_Lock option -> unit
+
+type OS_DirEntries ('r : region)
+OS_DirEntries.names : String8 'r ptr 'r
+OS_DirEntries.kinds : u8 ptr 'r
+OS_DirListKinds : Arena 'r ptr -> String8 'a -> OS_DirEntries 'r
+OS_DirUsage : String8 'a -> u64
+
+// whole pages, of the size they were reserved with
+unsafe OS_MemReserve : usize -> unit ptr static
+unsafe OS_MemCommit : 'a ptr -> usize -> unit
+unsafe OS_MemRelease : 'a ptr -> usize -> unit
+unsafe OS_MemSpare : 'a ptr -> usize -> unit
+
+// argv has argc words
+OS_RunCapture : Arena 'r ptr -> String8 'a ptr -> u32 -> i32 ptr -> String8 'r
+OS_Run : Arena 'r ptr -> String8 'a ptr -> u32 -> String8 'b -> String8 'c -> b32 -> i32 ptr -> String8 'r
+OS_Running.pid : Pid option
+OS_Running.sys : unit ptr static
+OS_RunOf : OS_Running ptr -> Arena 'r ptr -> String8 'a ptr -> u32 -> String8 'b -> String8 'c -> b32 -> i32 ptr
+    -> String8 'r
+OS_RunEnd : OS_Running ptr -> unit
+// each answer is in an arena of its own, and whoever calls has those then
+unsafe OS_RunMany : String8 'a ptr -> u32 -> String8 'b -> b32 -> u32 -> String8 'c ptr -> String8 'r ptr
+    -> Arena 'r ptr 'r ptr -> i32 ptr -> u32
+OS_CpuCount : unit -> u32
+OS_Proc.pid : Pid option
+OS_Proc.in : Fd
+OS_Proc.out : Fd
+OS_Proc.sys : unit ptr static
+OS_ProcStart : String8 'a ptr -> u32 -> String8 'b -> b32 -> OS_Proc
+OS_ProcAsk : OS_Proc ptr -> Arena 'r ptr -> String8 'a -> String8 'b -> String8 'r ptr -> b32
+OS_ProcStop : OS_Proc ptr -> i32
+OS_ProcKill : OS_Proc ptr -> unit
+// nobody waits for it: what it is given must be its own
+unsafe OS_ThreadStart : ('a ptr -> unit) -> 'a ptr -> b32
+OS_Spawn : String8 'a ptr -> u32 -> String8 'b -> b32
+OS_PrintToTerminal : unit -> unit
+OS_SecondSignalEnds : unit -> unit
+OS_EndWaits : b32 -> unit
+OS_EndAsked : unit -> b32
+OS_ParentPid : unit -> Pid option
+OS_PidRuns : Pid -> b32
+OS_StartedWith : Pid -> String8 'a -> String8 'b -> i32
+type OS_Program ('r : region)
+OS_Program.pid : Pid
+OS_Program.parent : Pid option
+OS_Program.folder : String8 'r
+OS_RunningAs : Arena 'r ptr -> String8 'a -> String8 'b -> OS_Program 'r ptr 'r ptr -> u32 ptr -> b32
+OS_Exec : String8 'a ptr -> u32 -> unit
+
+OS_MakeDirs : String8 'a -> b32
+OS_Remove : String8 'a -> b32
+OS_Rename : String8 'a -> String8 'b -> b32
+OS_ExePath : Arena 'r ptr -> String8 'r
+OS_IsAbsolute : String8 'a -> b32
+OS_FindProgram : Arena 'r ptr -> String8 'a -> String8 'r
+// the grammars stay open as long as the program runs
+OS_LibOpen : String8 'a -> unit ptr static option
+OS_LibSymbol : unit ptr static -> char const ptr -> unit ptr static option
+OS_LibError : unit -> char const ptr static
+OS_Env : char const ptr -> String8 static
+OS_UserDir : Arena 'r ptr -> OS_DirKind -> String8 'r
+OS_SetUserDir : OS_DirKind -> String8 'a -> unit
+OS_SetEnv : char const ptr -> String8 'a -> unit
+OS_SleepMs : u32 -> unit
+OS_NowMs : unit -> ClockMs
+OS_UnixTime : unit -> UnixSeconds
+OS_RealPath : Arena 'r ptr -> String8 'a -> String8 'r
+
+// 0: this system cannot watch
+OS_WatchMake : unit -> own OS_Watch 's ptr 's option
+type OS_Watch ('r : region)
+OS_WatchDirs : OS_Watch 'r ptr -> String8 'a ptr -> u32 -> unit
+OS_WatchPoll : OS_Watch 'r ptr -> i32
+OS_WatchFree : own OS_Watch 'r ptr option -> unit

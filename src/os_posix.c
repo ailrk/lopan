@@ -37,6 +37,7 @@
 
 /* after the system's headers: base_types.h has short names of its own (internal, Min) */
 #include "os.h"
+#include "../third_party/cbelt/cbelt.h"
 
 /* the OS wants NUL-terminated paths; build them on scratch */
 #define WithCPath(var, path, body)                                                                                     \
@@ -51,6 +52,10 @@
 #define sys_write    write
 #define OS_IS_SEP(c) ((c) == '/')
 #include "os_shared.c"
+
+/* to the end of the file: what the system gives and takes are bare pointers and numbers. What each function promises
+ * stands in os.cbelt all the same */
+#define CBELT_UNSAFE "calls of the system"
 
 void OS_WriteAll(i32 fd, String8 s) {
     usize written = 0;

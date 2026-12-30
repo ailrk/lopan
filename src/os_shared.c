@@ -2,8 +2,11 @@
  * this after their own headers. They give it sys_read and sys_write, the
  * system's read and write on a file descriptor. */
 
+#include "../third_party/cbelt/cbelt.h"
+
 /* ---- errors ---- */
 
+#define CBELT_UNSAFE "calls of the system, and text it formats into a buffer"
 void OS_Die(String8 msg) {
     OS_WriteAll(OS_STDERR, Str8Lit("fatal: "));
     OS_WriteAll(OS_STDERR, msg);
@@ -36,9 +39,11 @@ void OS_DieF(char const *fmt, ...) {
     va_end(args);
     OS_Die(Str8(buf, Clamp(0, n, (int)sizeof(buf) - 1)));
 }
+#undef CBELT_UNSAFE
 
 /* ---- reading a pipe ---- */
 
+#define CBELT_UNSAFE "bytes that a system's call writes, one behind the other on the arena"
 /* What fd has now, read onto the end of the arena (which then holds it):
  * how many bytes, 0 at its end, below 0 on an error (EINTR: ask again). */
 internal isize read_onto(Arena *arena, i32 fd) {
@@ -103,6 +108,7 @@ b32 OS_ProcAsk(OS_Proc *proc, Arena *arena, String8 input, String8 end, String8 
         }
     }
 }
+#undef CBELT_UNSAFE
 
 /* ---- where things are kept ---- */
 
@@ -117,12 +123,12 @@ void OS_SetUserDir(OS_DirKind kind, String8 path) {
     if (path.size && path.str[0] == '~' && (path.size == 1 || path.str[1] == '/' || OS_IS_SEP(path.str[1]))) {
         String8 home = OS_Env("HOME");
         if (home.size + path.size < sizeof(g_user_dir[0])) {
-            MemCopy(g_user_dir[kind], home.str, home.size);
+            Str8Put(Str8Of(g_user_dir[kind]), 0, home);
             n = home.size;
             path = Str8Skip(path, 1);
         }
     }
-    MemCopy(g_user_dir[kind] + n, path.str, path.size);
+    Str8Put(Str8Of(g_user_dir[kind]), n, path);
     g_user_dir_len[kind] = n + path.size;
     for (usize i = 0; i < g_user_dir_len[kind]; i++)
         if (OS_IS_SEP(g_user_dir[kind][i]))
@@ -131,12 +137,15 @@ void OS_SetUserDir(OS_DirKind kind, String8 path) {
 
 /* the directory the user chose (a setting), else the one $XDG_..._HOME names; empty if neither */
 internal String8 user_dir_chosen(Arena *arena, OS_DirKind kind) {
-    if ((u32)kind <= 2 && g_user_dir_len[kind] && OS_IsAbsolute(Str8(g_user_dir[kind], g_user_dir_len[kind])))
-        return Str8Copy(arena, Str8(g_user_dir[kind], g_user_dir_len[kind]));
+    String8 chosen = { 0 };
+    if ((u32)kind <= 2)
+        chosen = Str8Prefix(Str8Of(g_user_dir[kind]), g_user_dir_len[kind]);
+    if (chosen.size && OS_IsAbsolute(chosen))
+        return Str8Copy(arena, chosen);
     String8 set = OS_Env(kind == OS_Dir_Cache   ? "XDG_CACHE_HOME"
                          : kind == OS_Dir_State ? "XDG_STATE_HOME"
                                                 : "XDG_CONFIG_HOME");
-    return OS_IsAbsolute(set) ? Str8Copy(arena, set) : Str8(0, 0);
+    return OS_IsAbsolute(set) ? Str8Copy(arena, set) : (String8){ 0 };
 }
 
 /* ---- watching ---- */
@@ -151,6 +160,7 @@ internal b32 change_counts(b32 in_git, String8 name) {
     return !(name.size && name.str[0] == '.') && !Str8Match(name, Str8Lit("4913"));
 }
 
+#define CBELT_UNSAFE "sorted as an array of so many"
 /* the directories asked to be watched, sorted, so a change's directory is found among them quickly */
 internal int cmp_dir(void const *a, void const *b, void *ctx) {
     (void)ctx;
@@ -174,3 +184,4 @@ internal b32 dirs_have(String8 const *dirs, u32 count, String8 dir) {
     }
     return b_false;
 }
+#undef CBELT_UNSAFE
