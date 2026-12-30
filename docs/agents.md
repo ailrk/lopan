@@ -12,8 +12,9 @@ with lopan in two ways:
   your map goes there.
 
 Both go through two general-purpose pieces: the inbox ([inbox.md](inbox.md);
-any program can write to it with `lopan tell`) and `lopan-agent`, which
-lives in `agents/` and can be left out of the build.
+any program can write to it with `lopan tell`) and `lopan-agent`, a program
+that lies beside `lopan`. The window starts it to hear of agents at all, so keep
+the two together.
 
 ## What works with which agent
 
@@ -31,7 +32,7 @@ lives in `agents/` and can be left out of the build.
 
 ## Setup
 
-`lopan-agent` has to be on your `PATH` (`just build` puts it in `dist/`,
+For the agents, `lopan-agent` has to be on your `PATH` as well (`just build` puts it in `dist/`,
 `nix build` in `result/bin/`). After an update, run `setup` again to get
 hooks added since.
 
@@ -177,6 +178,8 @@ ring when lopan doesn't know.
 as those on this computer, with the machine's name on them. You write to one
 as to one here. lopan starts the `lopan-agent` there for it, by the same way
 as `lopan` ([remote.md](remote.md#agents-on-the-other-machine)), and ends it with the window.
+So lopan's whole folder has to be there, too, and each machine's Claude Code needs
+`lopan-agent setup claude` once.
 
 - The agents there don't depend on it. If the connection goes, they work on,
   and what you wrote to them waits there. lopan tries again by itself, sends

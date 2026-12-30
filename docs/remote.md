@@ -87,6 +87,8 @@ by the same way, while the first goes on:
 If `remote.NAME.lopan` is the path of a `lopan`, the `lopan-agent` beside it is
 taken, else the one on the `PATH` there; `remote.NAME.agent` names another. A
 machine without one shows its map all the same: `i` says that it is missing.
+If only `lopan` is linked into a folder of your `PATH` there, link `lopan-agent`
+beside it, or name it.
 
 ssh is asked twice then, once for each. With a key nobody notices. Where a password
 is asked for, lopan doesn't ask you again (`ssh -o BatchMode=yes`): let the

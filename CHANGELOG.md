@@ -18,9 +18,11 @@ If you open folders that others gave you, take this one: opening one could run c
   or later, and `lopan-agent setup claude` once more: [docs/agents.md](docs/agents.md#writing-to-a-session-from-the-map).
 - If Claude Code runs in the project's folder and isn't connected with lopan, `f` shows a card that connects it with one click, says what
   that changes in your Claude settings, and how to undo it. It can tell that on Linux; elsewhere the card comes with `i`.
-- On a project on another machine you write to the Claude Code sessions that run there, next to the code, and they answer in your window. What
-  waits goes on waiting there if the connection drops or you close the window. It takes a `lopan-agent` 0.11 there:
-  [docs/remote.md](docs/remote.md#agents-on-the-other-machine).
+- On a project on another machine you can write to the Claude Code sessions that run there, and they answer in your window. It needs
+  `lopan-agent` 0.11 on that machine: copy lopan's whole folder there. If it isn't found, the setting `remote.NAME.agent` says where it is
+  ([docs/remote.md](docs/remote.md#agents-on-the-other-machine)).
+- A message that still waits is handed on also after you close the window, or when the connection drops. Open the map again to see what waits,
+  and to take it back.
 - It can be any session that runs on your machine, whatever folder it works in, and from any map. If only one works in the map's folder, it
   is chosen by itself. From a map of something else than code,
   a message also lets the session read that map. A sentence beside the line says so, and a click on it takes that out.
@@ -87,6 +89,9 @@ For programs that draw their own map, all of it optional: `MISSING` in the answe
 - A long message in the timeline opens with a click on `more`; it was cut at six lines. A name in it that is one place on the map is a link.
   Tables, lists and code in it are set as such.
 - With a menu or a list open, only what lies on top lights up under the pointer, not what is behind it.
+- What agents and `lopan tell` say reaches the window through `lopan-agent` now, which lies beside `lopan` in every package. If you copied `lopan`
+  alone, copy the whole folder: without `lopan-agent` the window shows none of it.
+- After a lost connection `F5` keeps your place on the map and the timeline. It showed the whole map again, and an empty timeline.
 - What a coding agent says in the timeline is kept apart by its session, if you have several open on one project: what two of them read and
   run is no longer joined in one line. `lopan tell --session ID` names one in a script. [docs/agents.md](docs/agents.md)
 - A layer that has the same number everywhere paints its boxes pale, and its legend says that number once. They all had the strongest colour.

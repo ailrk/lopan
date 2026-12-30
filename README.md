@@ -32,8 +32,9 @@ Select two places and press `w` to see how one reaches the other. Here,
 Download the archive for your system from the
 [newest release](https://github.com/ailrk/lopan/releases/latest), unpack
 it, and run `lopan` from the folder. The folder holds the programs, and
-`lang/` with the grammars and translations. Keep them together; to run
-`lopan` from anywhere, link it into your `PATH`. On Linux the window uses
+`lang/` with the grammars and translations. Keep them together: `lopan` needs
+the ones beside it. To run `lopan` from anywhere, link it into your `PATH`, and
+`lopan-agent` too if you work with a coding agent. On Linux the window uses
 your system's fonts, found with fontconfig; a desktop system has both.
 
 This page describes the newest source. What isn't in the download yet
@@ -49,6 +50,7 @@ stands in [CHANGELOG.md](CHANGELOG.md), under "Unreleased".
 tar xzf lopan-*-linux-x86_64.tar.gz
 mkdir -p ~/.local/bin
 ln -s "$PWD"/lopan-*-linux-x86_64/lopan ~/.local/bin/lopan
+ln -s "$PWD"/lopan-*-linux-x86_64/lopan-agent ~/.local/bin/lopan-agent
 lopan ~/repo/some-project
 ```
 
@@ -187,7 +189,8 @@ map lies flat again; zoom out and it tilts back.
 in a container, in WSL. lopan runs there too (`lopan serve`) and does the
 work next to the files; the window here asks for the map and the files
 you open, and sends your edits. If you copy lopan there by hand, copy its
-whole folder: what reads the code lies beside it. Each remote is a name in
+whole folder: what reads the code, and what speaks with coding agents,
+lies beside it. Each remote is a name in
 the settings file:
 
 ```
@@ -232,7 +235,7 @@ there when clicked, and `--focus` asks the map to jump there (a setting
 controls whether agents may move your map). This is how a coding agent can
 narrate its work.
 
-With `lopan-agent` (in `agents/`, optional), an agent such as Claude Code
+`lopan-agent`, beside `lopan` in the folder, brings these messages to the window. With it, an agent such as Claude Code
 or GitHub Copilot can also query the map over MCP ("what calls this?",
 "where is that defined?"). Hooks put your prompts and its replies in the
 timeline, with one quiet line of what it is reading, searching and running
