@@ -936,6 +936,9 @@ KINDS
         fi
         said=$(python3 "$here/agent-calls.py" "$agent" "$t/calls" 2>&1) || true
         check "agent: callers over several levels, the way between two places, what nobody uses, plain names ($said)" '[ -z "$said" ]'
+        # what it starts, and that nothing of it stays: there was a reader that went through the whole disk for nobody
+        said=$(python3 -I "$here/agent-starts.py" "$agent" 2>&1) && rc=0 || rc=$?
+        check "agent: it reads when it is asked, and leaves no reader behind ($(echo "$said" | grep -v '^ok'))" '[ "$rc" = 0 ]'
         # what is written to one of two sessions reaches it alone, when it rests, and its answer comes back
         said=$(python3 -I "$here/agent-chat.py" "$agent" "$lopan" 2>&1) && rc=0 || rc=$?
         check "agent: a message to one of two open sessions, there and back ($(echo "$said" | grep -v '^ok'))" '[ "$rc" = 0 ]'
@@ -959,7 +962,7 @@ KINDS
         check "agent: a claude that doesn't say its version gets no hook that waits" '[ "$(waits_of "$fh")" = 0 ]'
         fv="$t/agent-waits"; mkdir -p "$fv/.claude"
         for v in "2.1.286 (Claude Code)" "1.0.999 (Claude Code)" "2.1.287 (Claude Code)"; do
-            printf '#!/bin/sh\n[ "$1" != --version ] || echo "%s"\n' "$v" > "$t/claude-$$"; chmod +x "$t/claude-$$"
+            printf '#!/bin/sh\ncase "$1 $2" in\n--version*) echo "%s" ;;\n"mcp get") exit 1 ;;\nesac\n' "$v" > "$t/claude-$$"; chmod +x "$t/claude-$$"
             HOME="$fv" LOPAN_AGENT_CLAUDE="$t/claude-$$" COPILOT_HOME= CLAUDE_CONFIG_DIR= "$agent" setup claude > "$t/setup-said"
             echo "$(waits_of "$fv") $(grep -c "not set up: writing" "$t/setup-said")"
         done > "$t/waits"
@@ -1024,11 +1027,13 @@ X
         for dir in .local/bin .claude/local; do
             # (as npm installs it: a script for a program that lies beside it)
             mkdir -p "$fd/$dir"; cp "$fd/was" "$fd/.claude/settings.json"
-            ln -s /bin/sh "$fd/$dir/its-node"
-            printf '#!/usr/bin/env its-node\ncase "$1 $2" in\n--version*) echo "2.1.331 (Claude Code)" ;;\n"mcp get") exit 1 ;;\n*) echo "$@" >> "%s/asked" ;;\nesac\n' "$fd" > "$fd/$dir/claude"; chmod +x "$fd/$dir/claude"; rm -f "$fd/asked"
+            # (no /usr/bin/env, and no link to sh: a nix build has not the one, and its sh goes by its name)
+            printf '#!/bin/sh\nexec /bin/sh "$@"\n' > "$fd/$dir/its-node"
+            printf '#!/bin/sh\nexec its-node "${0%%/*}/cli" "$@"\n' > "$fd/$dir/claude"
+            printf 'case "$1 $2" in\n--version*) echo "2.1.331 (Claude Code)" ;;\n"mcp get") exit 1 ;;\n*) echo "$@" >> "%s/asked" ;;\nesac\n' "$fd" > "$fd/$dir/cli"; chmod +x "$fd/$dir/claude" "$fd/$dir/its-node"; rm -f "$fd/asked"
             desktop setup claude > "$fd/out" 2>&1 && rc=0 || rc=$?
             check "agent: a claude in ~/$dir is found without the PATH (got: $rc)" '[ "$rc" = 0 ] && grep -q "^mcp add --scope user lopan -- .*lopan-agent mcp" "$fd/asked" && [ "$(waits_of "$fd")" = 4 ]'
-            rm "$fd/$dir/claude" "$fd/$dir/its-node"
+            rm "$fd/$dir/claude" "$fd/$dir/cli" "$fd/$dir/its-node"
         done
         rcs=""
         for dir in "$fs/bin" "$fs/nowhere"; do
@@ -3347,6 +3352,16 @@ for name, n, lines in (("wrap", 12, 121), ("full", 40, 221)):
     done > "$t/steps.short"
     rm -f "$t/config/lopan/settings" "$ll/steps.c"
     check "long lines: a step's box holds the rows they wrap onto ($(tr '\n' ';' < "$t/steps.short"))" '[ ! -s "$t/steps.short" ]'
+    # as without a script: slow work on a thread of its own, one project after the other, and closed. On the sanitizer build this sees
+    # a job used after its end; and a whole window, with nothing said to it but to end
+    mkdir -p "$t/work-a" "$t/work-b"; echo 'int a;' > "$t/work-a/a.c"; echo 'int b;' > "$t/work-b/b.c"
+    out=$(SDL_VIDEODRIVER=dummy SDL_RENDER_DRIVER=software "$(dirname "$lopan")/lopan-app" "$t/work-a" --script "worker; open $t/work-b; type G; type G; open $t/work-a; open $t/work-b; goto b.c; state" 2>&1) && rc=0 || rc=$?
+    check "window: with its worker it opens one project, then another, and closes (exit $rc, $(echo "$out" | grep -A6 -m1 "Sanitizer" | cut -c1-200))" '[ "$rc" = 0 ] && echo "$out" | grep -q "b\.c" && ! echo "$out" | grep -q Sanitizer'
+    SDL_VIDEODRIVER=dummy SDL_RENDER_DRIVER=software "$(dirname "$lopan")/lopan-app" "$t/work-a" > "$t/work-out" 2>&1 & window=$!
+    sleep 4; echo 'int more;' >> "$t/work-a/a.c"; sleep 2; kill "$window" 2> /dev/null && ran=1 || ran=0
+    wait "$window" 2> /dev/null || true
+    check "window: one without a script opens a project, sees a change, and lives (ran $ran, $(grep -A6 -m1 Sanitizer "$t/work-out" | cut -c1-200))" '[ "$ran" = 1 ] && ! grep -q Sanitizer "$t/work-out"'
+
     # what is not committed shows as a diff
     if command -v git > /dev/null; then
         dg=$t/diffy

@@ -2378,6 +2378,7 @@ static void test_surfaces(void) {
             break;
         case 6:
             v->chat.menu = b_true;
+            v->split = 0.9f; /* (all of it has room: a row cut at its end is clipped, which nothing here does) */
             break;
         case 7:
             v->editor.place = Place_Float;
@@ -3765,14 +3766,40 @@ static void test_start_card(void) {
         for (ViewCmd c = View_NextCommand(v); c.kind != VCmd_None; c = View_NextCommand(v))
             copied |= c.kind == VCmd_Copy && Str8Match(c.text, Str8C(undoes[k]));
         CHECK(copied);
-        /* ... and in the list, where it is said what a session needs */
+        /* ... and in the list, which scrolls above the line one writes in, however long it is */
         ArenaTemp t = ScratchGet(0, 0);
-        ChatRow *rows = PushArray(t.arena, ChatRow, CHAT_ROWS);
-        u32 n = chat_rows(v, t.arena, 2000, rows), whole = 0;
-        for (u32 i = 0; i < n; i++)
-            whole += Str8FindSubstr(rows[i].text, k ? Str8Lit("`/a/new one/lopan-agent setup claude`")
-                                                    : Str8Lit("`lopan-agent setup claude`")) != STR8_NOT_FOUND;
-        CHECK(whole == 1);
+        AgentSession many[40] = { 0 };
+        for (u32 i = 0; i < ArrayCount(many); i++) {
+            many[i].id = Str8F(t.arena, "old-%08x", i);
+            many[i].folder = Str8F(t.arena, "/a/folder/%u", i);
+            many[i].why_not = Str8Lit("start them again");
+            many[i].can = Session_Older;
+        }
+        View_SetSessions(v, many, ArrayCount(many), 0, 1000, 1);
+        v->chat.menu = b_true;
+        v->chat.menu_top = 1e6f;
+        card_of(v, &g, 27);
+        CHECK(v->chat.menu_over > 0);
+        u32 in_list = 0;
+        f32 line_top = 0;
+        for (u32 i = 0; i < v->hot_count; i++)
+            if (v->hot[i].kind == Hot_ChatLine)
+                line_top = v->hot[i].y;
+        for (u32 i = 0; i < v->hot_count; i++) {
+            Hot *h = &v->hot[i];
+            if (h->kind != Hot_Start || h->arg != StartDo_SetupClaude)
+                continue;
+            in_list++;
+            CHECK(h->h > U(v, 20) && line_top > 0 && h->y + h->h <= line_top);
+        }
+        CHECK(in_list == 1 && click_reader(v, Hot_Start, StartDo_SetupClaude));
+        copied = b_false;
+        for (ViewCmd c = View_NextCommand(v); c.kind != VCmd_None; c = View_NextCommand(v))
+            copied |= c.kind == VCmd_Copy && Str8Match(c.text, k ? Str8Lit("/a/new one/lopan-agent setup claude")
+                                                                 : Str8Lit("lopan-agent setup claude"));
+        CHECK(copied);
+        v->chat.menu = b_false;
+        View_SetSessions(v, 0, 0, 0, 1000, 1);
         ScratchRelease(t);
     }
 

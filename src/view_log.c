@@ -1390,7 +1390,7 @@ internal void draw_log(View *v) {
     log_draw_newer(v, x, y + head, w);
     if (foot > 0)
         chat_draw_foot(v, &under, x, y + h - foot, w);
-    chat_draw_menu(v, x, y + head, w, h - head);
+    chat_draw_menu(v, x, y + head, w, h - head - foot); /* (what one writes in stays in sight) */
 }
 
 /* ---- used ---- */

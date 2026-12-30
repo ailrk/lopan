@@ -465,6 +465,12 @@ internal b32 sc_close(ScriptArgs *s) {
     close_project(s->a);
     return b_true;
 }
+/* from here on slow work is done as in a window without a script */
+internal b32 sc_worker(ScriptArgs *s) {
+    if (!s->a->worker)
+        worker_start(s->a);
+    return s->a->worker != 0;
+}
 internal b32 sc_open(ScriptArgs *s) {
     open_project(s->a, s->rest);
     return s->a->proj != 0;
@@ -490,6 +496,7 @@ enum {
  *   drag X Y X Y   press, move, release            mdrag ...      with the middle button
  *   press X Y      the left button down, and held  release X Y    let go there
  *   held           what the view holds of its index   hold NAME ID   one of them made to hold a node
+ *   worker         slow work from here on beside the window, as without a script
  *   unfold         the selection's pages           page next|prev|K|close
  *   step ID        the selection's link to ID, taken (a step of the trail)
  *   size W H       lopan's window made that size
@@ -564,6 +571,7 @@ internal struct {
     { "shot", sc_shot, Sc_NoProject },
     { "close", sc_close, 0 },
     { "open", sc_open, Sc_NoProject },
+    { "worker", sc_worker, Sc_NoProject },
 };
 
 /* the rest of a line, read as up to four numbers */

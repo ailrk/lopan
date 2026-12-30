@@ -2055,7 +2055,8 @@ int main(int argc, char **argv) {
         View_SetDark(a->view, a->dark);
     }
     recent_load(a);
-    worker_start(a); /* before anything is opened: the window hears its user meanwhile */
+    if (!a->scripted)
+        worker_start(a); /* before anything is opened: the window hears its user meanwhile */
     if (args.dir.size)
         open_project(a, args.dir);
 
@@ -2065,6 +2066,7 @@ int main(int argc, char **argv) {
             return 2;
         }
         status = script_run(a, args.script) ? 1 : 0;
+        worker_stop(a);
         desk_close(a);
     } else
         app_loop(a);

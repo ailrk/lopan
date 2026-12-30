@@ -262,6 +262,11 @@ internal void start_command(StartFlow *f, u32 which) {
     f->y += h + U(v, 9);
 }
 
+internal void draw_command(View *v, u32 which, f32 x, f32 y, f32 w) {
+    StartFlow f = { v, x, w, y, b_true };
+    start_command(&f, which);
+}
+
 internal void start_button(StartFlow *f, String8 word) {
     View *v = f->v;
     Gfx *g = v->g;

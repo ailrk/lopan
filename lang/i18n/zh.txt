@@ -486,7 +486,7 @@ Sessions open on this project	此项目中打开的会话
 Can't be written to	无法写入
 No agent's session runs that lopan knows of	lopan 没有发现正在运行的智能体会话
 Sessions in other folders	其他文件夹中的会话
-Claude Code needs `lopan-agent setup claude`, once.	Claude Code 需要先运行一次 `lopan-agent setup claude`。
+Claude Code needs this, once:	Claude Code 需要先运行一次：
 A session that was open before that, or before lopan was updated: start it again.	在此之前或 lopan 更新之前打开的会话：请重新启动。
 not set up yet: see below	尚未设置：见下方
 Started with an older lopan: start them again	由旧版 lopan 启动：请重新启动

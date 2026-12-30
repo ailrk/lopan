@@ -486,7 +486,7 @@ Sessions open on this project	Sessions ouvertes sur ce projet
 Can't be written to	Écriture impossible
 No agent's session runs that lopan knows of	lopan ne voit aucune session d'agent en cours
 Sessions in other folders	Sessions dans d'autres dossiers
-Claude Code needs `lopan-agent setup claude`, once.	Claude Code a besoin de `lopan-agent setup claude`, une fois.
+Claude Code needs this, once:	Claude Code a besoin de ceci, une fois :
 A session that was open before that, or before lopan was updated: start it again.	Une session ouverte avant cela, ou avant une mise à jour de lopan : relancez-la.
 not set up yet: see below	pas encore configurée : voir plus bas
 Started with an older lopan: start them again	Lancées avec un lopan plus ancien : relancez-les

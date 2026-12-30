@@ -203,7 +203,8 @@ internal b32 chat_reads_said(View *v);
 internal b32 chat_reads_no(View *v);
 internal b32 chat_reads_asked(View *v);
 internal void chat_reads_shown(View *v);
-internal String8 with_agent_word(View *v, Arena *arena, String8 text);
+/* a command that a click copies (view_start.c) */
+internal void draw_command(View *v, u32 which, f32 x, f32 y, f32 w);
 internal String8 middle_cut(View *v, Arena *arena, FontId font, f32 size, String8 s, f32 room);
 
 /* line: as VCmd_Write has it */
@@ -1024,6 +1025,7 @@ typedef enum {
     ChatRow_Session,
     ChatRow_None,
     ChatRow_Pale,
+    ChatRow_Command, /* to be copied by a click: StartDo_*, `at` */
     ChatRow_Said
 } ChatRowKind;
 
@@ -1113,14 +1115,16 @@ internal u32 chat_rows(View *v, Arena *arena, f32 w, ChatRow *rows) {
                                                     : TR("No agent's session runs that lopan knows of"),
         26);
     {
-        String8 how[] = { with_agent_word(v, arena, TR("Claude Code needs `lopan-agent setup claude`, once.")),
+        String8 how[] = { TR("Claude Code needs this, once:"),
                           TR("A session that was open before that, or before lopan was updated: start it again.") };
         for (u32 i = 0; i < ArrayCount(how); i++) {
             String8 lines[6];
             u32 count =
                 wrap_text(v, Font_Sans, U(v, 11.5f), how[i], w - U(v, 24), w - U(v, 24), lines, ArrayCount(lines));
             for (u32 k = 0; k < count; k++)
-                ROW(ChatRow_Said, 0, lines[k], 17);
+                ROW(ChatRow_Said, 0, lines[k], i ? 17 : 21);
+            if (!i)
+                ROW(ChatRow_Command, StartDo_SetupClaude, Str8(0, 0), 28 + 9);
         }
     }
 #undef ROW
@@ -1199,6 +1203,10 @@ internal void chat_draw_menu(View *v, f32 x, f32 y, f32 w, f32 room) {
             chat_draw_session(v, t.arena, &c->all[r->at], x, ry, ground_w + U(v, 8));
             if (ry + U(v, 18) <= y || ry + U(v, 8) >= y + h)
                 c->blinks = blinks; /* its dot is out of the list's sight */
+            continue;
+        }
+        if (r->kind == ChatRow_Command) {
+            draw_command(v, r->at, x, ry, ground_w + U(v, 8));
             continue;
         }
         u8 buf[600];

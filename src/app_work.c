@@ -112,8 +112,6 @@ internal int SDLCALL worker_main(void *data) {
 }
 
 internal void worker_start(App *a) {
-    if (a->scripted)
-        return;
     a->worker_lock = SDL_CreateMutex();
     a->worker_wake = SDL_CreateCondition();
     if (a->worker_lock && a->worker_wake)
@@ -285,9 +283,10 @@ internal void job_start(App *a, Job *j) {
     a->worker_has = b_true;
     SDL_SignalCondition(a->worker_wake);
     SDL_UnlockMutex(a->worker_lock);
+    b32 quiet = j->quiet; /* (once it is waited for there is no job any more) */
     if (j->modal)
         job_wait(a);
-    if (!j->quiet) /* (else nothing is said of it) */
+    if (!quiet) /* (else nothing is said of it) */
         a->dirty = b_true;
 }
 
@@ -301,6 +300,10 @@ internal void worker_stop(App *a) {
     SDL_UnlockMutex(a->worker_lock);
     SDL_WaitThread(a->worker, 0);
     a->worker = 0;
+    SDL_DestroyCondition(a->worker_wake);
+    SDL_DestroyMutex(a->worker_lock);
+    a->worker_wake = 0;
+    a->worker_lock = 0;
 }
 
 /* commands that need the project wait while a job has it */
