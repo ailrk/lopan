@@ -32,6 +32,9 @@ internal String8 path_end(String8 path, u32 names) {
     usize at = path.size;
     while (at && names) {
         at--;
+        String8 after = Str8Skip(path, at + 1);
+        if (!after.size || Str8HasPrefix(after, Str8Lit(" (")))
+            continue; /* (`/` itself, or HOST:/, has no last name) */
         if (path.str[at] == '/' && --names == 0)
             return Str8Skip(path, at + 1);
     }

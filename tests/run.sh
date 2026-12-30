@@ -1819,6 +1819,10 @@ X
     mkdir -p "$t/one/shop" "$t/two/shop"; cp "$t/book.map" "$t/one/shop/a.c"; cp "$t/book.map" "$t/two/shop/a.c"
     out=$(TEST_SOURCE_LATE='' beside "$t/book.map" "row; tab $t/one/shop; row; tab $t/two/shop; row") || true
     check "row: none with one map; equal names say where they are (got: $out)" '[ "$out" = "no row|book.map (test-source) 105 17|* shop 315 17|+ 437 17|book.map (test-source) 105 17|one/shop 315 17|* two/shop 525 17|+ 647 17|" ]'
+    # a source of the whole machine: its place is `/`, which has no last name
+    printf '#!/bin/sh\nshift\nexec "%s" "%s" "$@"\n' "$made" "$t/book.map" > "$t/machine"; chmod +x "$t/machine"
+    out=$(TEST_SOURCE_LATE='' beside "$t/book.map" "tab --with=$t/machine	/; turns 1; row") || true
+    check "row: a map of all of a machine has its / for a name (got: $out)" 'case $out in *"|* / (machine) "*) true ;; *) false ;; esac'
     three="tab $t/one/shop; tab $t/two/shop; turns 2"
     out=$(TEST_SOURCE_LATE='' beside "$t/book.map" "$three; row-click 105 17; tabs; row-drag 105 17 525 17; tabs; row-click 105 17 middle; tabs; row-click 400 17; tabs") || true
     check "row: a click shows a map, a drag moves it, the middle button and the x close it (got: $out)" \
