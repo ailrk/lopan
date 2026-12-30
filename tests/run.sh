@@ -854,7 +854,7 @@ KINDS
     # an inbox grown past its size is cut: what was said before the window opened stays unsaid
     old=$t/oldinbox; mkdir -p "$old"
     echo 'int main(void) { return 0; }' > "$old/a.c"; echo 'int zed(void) { return 0; }' > "$old/z.c"
-    "$app" "$old" --script "fit" > /dev/null 2>&1 || true
+    "$app" "$old" --script "refresh" > /dev/null 2>&1 || true
     inbox=$(ls "$XDG_STATE_HOME"/lopan/inbox/oldinbox-*)
     awk 'BEGIN { for (i = 0; i < 11000; i++) printf "say\t1\tolder\t\t%d %090d\n", i, 0; printf "focus\t1\tolder\tz.c\t\n" }' > "$inbox"
     out=$("$app" "$old" --script "goto a.c#main; sh \"$lopan\" tell \"$old\" --from tester new; refresh; print; state" 2>/dev/null) || true
