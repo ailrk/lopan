@@ -196,6 +196,9 @@ remote.box.lopan   /home/me/.nix-profile/bin/lopan   # where lopan is there
 remote.dev         docker exec -i devbox
 ```
 
+Coding agents that run on that machine stand in the window, too, and you can
+write to them ([docs/agents.md](docs/agents.md#writing-to-a-session-from-the-map)).
+
 A name with no settings is an ssh host, as with scp.
 
 ### Maps that other programs draw

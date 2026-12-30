@@ -324,11 +324,11 @@ internal b32 sc_refresh(ScriptArgs *s) {
     if (s->a->proj)
         Proj_Touch(s->a->proj);
     refresh(s->a);
-    read_inbox(s->a, b_true);
-    read_sessions(s->a, b_true);
+    agents_sync(s->a);
     return b_true;
 }
 internal b32 sc_sh(ScriptArgs *s) {
+    agents_sync(s->a); /* what was written before is there, and what is said now is heard */
     ArenaTemp t = ScratchGet(0, 0);
     b32 ok = system(Str8CStr(t.arena, s->rest)) == 0;
     ScratchRelease(t);
@@ -389,7 +389,7 @@ internal b32 sc_clipboard(ScriptArgs *s) {
  * yes there but the script) */
 internal b32 sc_reader(ScriptArgs *s) {
     String8 rest = s->rest, name = Str8Eat(&rest, '|'), session = Str8Eat(&rest, '|'), title = Str8Eat(&rest, '|');
-    return View_ReaderAsks(s->a->view, Str8Hash(s->rest) | 1, name, session, title, rest);
+    return View_ReaderAsks(s->a->view, Str8Hash(s->rest) | 1, name, session, title, Str8(0, 0), rest);
 }
 /* older: sessions of a lopan before 0.11 on this machine are in the list, too, from the next `refresh` on */
 internal b32 sc_older(ScriptArgs *s) {
@@ -401,6 +401,7 @@ internal b32 sc_older(ScriptArgs *s) {
 internal b32 sc_agent_here(ScriptArgs *s) {
     char const *claude[] = { "none", "unset", "set", "stale" }, *runs[] = { "none", "unknown", "runs", "connected" };
     String8 rest = s->rest, first = Str8Eat(&rest, ' '), second = Str8Eat(&rest, ' ');
+    agents_sync(s->a); /* (which machine the card is about is known then) */
     AgentHere here = { .copilot = Str8Match(rest, Str8Lit("copilot")), .folder = Proj_Folders(s->a->proj).size != 0 };
     here.history = Proj_FilesHere(s->a->proj) && under_git(Proj_Root(s->a->proj));
     for (u32 i = 0; i < ArrayCount(claude); i++)
@@ -427,11 +428,17 @@ internal b32 sc_picked(ScriptArgs *s) {
 
 internal b32 sc_desk(ScriptArgs *s) {
     App *a = s->a;
-    if (!a->desk.arena)
-        desk_open(a);
-    desk_tidy(a);
-    for (u64 end = OS_NowMs() + 4000; !desk_serve(a) && OS_NowMs() < end;)
+    if (!a->desk_wanted) {
+        agents_sync(a);
+        a->desk_wanted = b_true;
+        agents_open(a);
+    }
+    agents_sync(a);
+    for (u64 end = OS_NowMs() + 4000; !ask_next(a) && OS_NowMs() < end;) {
         SDL_Delay(5);
+        agents_step(a);
+    }
+    agents_step(a); /* (what was answered goes) */
     return b_true;
 }
 /* the look a window takes by itself at once, as something is awaited (VCmd_Look); none was asked for: no look */

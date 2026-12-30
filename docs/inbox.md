@@ -69,6 +69,11 @@ gave the session the message of that number, and with `dropped` that it took
 one back that the session hadn't been given yet
 ([agents.md](agents.md)). They have no text and are not shown.
 
+The window reads none of this itself: `lopan-agent serve`, which it starts,
+does, here and on the machine that a project is on
+([agents-wire.md](agents-wire.md)). So `lopan tell` on that machine reaches the
+map, too. Without `lopan-agent` beside lopan or on the `PATH`, nothing told is shown.
+
 A program that can't run `lopan tell` can append these lines itself. It can
 lose a line at the moment lopan cuts the file; `lopan tell` doesn't.
 

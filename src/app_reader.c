@@ -1,42 +1,26 @@
 /*
- * An agent's questions for the map that is shown (docs/agents.md): taken from the window's desk (lopan_desk.c), answered if
- * the user allowed that agent this map (view_reader.c), and only then.
+ * An agent's questions for the map that is shown (docs/agents.md): brought by the lopan-agent of its machine (app_agents.c),
+ * answered if the user allowed that agent this map (view_reader.c), and only then.
  *
- * Only for what another program serves, or another machine: the code of a project here lopan-agent reads by itself. The
+ * Only for what another program serves, or another machine: the code of a project beside it lopan-agent reads by itself. The
  * answer is worked out on the worker, as a page the user opens is, one at a time and after what they asked for themselves;
- * and the yes is looked at again when it is written.
+ * and the yes is looked at again when it is sent.
  *
  * A window that a script drives has no desk, unless the script says so (`desk`): there nobody could say yes but the script.
  *
  * Part of app_sdl.c: included there, and not compiled by itself.
  */
 
-#define DESK_LOOK_MS                                                                                                   \
-    250 /* the folder is looked into as often, where nothing tells of a change; and while someone reads */
-#define DESK_TIDY_MS 1000
-
-internal void desk_close(App *a) {
-    Desk_Close(&a->desk);
-    for (u32 k = 0; k < a->desk_reader_count; k++)
+/* what was allowed is over, and so is what is asked: another map, or another machine */
+internal void readers_end(App *a) {
+    for (u32 k = 0; k < a->desk_reader_count; k++) {
         Seen_Release(a->desk_readers[k].seen);
-    a->desk_reader_count = a->pass_count = 0;
-    if (a->view)
-        View_SetAsked(a->view, b_false);
-}
-
-/* anew for each project: what was allowed for the last one is not for this */
-internal void desk_open(App *a) {
-    desk_close(a);
-    if (!a->proj || Proj_FilesHere(a->proj) || !Desk_Open(&a->desk)) /* (code here needs no yes) */
-        return;
-    View_SetAsked(a->view, b_true);
-    ArenaTemp t = ScratchGet(0, 0);
-    String8 dir = Desk_Dir(t.arena);
-    if (!a->desk_watch)
-        a->desk_watch = OS_WatchMake();
-    if (a->desk_watch)
-        OS_WatchDirs(a->desk_watch, &dir, 1);
-    ScratchRelease(t);
+        View_ReaderGone(a->view, a->desk_readers[k].key);
+    }
+    for (u32 k = 0; k < a->ask_count; k++)
+        ArenaRelease(a->asks[k].arena);
+    a->desk_reader_count = a->pass_count = a->ask_count = 0;
+    a->ask_turn++; /* (an answer that is being made is for nobody now) */
 }
 
 /* ---- the yes that goes along with a message (view_reader.c) ---- */
@@ -56,8 +40,6 @@ internal void pass_end(App *a, u64 session) {
 
 /* the word for that message; the same again when it is sent once more */
 internal String8 pass_make(App *a, u64 number, String8 session) {
-    if (!a->desk.arena)
-        return Str8(0, 0);
     for (u32 k = 0; k < a->pass_count; k++)
         if (a->passes[k].number == number)
             return Str8(a->passes[k].word, sizeof(a->passes[k].word));
@@ -85,11 +67,11 @@ internal void pass_said(App *a, InboxMsg const *m) {
             a->passes[k].got = b_true;
 }
 
-/* does the question come from the session that a message was for, with its word? That word is then used up */
+/* does the question come from the session that a message was for, with its word? That word is then used up. (That the message
+ * was handed on is said before the question comes) */
 internal b32 pass_shown(App *a, MapAsk const *ask) {
     if (!ask->pass.size)
         return b_false;
-    read_inbox(a, b_true); /* (that it was handed on is said there, just before) */
     for (u32 k = 0; k < a->pass_count; k++) {
         DeskPass *p = &a->passes[k];
         if (p->got && Str8Match(ask->pass, Str8(p->word, sizeof(p->word))) && p->session == Str8Hash(ask->session)) {
@@ -100,18 +82,49 @@ internal b32 pass_shown(App *a, MapAsk const *ask) {
     return b_false;
 }
 
+/* ---- who asks ---- */
+
+/* a program in its session of now, and that program alone, each with its machine: never 0 */
+internal u64 asker_key(App *a, u32 side, u64 of) {
+    u64 salt = a->sides[side].salt;
+    return salt ? (of ^ salt) | 1 : of;
+}
+
+internal void readers_say(App *a, u32 side) {
+    ArenaTemp t = ScratchGet(0, 0);
+    String8 all = Str8(0, 0);
+    for (u32 k = 0; k < a->desk_reader_count; k++)
+        if (a->desk_readers[k].side == side)
+            all = Str8F(t.arena, "%.*s%.*s\n", Str8Expand(all), 12, (char *)a->desk_readers[k].id);
+    if (a->sides[side].way)
+        Way_Readers(a->sides[side].way, all);
+    ScratchRelease(t);
+}
+
 internal void desk_reader_gone(App *a, u32 k) {
-    Desk_Sweep(&a->desk, a->desk_readers[k].key);
-    View_ReaderGone(a->view, a->desk_readers[k].key);
-    Seen_Release(a->desk_readers[k].seen);
-    a->desk_readers[k] = a->desk_readers[--a->desk_reader_count];
+    DeskReader *r = &a->desk_readers[k];
+    u32 side = r->side;
+    if (r->told && a->sides[side].way)
+        Way_Forget(a->sides[side].way, Str8(r->id, sizeof(r->id)));
+    View_ReaderGone(a->view, r->key);
+    Seen_Release(r->seen);
+    *r = a->desk_readers[--a->desk_reader_count];
+    readers_say(a, side);
     a->dirty = b_true;
+}
+
+/* that program has ended */
+internal void reader_ended(App *a, u32 side, String8 id) {
+    for (u32 k = a->desk_reader_count; k-- > 0;)
+        if (a->desk_readers[k].side == side &&
+            Str8Match(id, Str8(a->desk_readers[k].id, sizeof(a->desk_readers[k].id))))
+            desk_reader_gone(a, k);
 }
 
 /* The agent's program, to notice when it ends. In another session now, it is no longer who was asked about: that line, that
  * yes or no and its sign go */
-internal void desk_reader(App *a, MapAsk const *ask, u64 key) {
-    u64 program = Desk_Program(ask);
+internal void desk_reader(App *a, u32 side, MapAsk const *ask, u64 key) {
+    u64 program = asker_key(a, side, Desk_Program(ask));
     for (u32 k = a->desk_reader_count; k-- > 0;) {
         if (a->desk_readers[k].key == key)
             return;
@@ -121,21 +134,19 @@ internal void desk_reader(App *a, MapAsk const *ask, u64 key) {
     if (a->desk_reader_count == ArrayCount(a->desk_readers))
         return;
     DeskReader *r = &a->desk_readers[a->desk_reader_count++];
-    r->key = key;
-    r->program = program;
-    r->seen = 0;
-    MemCopy(r->id, ask->reader.str, sizeof(r->id));
+    *r = (DeskReader){ .key = key, .program = program, .side = side };
+    MemCopy(r->id, ask->reader.str, Min(ask->reader.size, sizeof(r->id)));
+    readers_say(a, side);
 }
 
-/* answers nobody came for, programs that ended, answers for one whose yes was taken back */
-internal void desk_tidy(App *a) {
-    Desk_Sweep(&a->desk, 0);
-    for (u32 k = a->desk_reader_count; k-- > 0;) {
+/* one whose yes was taken back: what was answered and not fetched yet is taken away */
+internal void readers_look(App *a) {
+    for (u32 k = 0; k < a->desk_reader_count; k++) {
         DeskReader *r = &a->desk_readers[k];
-        if (!Reader_Runs(Str8(r->id, sizeof(r->id))))
-            desk_reader_gone(a, k);
-        else if (View_ReaderMay(a->view, r->key) != Read_Yes)
-            Desk_Sweep(&a->desk, r->key);
+        if (!r->told || View_ReaderMay(a->view, r->key) == Read_Yes)
+            continue;
+        r->told = b_false;
+        Way_Forget(a->sides[r->side].way, Str8(r->id, sizeof(r->id)));
     }
 }
 
@@ -160,7 +171,7 @@ internal void ask_work(App *a, Job *j) {
         j->part = Ask_Map(j->proj, j->old, &j->map_ask, &j->seen, j->arena, &j->msg);
 }
 
-/* the reader of that key, of the desk that is open; 0: it is gone */
+/* the reader of that key; 0: it is gone */
 internal DeskReader *reader_of(App *a, u64 key) {
     for (u32 k = 0; k < a->desk_reader_count; k++)
         if (a->desk_readers[k].key == key)
@@ -168,29 +179,43 @@ internal DeskReader *reader_of(App *a, u64 key) {
     return 0;
 }
 
+internal void ask_answer(App *a, u32 side, MapAsk const *ask, char const *how, AskPart part, String8 text) {
+    if (a->sides[side].way)
+        Way_Answer(a->sides[side].way, ask->number, how, part, text);
+}
+
 internal void ask_done(App *a, Job *j) {
-    DeskReader *r = a->desk.arena && Str8Match(a->desk.id, j->desk) ? reader_of(a, Desk_Key(&j->map_ask)) : 0;
+    DeskReader *r = a->ask_turn == j->ask_turn ? reader_of(a, j->ask_key) : 0;
     if (r && !r->seen)
         r->seen = j->seen;
     else
         Seen_Release(j->seen);
-    b32 may = View_ReaderMay(a->view, Desk_Key(&j->map_ask)) == Read_Yes;
-    Desk_Answer(&a->desk, &j->map_ask, may ? "ok" : "no", may ? j->part : (AskPart){ 0 },
-                may ? OutString(&j->msg) : Str8(0, 0));
+    if (!r)
+        return;
+    b32 may = View_ReaderMay(a->view, j->ask_key) == Read_Yes;
+    r->told |= may;
+    ask_answer(a, j->ask_side, &j->map_ask, may ? "ok" : "no", may ? j->part : (AskPart){ 0 },
+               may ? OutString(&j->msg) : Str8(0, 0));
 }
 
-internal void ask_start(App *a, MapAsk const *ask) {
-    Job *j = job_new(a, ask_work, ask_done, Str8(0, 0)); /* quiet: the log says what is read */
-    MapAsk *own = &j->map_ask;
-    *own = *ask;
-    String8 *fields[] = { &own->number, &own->reader, &own->word, &own->tool, &own->place,   &own->tab,   &own->key,
-                          &own->part,   &own->words,  &own->by,   &own->from, &own->session, &own->title, &own->why };
+/* its texts, in an arena of its own */
+internal MapAsk ask_copy(Arena *arena, MapAsk ask) {
+    String8 *fields[] = { &ask.number, &ask.reader, &ask.word, &ask.tool,    &ask.place, &ask.tab, &ask.key, &ask.part,
+                          &ask.words,  &ask.by,     &ask.from, &ask.session, &ask.title, &ask.why, &ask.pass };
     for (u32 i = 0; i < ArrayCount(fields); i++)
-        *fields[i] = Str8Copy(j->arena, *fields[i]);
+        *fields[i] = Str8Copy(arena, *fields[i]);
+    return ask;
+}
+
+internal void ask_start(App *a, u32 side, MapAsk const *ask, u64 key) {
+    Job *j = job_new(a, ask_work, ask_done, Str8(0, 0)); /* quiet: the log says what is read */
+    j->map_ask = ask_copy(j->arena, *ask);
     j->grain = Str8Copy(j->arena, a->grain);
     j->name = Str8Copy(j->arena, View_Place(a->view));
-    j->desk = Str8Copy(j->arena, a->desk.id);
-    DeskReader *r = reader_of(a, Desk_Key(ask));
+    j->ask_side = side;
+    j->ask_key = key;
+    j->ask_turn = a->ask_turn;
+    DeskReader *r = reader_of(a, key);
     if (r) {
         j->seen = r->seen;
         r->seen = 0;
@@ -219,7 +244,7 @@ internal void ask_told(App *a, MapAsk const *ask) {
 
 /* A place on this map that the agent points at, or several (a line each). Answered at once: the window has it all. Which of
  * them are none is said, and nothing else of the map */
-internal void ask_show(App *a, MapAsk const *ask) {
+internal void ask_show(App *a, u32 side, MapAsk const *ask) {
     ArenaTemp t = ScratchGet(0, 0);
     InboxMsg m = { .from = ask->from, .session = ask->session, .text = ask->why };
     String8 none = Str8(0, 0), answer;
@@ -242,56 +267,50 @@ internal void ask_show(App *a, MapAsk const *ask) {
         if (none.size)
             answer = Str8F(t.arena, "%.*s No places here, and left out: %.*s.", Str8Expand(answer), Str8Expand(none));
     }
-    Desk_Answer(&a->desk, ask, "ok", (AskPart){ 0 }, answer);
+    ask_answer(a, side, ask, "ok", (AskPart){ 0 }, answer);
     ScratchRelease(t);
 }
 
-/* one question taken from the desk, if there is one and nothing else is under way. True: there was one */
-internal b32 desk_serve(App *a) {
-    if (!a->desk.arena || a->job)
-        return b_false;
-    ArenaTemp t = ScratchGet(0, 0);
+/* a question came: it waits until nothing else is under way */
+internal void ask_came(App *a, u32 side, AgentNews const *n) {
+    if (a->ask_count == ArrayCount(a->asks))
+        return; /* (it asks again) */
+    Arena *arena = ArenaAlloc(MB(4));
     MapAsk ask;
-    b32 got = Desk_Next(&a->desk, t.arena, &ask);
-    if (got) {
-        u64 key = Desk_Key(&ask);
-        a->dirty = b_true;
-        desk_reader(a, &ask, key);
-        b32 known = View_ReaderAsks(a->view, key, ask.from, ask.session, ask.title, ask.why);
-        if (known && pass_shown(a, &ask))
-            View_ReaderGiven(a->view, key);
-        ReadMay may = known ? View_ReaderMay(a->view, key) : Read_No;
-        if (may != Read_Yes)
-            Desk_Answer(&a->desk, &ask, !known ? "full" : may == Read_No ? "no" : "asked", (AskPart){ 0 }, Str8(0, 0));
-        else if (View_Index(a->view) && Str8Match(ask.tool, Str8Lit("show")))
-            ask_show(a, &ask);
-        else if (View_Index(a->view) && !Proj_Gone(a->proj)) {
-            ask_told(a, &ask);
-            ask_start(a, &ask);
-        } else
-            Desk_Answer(&a->desk, &ask, "ok", (AskPart){ 0 }, Str8Lit("The program behind this map has ended."));
+    if (!Ask_Read(arena, n->text, &ask)) {
+        ArenaRelease(arena);
+        return;
     }
-    ScratchRelease(t);
-    return got;
+    ask.number = n->question;
+    ask.session = side_session(a, arena, side, ask.session);
+    ask = ask_copy(arena, ask);
+    a->asks[a->ask_count++] = (AskWaits){ .arena = arena, .side = side, .ask = ask };
 }
 
-/* between frames */
-internal void read_asks(App *a) {
-    if (!a->desk.arena)
-        return;
-    u64 now = OS_NowMs();
-    if (now >= a->desk_tidy) {
-        a->desk_tidy = now + DESK_TIDY_MS;
-        desk_tidy(a);
-    }
-    i32 told = a->desk_watch ? OS_WatchPoll(a->desk_watch) : -1;
-    if (told > 0)
-        a->desk_waits = b_true;
-    if (told < 0 && now >= a->desk_look) {
-        a->desk_look = now + DESK_LOOK_MS;
-        a->desk_waits = b_true;
-    }
-    /* (while a job runs they wait: looked at again when it is done) */
-    if (a->desk_waits && !a->job)
-        a->desk_waits = desk_serve(a);
+/* the first of them, if nothing else is under way. True: there was one */
+internal b32 ask_next(App *a) {
+    if (!a->ask_count || a->job)
+        return b_false;
+    AskWaits w = a->asks[0];
+    MapAsk *ask = &w.ask;
+    MemMove(a->asks, a->asks + 1, sizeof(a->asks[0]) * --a->ask_count);
+    u64 key = asker_key(a, w.side, Desk_Key(ask));
+    a->dirty = b_true;
+    desk_reader(a, w.side, ask, key);
+    String8 machine = w.side ? Way_Machine(a->sides[w.side].way) : Str8(0, 0);
+    b32 known = View_ReaderAsks(a->view, key, ask->from, ask->session, ask->title, machine, ask->why);
+    if (known && pass_shown(a, ask))
+        View_ReaderGiven(a->view, key);
+    ReadMay may = known ? View_ReaderMay(a->view, key) : Read_No;
+    if (may != Read_Yes)
+        ask_answer(a, w.side, ask, !known ? "full" : may == Read_No ? "no" : "asked", (AskPart){ 0 }, Str8(0, 0));
+    else if (View_Index(a->view) && Str8Match(ask->tool, Str8Lit("show")))
+        ask_show(a, w.side, ask);
+    else if (View_Index(a->view) && !Proj_Gone(a->proj)) {
+        ask_told(a, ask);
+        ask_start(a, w.side, ask, key);
+    } else
+        ask_answer(a, w.side, ask, "ok", (AskPart){ 0 }, Str8Lit("The program behind this map has ended."));
+    ArenaRelease(w.arena);
+    return b_true;
 }

@@ -943,6 +943,9 @@ KINDS
         # what is written to one of two sessions reaches it alone, when it rests, and its answer comes back
         said=$(python3 -I "$here/agent-chat.py" "$agent" "$lopan" 2>&1) && rc=0 || rc=$?
         check "agent: a message to one of two open sessions, there and back ($(echo "$said" | grep -v '^ok'))" '[ "$rc" = 0 ]'
+        # what lopan-agent says to a window, and hears of it, a machine for each of them
+        said=$(python3 -I "$here/agent-serve.py" "$agent" "$lopan" 2>&1) && rc=0 || rc=$?
+        check "agent: serve, for the window ($(echo "$said" | grep -v '^ok'))" '[ "$rc" = 0 ]'
         said=$(python3 -I "$here/agent-wait.py" "$agent" "$lopan" "$app" 2>&1) && rc=0 || rc=$?
         check "agent: a message to Claude Code by the hook that waits, with a stand-in for it ($(echo "$said" | grep -v '^ok'))" '[ "$rc" = 0 ]'
         if command -v node > /dev/null 2>&1; then
@@ -1490,10 +1493,17 @@ X
     XDG_STATE_HOME="$t/state-export" "$app" "xp:$xp" --script "type x" > "$t/export-said" 2>&1 || true
     texts "$t"/state-export/lopan/remote/*/map.html > "$t/texts-there" 2>&1 || true
     check "remote: a page of a project elsewhere has the texts of its files ($(cat "$t/export-said"))" 'grep -q "int f70;" "$t/texts-here" && cmp -s "$t/texts-here" "$t/texts-there" && ! grep -q "changed since" "$t/export-said"'
-    # who works there is not seen from here: the window says so, and offers no command that would bring nobody; of a source's map it doesn't
+    # how to begin with an agent there: by another name for this computer, that is here; with no lopan-agent, what is missing
     begins() { XDG_STATE_HOME="$t/state-begins" "$app" "$@" --script "agent-here unset none; type f; type i; state" 2>/dev/null | grep '^start' | cut -d' ' -f1,2 | tr '\n' ' '; }
-    there=$(begins "xp:$xp") here_=$(begins "$xp") source_=$(begins "xp:$t/room.map" --with "$made")
-    check "remote: how to begin with an agent is not said of a project elsewhere (there: $there; here: $here_; a source there: $source_)" '[ "$there" = "start elsewhere start_at 7 " ] && [ "$here_" = "start no-agent start_at 7 start_at 0 " ] && [ "$source_" = "$here_" ]'
+    here_=$(begins "$xp") there=$(begins "xp:$xp")
+    printf 'remote.xp env\nremote.xp.lopan %s\nremote.xp.agent %s/no-agent\n' "$lopan" "$t" > "$t/config/lopan/settings"
+    without=$(begins "xp:$xp")
+    printf 'remote.xp env\nremote.xp.lopan %s\n' "$lopan" > "$t/config/lopan/settings"
+    check "remote: how to begin with an agent, on a project elsewhere (here: $here_; there: $there; none there: $without)" '[ "$here_" = "start no-agent start_at 7 start_at 0 " ] && [ "$there" = "$here_" ] && [ "$without" = "start no-line start_line There start_at 7 start_at 8 " ]'
+    if command -v python3 >/dev/null 2>&1 && [ -r /proc/self/cmdline ]; then # (it finds its programs by ps)
+        said=$(python3 -I "$here/agent-there.py" "$(dirname "$lopan")/lopan-agent" "$lopan" "$app" "$made" 2>&1) && rc=0 || rc=$?
+        check "remote: the agents there, written to and heard, over a line that breaks, too ($(echo "$said" | grep -v '^ok'))" '[ "$rc" = 0 ]'
+    fi
     # the same page when the index comes in parts of a few hundred bytes, before and after a change
     printf '#!/bin/sh\ntee -a "%s" | "%s" "$@"\n' "$t/parts-asked" "$lopan" > "$t/parts-lopan"; chmod +x "$t/parts-lopan"
     printf 'remote.xp env\nremote.xp.lopan %s\n' "$t/parts-lopan" > "$t/config/lopan/settings"

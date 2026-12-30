@@ -993,7 +993,7 @@ internal void take_key(View *v, u32 key, u32 mods) {
         return;
     b32 other =
         v->searching || v->pins_open || v->hist_open || v->menu_open || v->grain_menu || v->help || v->settings_open;
-    if (!other && chat_key(v, key, mods))
+    if (!other && key != VKey_F5 && chat_key(v, key, mods))
         return;
     if (!other && editor_key(v, key, mods))
         return;

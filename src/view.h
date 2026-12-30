@@ -169,6 +169,13 @@ void View_Message(View *v, String8 kind, String8 from, String8 session, u64 answ
  * next message may have, which no other window gives (its last CHAT_WINDOW_DIGITS are this window's own) */
 #define CHAT_WINDOW_DIGITS 100000
 b32 View_SetSessions(View *v, AgentSession const *all, u32 count, u32 left_out, u64 unix_now, u64 number);
+/* The messages from this map that no session has been given yet, on one machine: all whose mailbox begins with `machine` (empty:
+ * this computer). Those this window doesn't know are from another one, or from before it was opened: they stand in the log, too,
+ * and can be taken back. True: a frame is due */
+b32 View_SetWaiting(View *v, String8 machine, WayWait const *waits, u32 count, f64 now);
+/* in a session's number: from here on it says on which machine that is, and isn't shown. (Numbers are the same to the view if all of
+ * it is) */
+#define VIEW_SESSION_ON "@"
 /* what another program says of itself, to be shown: on one line, with nothing in it that turns or hides what stands beside it */
 String8 View_Said(Arena *arena, String8 s);
 /* What calls this lopan's lopan-agent in a terminal, for the commands that are shown and copied: the word alone, unless there it
@@ -179,9 +186,10 @@ void View_SetAgentWord(View *v, String8 word);
 typedef struct {
     ClaudeThere claude;
     AgentThere runs;
-    b32 copilot; /* Copilot CLI is there */
-    b32 folder;  /* the map is of a folder on this machine */
-    b32 history; /* ... of code, with git */
+    b32 copilot;                   /* Copilot CLI is there */
+    b32 folder;                    /* the map is of a folder on this machine */
+    b32 history;                   /* ... of code, with git */
+    String8 state_dir, claude_dir; /* on another machine: where lopan keeps its own there, and Claude its settings */
 } AgentHere;
 b32 View_StartAsks(View *v);
 b32 View_SetAgentHere(View *v, AgentHere here, f64 now);
@@ -190,17 +198,24 @@ void View_SetStartAway(View *v, b32 away); /* the setting agent-card is away: on
 void View_SetOtherServer(View *v, b32 other);
 void View_Connected(View *v, String8 why_not, b32 by_hand, f64 now); /* VCmd_Connect is done; or why not */
 void View_NotWritten(View *v, u64 number); /* VCmd_Write: the session has ended, or the disk is full */
-b32 View_ChatChooses(View *v);             /* the list of the sessions is open */
-b32 View_ChatWaits(View *v);               /* something is on its way to a session: look at the sessions often */
+/* the machine whose agents that is about, and how it is with the line to its lopan-agent */
+typedef struct {
+    String8 name; /* what it calls itself; empty: this computer */
+    String8 host; /* what the settings call it (remote.NAME) */
+    WayState state;
+} ViewMachine;
+b32 View_SetMachine(View *v, ViewMachine const *at); /* true: a frame is due */
+b32 View_ChatChooses(View *v);                       /* the list of the sessions is open */
+b32 View_ChatWaits(View *v); /* something is on its way to a session: look at the sessions often */
 /* An agent's program wants to read this map (view_reader.c); `word`: which one, a number nobody else has. `session`:
- * its number, `title` what it is called (may be empty). The line that asks the user is shown once. False: no room for another. What it may, only the user
+ * its number, `title` what it is called (may be empty), `machine` where it runs (empty: here). The line that asks the user is shown once. False: no room for another. What it may, only the user
  * changes: by a click, or by a message to it under the sentence that says so (View_ChatMayRead) */
 typedef enum {
     Read_Asked,
     Read_Yes,
     Read_No
 } ReadMay;
-b32 View_ReaderAsks(View *v, u64 word, String8 name, String8 session, String8 title, String8 why);
+b32 View_ReaderAsks(View *v, u64 word, String8 name, String8 session, String8 title, String8 machine, String8 why);
 ReadMay View_ReaderMay(View *v, u64 word); /* one that hasn't asked: Read_Asked */
 void View_ReaderGone(View *v, u64 word);   /* its program has ended */
 /* That one has shown that it is the session a message was written to which lets it read (VCmd_Write, may_read). False: the
@@ -218,8 +233,6 @@ ChatRead View_ChatMayRead(View *v);
 void View_ReadersGone(View *v); /* another map, or another connection to its source */
 /* what the user opened, in their words, and the program that shows it (empty: lopan itself): the line names the map so */
 void View_SetPlace(View *v, String8 place, String8 program);
-/* the project's files are on another machine, and so are the agents that work on it: they are not seen from here */
-void View_SetElsewhere(View *v, b32 elsewhere);
 String8 View_Place(View *v);
 /* someone asks to show a place (a node id, path:line, path); false if there is no such place */
 b32 View_Show(View *v, String8 place, String8 from, String8 session, f64 now);

@@ -94,7 +94,7 @@ sign="30 836"
     call 15 find '{"query":"main"}'
 ) | "$agent" mcp "$t/code" > "$t/out" 2>/dev/null &
 again=""; for _ in 1 2 3 4 5 6 7 8 9 10; do again="$again; desk"; done
-window "desk; desk; state; sh cp $t/shop.asked $t/before; wait 2; click $allow$again; sh sleep 0.5; click $sign; desk; desk; sh sleep 0.5; state; key f; state"
+window "desk; desk; state; sh cp $t/shop.asked $t/before; wait 2; click $allow$again; sh sleep 0.5; click $sign; desk; state; desk; sh sleep 0.5; key f; state"
 wait
 out=$(answer 1)$(answer 2)
 check "before a yes it hears that the user was asked, and of the map nothing (got: $out)" \
@@ -166,7 +166,7 @@ mv "$t/shop.big" "$t/shop"
     call 6 inside "{\"map\":\"$M\"}"
     sleep 2 # (it goes on: who has ended isn't in the line any more, and a slow window looks later)
 ) | sh -c 'mkdir -p "$1/state/lopan/sessions"; printf "0f0b41c8\\t\\trests\\t1\\n" > "$1/state/lopan/sessions/of-$$"; "$2" mcp "$1/code"; :' sh "$t" "$agent" > "$t/out" 2>/dev/null &
-window "desk; wait 2; click $allow; desk; desk; desk; desk; desk; desk; desk; desk; desk; desk; desk; desk; desk; state; desk; state; sh sleep 0.5"
+window "desk; wait 2; click $allow; desk; desk; desk; desk; desk; desk; desk; desk; desk; desk; desk; state; desk; state; desk; state; desk; state; sh sleep 0.5"
 wait
 rm -rf "$t/state/lopan/sessions"
 mv "$t/shop.was" "$t/shop"
@@ -286,7 +286,7 @@ rm -rf "$t/state/lopan/sessions" "$t/state/lopan/inbox" "$t/written"
     until_there '[ -n "$(answer 2)" ]'
 ) | sh -c 'mkdir -p "$1/state/lopan/sessions"; printf "0f0b41c8\\t\\trests\\t1\\t0\\n" > "$1/state/lopan/sessions/of-$$"; "$2" mcp "$1/code"; :' sh "$t" "$agent" > "$t/out" 2>/dev/null &
 at=$(sed -n 's/^reads_at \([0-9]*\) \([0-9]*\)$/\1 \2/p' "$t/said" | head -1)
-window "desk; refresh; type i; key enter; state; wait 2; type why; key enter; sh sleep 1; refresh; click $at; state; click $at; state; sh touch $t/written; desk; state; desk; state; sh sleep 0.5"
+window "desk; refresh; type i; key enter; state; wait 2; type why; key enter; sh sleep 1; refresh; click $at; state; click $at; state; sh touch $t/written; desk; state; sh sleep 0.5"
 wait
 check "taken out after it was handed on, the leave is gone (got: $(grep "^chat_reads\|^reader" "$t/said" | tr "\n" " "); $(answer 2 | cut -c1-40))" 'grep -q "^got" "$t/state/lopan/inbox"/* && grep -q "^chat_reads may not" "$t/said" && [ "$(grep "^chat_reads" "$t/said" | tail -1)" = "chat_reads may" ] && answer 2 | grep -q "^You may not read this map yet"'
 

@@ -148,10 +148,14 @@ the answer, not what you asked.
 
 **A message waits until the session has finished.** In our trials Claude
 almost never followed an instruction that reached it in the middle of other
-work. So lopan holds your messages, in their order, and gives them one at a
-time when the session rests. Until then you can take one back with the ×,
+work. So your messages wait beside the session, in their order, and it gets
+them one at a time when it rests. Until then you can take one back with the ×,
 or click it to have its words in the line again. A message counts as sent when the session
-shows that it has it. Closing lopan's window loses those that still wait.
+shows that it has it. What still waits when you close lopan's window is handed
+on all the same. Open the map again, and it shows what waits, and you can take
+it back. A leave to read the map ends with the window, though: the session is
+then told that the map is closed. When a session ends, what waited for it ends
+there, too, but an open window keeps the words.
 One message holds 32 KB; if a paste doesn't fit, lopan says so and adds
 nothing of it.
 
@@ -168,8 +172,22 @@ ring when lopan doesn't know.
 - `lopan` and `lopan-agent` have to be of the same kind of mailbox: after
   an update, start the session again.
 - On Windows this hasn't been tried with Claude Code itself.
-- On a map of a project on another machine, the window sees only the agents on
-  this computer. Those that run there it doesn't see yet.
+
+**On a project on another machine**, the list has the sessions there as well
+as those on this computer, with the machine's name on them. You write to one
+as to one here. lopan starts the `lopan-agent` there for it, by the same way
+as `lopan` ([remote.md](remote.md#agents-on-the-other-machine)), and ends it with the window.
+
+- The agents there don't depend on it. If the connection goes, they work on,
+  and what you wrote to them waits there. lopan tries again by itself, sends
+  what hadn't arrived, once, and shows what was said meanwhile.
+- `i` shows what is missing if there is no `lopan-agent` there, it is too old,
+  or ssh would ask for a password a second time.
+- The card that connects Claude Code does it on that machine then, and
+  says so. It names the folders it writes to there: a command over ssh may
+  lack what your terminal there sets, such as `CLAUDE_CONFIG_DIR`.
+- An agent there has the project's files, and needs no leave to read them. One on this
+  computer does ([below](#letting-an-agent-read-a-map-of-something-else)).
 
 **GitHub Copilot CLI: written by its documentation, not tried yet.** Nobody
 has run this with Copilot itself, only with a program in its place. `setup
@@ -188,8 +206,8 @@ line each, what the session does. `agents/lopan_agent.c` has the lines
 
 **Who else can write there.** Whoever can write files as you can also write
 to your session this way, as they could in any case. No other user of the
-machine can. The messages lie in `~/.local/state/lopan/sessions/`, readable
-by you alone, until the session ends. Nothing that comes in through the
+machine can. The messages lie in `~/.local/state/lopan/sessions/` on the
+session's machine, readable by you alone, until the session ends. Nothing that comes in through the
 [inbox](inbox.md) or `lopan tell` is passed on to a session.
 
 ## Letting an agent move your map
@@ -248,6 +266,9 @@ comes up in that window:
     claude 0f0b "mend the cart" wants to read this map: prod:shop
     opened with my-source
     It says: "to see why the shop is slow"               [Allow]  [No]
+
+If the agent runs on another machine, the line says which: what it reads goes
+there.
 
 - **The line is answered by a click**, and only once it has stood still for a
   second. No key does it, no setting, and nothing an agent writes. Until then

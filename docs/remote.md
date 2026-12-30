@@ -34,6 +34,7 @@ everything about it under that name:
 | --- | --- | --- |
 | `remote.NAME` | `ssh NAME` | the command that reaches it: ssh, tssh, `docker exec -i box`, anything that runs a command with its stdin and stdout |
 | `remote.NAME.lopan` | `lopan` | lopan's command there |
+| `remote.NAME.agent` | beside lopan there, else `lopan-agent` | `lopan-agent`'s command there ([below](#agents-on-the-other-machine)); `no`: none |
 | `remote.NAME.editor` | | how to open a file there. Takes `{file}` (the path there) and `{line}` |
 
 ```
@@ -72,6 +73,36 @@ terminal. An editor that needs one (vim over ssh) has `-t` in
 The first connection may ask for a password. ssh asks on the terminal
 lopan was started from; if there isn't one (lopan started from a desktop
 menu), use a key or an agent.
+
+### Agents on the other machine
+
+To hear of the agents that run there, and to write to them
+([agents.md](agents.md#writing-to-a-session-from-the-map)), the window runs a second command
+by the same way, while the first goes on:
+
+```
+<how NAME is reached> <lopan-agent there> serve
+```
+
+If `remote.NAME.lopan` is the path of a `lopan`, the `lopan-agent` beside it is
+taken, else the one on the `PATH` there; `remote.NAME.agent` names another. A
+machine without one shows its map all the same: `i` says that it is missing.
+
+ssh is asked twice then, once for each. With a key nobody notices. Where a password
+is asked for, lopan doesn't ask you again (`ssh -o BatchMode=yes`): let the
+second use the login of the first. In `~/.ssh/config`:
+
+```
+Host workshop
+    ControlMaster auto
+    ControlPath ~/.ssh/%C
+    ControlPersist 1h
+```
+
+A command of your own in `remote.NAME` runs as it is, and may ask twice.
+
+Both end with the window. If several names in your settings lead to one machine, each
+works: lopan knows it again. How the two speak stands in [agents-wire.md](agents-wire.md).
 
 The test of the protocol is lopan-code's `tests/remote-golden.sh`: a fixed list of
 questions to `lopan serve` and what comes back, kept in
@@ -815,8 +846,8 @@ be where its code is, a cluster's where its configuration is. The user can
 write to any agent's session from any map ([agents.md](agents.md)), and
 those that work in such a folder, or around it, stand first in the list.
 That is all it does: it chooses nobody. Leave it out if you know none;
-`/`, what is no folder here, and all that a source on another machine says
-are passed over. A window before 0.11 doesn't read the field. It is not
+`/`, and what is no folder here, is passed over. What a source on another
+machine says is meant for the agents there. A window before 0.11 doesn't read the field. It is not
 kept in the map, so an exported page doesn't have it.
 
 **What is chosen stays lit.** Something selected in one grain is often in
@@ -904,7 +935,8 @@ name and the root there, so reaching it another way keeps the map):
 ```
 
 That directory is what `Proj_Root` gives for a remote project. An HTML
-export is written there, and the inbox for agents is there too.
+export is written there. It is the project's name in the inbox of this computer, too; agents
+on the other machine have theirs there.
 
 A source on this machine that says `files` is no remote project in that
 sense: its ROOT, if that is a directory here, is the project's root as if
@@ -937,8 +969,6 @@ through it and their undo leave every byte as it was.
   A `lopan remote install HOST` could copy a static build for that
   machine's system and processor to `~/.local/bin`.
 - **The labeller** reads files here. It should ask for the text, or run there.
-- **Agents.** An agent on the other machine writes to the inbox there; the
-  window reads the one here. `lopan serve` could pass the inbox on.
 - **Imports list** (`Proj_Imports`) isn't asked yet.
 - **The window here on Windows**: another machine is reached with `sh -c`,
   which Windows has only with MSYS2 or Git for Windows. A source on this

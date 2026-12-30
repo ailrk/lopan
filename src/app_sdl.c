@@ -30,12 +30,44 @@
 
 #define REFRESH_MS 800
 
-/* an agent's program that asked this window something */
+/* an agent's program that asked this window something (app_reader.c) */
 typedef struct {
-    u64 key, program; /* Desk_Key, Desk_Program */
+    u64 key, program; /* Desk_Key, Desk_Program, with its machine */
+    u32 side;
     u8 id[12];
+    b32 told;   /* something of the map was answered: taken away if the yes is taken back */
     Seen *seen; /* what it has seen of this map; with the job that answers it, while one runs */
 } DeskReader;
+
+/* a question that waits for its turn */
+typedef struct {
+    Arena *arena;
+    u32 side;
+    MapAsk ask;
+} AskWaits;
+
+/* the agents of one machine (app_agents.c): sides[0] is this computer, sides[1] the one the map is of a place on */
+typedef struct {
+    AgentWay *way; /* 0: there is no such machine */
+    u64 salt;      /* which machine that is, as a number; 0: this one */
+    b32 files;     /* the map is of files there */
+    Arena *arena;  /* the sessions it said last */
+    AgentSession *all;
+    u32 count, left_out;
+} AgentSide;
+
+/* a thread that waits for the news of one of them, and wakes the window */
+typedef struct {
+    SDL_Semaphore *go;
+    SDL_AtomicInt fd, waits;
+    b32 works;
+} AgentWake;
+
+/* what was said while the window is paused */
+typedef struct HeldMsg {
+    struct HeldMsg *next;
+    InboxMsg msg;
+} HeldMsg;
 
 /* The user wrote to a session and let it read this map: the word that lay with the message. The first program that brings it
  * gets the yes, once the message was handed on */
@@ -53,12 +85,8 @@ typedef struct {
     char *copied;      /* a script has no clipboard: what would have gone there */
     SDL_Rect caret_at; /* as the system was told last */
     int caret_in;
-    b32 drew_at_work; /* a frame was drawn while a job ran: it may lack something */
-    b32 dirty;        /* the picture is not what is on the screen: draw */
-    /* the inbox (docs/inbox.md): messages from other programs, watched like the files */
-    String8 inbox_path;
-    u64 inbox_at; /* read up to here */
-    OS_Watch *inbox_watch;
+    b32 drew_at_work;       /* a frame was drawn while a job ran: it may lack something */
+    b32 dirty;              /* the picture is not what is on the screen: draw */
     SDL_Cursor *cursors[8]; /* as View_Cursor counts them */
     u32 cursor;
     View *view;
@@ -81,24 +109,29 @@ typedef struct {
     b32 no_box_new;
     f64 clock; /* scripted: the time we pretend it is */
     u64 next_refresh;
-    u64 window_number;       /* its own, for what is written to a session */
-    u64 next_sessions;       /* when to look which agents' sessions there are */
-    b32 agent_word;          /* what calls lopan-agent in a terminal is settled (say_agent_word) */
-    b32 older_too;           /* those of an older lopan as well: the list of them is open */
-    u64 next_start;          /* when to look what there is of agents, for who begins with one */
-    SDL_Thread *connect;     /* runs `lopan-agent setup claude`; 0: it doesn't */
-    SDL_AtomicInt connected; /* it has ended */
+    u64 window_number;  /* its own, for what is written to a session */
+    AgentSide sides[2]; /* the agents, here and there (app_agents.c) */
+    AgentWake wakes[2];
+    Arena *news_arena, *news_held; /* what came last; what was said while paused */
+    HeldMsg *held, *held_last;
+    u64 next_sessions; /* when the list of the sessions is shown anew: it says for how long one is busy */
+    b32 older_too;     /* a script wants those of an older lopan in it */
+    u64 next_start;    /* when to look what there is of agents, for who begins with one */
+    enum {
+        Connecting_No,
+        Connecting_Runs, /* `lopan-agent setup claude` runs */
+        Connecting_Looks /* it has ended: is Claude Code connected now? */
+    } connecting;
     i32 connect_exit;
-    String8 last_session; /* the one last written to from this map, by the agent's number */
     /* agents' questions for this map (app_reader.c) */
-    Desk desk;
-    OS_Watch *desk_watch;
+    b32 desk_wanted; /* by a script */
+    AskWaits asks[32];
+    u32 ask_count;
+    u64 ask_turn; /* counted up whenever what was asked before is for nobody any more */
     DeskReader desk_readers[16];
     u32 desk_reader_count;
     DeskPass passes[16];
     u32 pass_count;
-    u64 desk_look, desk_tidy;
-    b32 desk_waits; /* there may be questions */
     /* edits done here, as what undoes them (and what redoes them) */
     Out groups;            /* the groups in force, as a lopan file; empty: none */
     Layers *layers;        /* the layers this project can show */
@@ -458,11 +491,14 @@ internal String8 opened_as(App *a);
 internal void pins_show(App *a, String8 pins);
 
 #include "app_grains.c"
-internal void desk_open(App *a);                     /* app_reader.c, which needs the jobs of app_work.c */
-internal b32 agent_shows(App *a, InboxMsg const *m); /* here, for app_reader.c */
-internal void read_inbox(App *a, b32 look);
+internal void agents_open(App *a); /* app_agents.c */
+internal void agents_again(App *a);
+internal void agents_step(App *a);
+internal b32 agent_shows(App *a, InboxMsg const *m);
+internal String8 side_session(App *a, Arena *arena, u32 side, String8 session);
 #include "app_work.c"
 #include "app_reader.c"
+#include "app_agents.c"
 
 internal void close_project(App *a) {
     if (!a->proj)
@@ -475,9 +511,7 @@ internal void close_project(App *a) {
     a->layers = 0;
     a->layers_on_count = a->layers_there_count = 0;
     a->layer_awaited = Str8(0, 0);
-    a->inbox_path = Str8(0, 0);
-    a->last_session = Str8(0, 0);
-    desk_close(a);
+    agents_close(a);
     a->undo_count = a->redo_count = 0;
     if (a->window)
         SDL_SetWindowTitle(a->window, "lopan");
@@ -487,268 +521,6 @@ internal void close_project(App *a) {
     }
     recent_load(a);
     a->dirty = b_true;
-}
-
-internal String8 wants_to_show(Arena *arena, String8 place) {
-    u32 count = 1;
-    for (usize i = 0; i < place.size; i++)
-        count += place.str[i] == '\n';
-    return count > 1 ? Str8F(arena, TRF("wants to show %u places"), count)
-                     : Str8F(arena, TRF("wants to show %.*s"), Str8Expand(place));
-}
-
-/* An agent asks for a place, or several: the map goes there if the settings let it, else the log says where it pointed.
- * False: the map did not move */
-internal b32 agent_shows(App *a, InboxMsg const *m) {
-    String8 allow = Settings_Get("agents"); /* move (the default), follow, show */
-    b32 may = !Str8Match(allow, Str8Lit("show")) && (!Str8Match(allow, Str8Lit("follow")) || View_Following(a->view));
-    b32 moved = may && View_Show(a->view, m->place, m->from, m->session, app_now(a));
-    ArenaTemp t = ScratchGet(0, 0);
-    if (m->text.size || !moved)
-        View_Message(a->view, Str8Lit("say"), m->from, m->session, m->number, m->place,
-                     m->text.size ? m->text : wants_to_show(t.arena, m->place), app_now(a));
-    ScratchRelease(t);
-    return moved;
-}
-
-/* What others said since last time: messages to the timeline, and places
- * to show when the settings allow an agent to move the map. */
-/* `look`: read it whatever the watch says (a script: the watch may be told
- * later, as FSEvents on macOS is) */
-internal void read_inbox(App *a, b32 look) {
-    if (!a->proj || !a->inbox_path.size || View_Paused(a->view))
-        return; /* paused: read when it ends, all at once */
-    /* told nothing changed: nothing to read (a page, or no inotify: look) */
-    if (!look && a->inbox_watch && OS_WatchPoll(a->inbox_watch) == 0)
-        return;
-    ArenaTemp t = ScratchGet(0, 0);
-    InboxMsg *msgs;
-    u32 n = Inbox_Read(t.arena, a->inbox_path, &a->inbox_at, &msgs);
-    for (u32 i = 0; i < n; i++) {
-        InboxMsg *m = &msgs[i];
-        pass_said(a, m);
-        if (Str8Match(m->kind, Str8Lit("focus")))
-            agent_shows(a, m);
-        else
-            View_Message(a->view, m->kind, m->from, m->session, m->number, m->place, m->text, app_now(a));
-        a->dirty = b_true;
-    }
-    ScratchRelease(t);
-}
-
-/* a session's folder as it is shown: from the home folder on, and nothing in it that could turn or hide what stands beside it */
-internal String8 folder_said(Arena *arena, String8 folder) {
-    String8 home = OS_Env("HOME");
-    if (home.size > 1 && Str8HasPrefix(folder, home) && (folder.size == home.size || folder.str[home.size] == '/'))
-        folder = Str8Cat2(arena, Str8Lit("~"), Str8Skip(folder, home.size));
-    return View_Said(arena, folder);
-}
-
-/* the agents' sessions that run, as they are now: looked at more often while something waits for one */
-internal void say_agent_word(App *a);
-internal void read_sessions(App *a, b32 look) {
-    if (!a->proj || !a->inbox_path.size)
-        return;
-    /* (a window that a script drives doesn't look for them by itself: they are this machine's, and none of the test's) */
-    b32 older = View_ChatChooses(a->view) && !a->scripted;
-    if (!look && older == a->older_too && OS_NowMs() < a->next_sessions)
-        return;
-    if (!a->scripted)
-        a->older_too = older;
-    a->next_sessions = OS_NowMs() + (View_ChatWaits(a->view) ? 200 : 1000);
-    ArenaTemp t = ScratchGet(0, 0);
-    /* (not its root: elsewhere that is lopan's own folder, or one on another machine, which may be called as one here) */
-    SessionsOf map = { .folders = Proj_Folders(a->proj), .last = a->last_session };
-    AgentSession *all;
-    u32 left_out, n = Sessions_List(t.arena, &map, &all, &left_out);
-    if (a->older_too)
-        say_agent_word(a);
-    if (a->older_too) { /* (all the user's programs are gone through: only while someone looks) */
-        AgentSession *more = PushArray(t.arena, AgentSession, SESSIONS_MOST);
-        MemCopy(more, all, sizeof(*all) * n);
-        all = more;
-        n = Sessions_Older(t.arena, all, n, SESSIONS_MOST);
-    }
-    for (u32 i = 0; i < n; i++) {
-        AgentSession *s = &all[i];
-        s->folder = folder_said(t.arena, s->root);
-        s->name = View_Said(t.arena, s->name);
-        s->from = View_Said(t.arena, s->from);
-        if (s->can == Session_TakesNone)
-            s->why_not = Str8Match(s->from, Str8Lit("claude"))    ? TR("start it again")
-                         : Str8Match(s->from, Str8Lit("copilot")) ? TR("connect it with `lopan-agent setup copilot`")
-                                                                  : TR("lopan has no way to this agent yet");
-        else if (s->can == Session_OtherLopan)
-            s->why_not = TR("runs with another version of lopan: start it again");
-        else if (s->can == Session_NotSetUp)
-            s->why_not = TR("not set up yet: see below");
-        else if (s->can == Session_Older)
-            s->why_not = TR("Started with an older lopan: start them again");
-    }
-    /* two windows on one project hear the same inbox: what each writes has a number of its own. (Where this is in memory
-     * differs from one window to the next, also where two are opened at the same moment) */
-    if (!a->window_number)
-        a->window_number = Str8Hash(Str8F(t.arena, "%p %llu %llu", (void *)a, (unsigned long long)OS_UnixTime(),
-                                          (unsigned long long)OS_NowMs())) %
-                           CHAT_WINDOW_DIGITS;
-    u64 ms = (OS_UnixTime() * 1000 + OS_NowMs() % 1000) % 10000000000ull;
-    if (View_SetSessions(a->view, all, n, left_out, OS_UnixTime(), ms * CHAT_WINDOW_DIGITS + a->window_number))
-        a->dirty = b_true;
-    ScratchRelease(t);
-}
-
-/* ---- the first minute with an agent (view_start.c) ---- */
-
-internal b32 under_git(String8 folder) {
-    ArenaTemp t = ScratchGet(0, 0);
-    b32 found = b_false;
-    for (String8 dir = folder; dir.size > 1 && !found;) {
-        found = OS_StatPath(Str8PathJoin(t.arena, dir, Str8Lit(".git"))).kind != OS_Kind_None;
-        String8 up = Str8PathDir(dir);
-        if (up.size >= dir.size)
-            break;
-        dir = up;
-    }
-    ScratchRelease(t);
-    return found;
-}
-
-internal String8 agent_program(Arena *arena);
-/* What calls it in a terminal: settled once, and only when a text could name it, as it is asked for its version */
-internal void say_agent_word(App *a) {
-    if (a->scripted || a->agent_word)
-        return;
-    a->agent_word = b_true;
-    if (Agent_KnowsWait(Str8Lit("lopan-agent")))
-        return;
-    ArenaTemp t = ScratchGet(0, 0);
-    String8 path = agent_program(t.arena);
-    b32 plain = b_true;
-    for (usize i = 0; i < path.size; i++) {
-        u8 c = path.str[i];
-        plain &= (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '/' || c == '.' ||
-                 c == '-' || c == '_' || c == ':';
-    }
-    if (Agent_KnowsWait(path))
-        View_SetAgentWord(a->view, plain ? path : Str8F(t.arena, "\"%.*s\"", Str8Expand(path)));
-    ScratchRelease(t);
-}
-
-/* (a window that a script drives is told by it, `agent-here`: what runs on this machine is none of the test's) */
-internal void read_start(App *a) {
-    if (a->scripted || !View_StartAsks(a->view) || OS_NowMs() < a->next_start)
-        return;
-    a->next_start = OS_NowMs() + 1000;
-    say_agent_word(a);
-    ArenaTemp t = ScratchGet(0, 0);
-    AgentHere here = { .claude = Claude_There(), .runs = Agent_None };
-    for (String8 rest = Proj_Folders(a->proj); rest.size;) {
-        String8 folder = Str8Eat(&rest, '\n');
-        here.folder = b_true;
-        here.runs = Max(here.runs, Agent_RunsIn(folder));
-    }
-    here.copilot = OS_FindProgram(t.arena, Str8Lit("copilot")).size != 0;
-    here.history = Proj_FilesHere(a->proj) && under_git(Proj_Root(a->proj));
-    if (View_SetAgentHere(a->view, here, app_now(a)))
-        a->dirty = b_true;
-    ScratchRelease(t);
-}
-
-/* lopan-agent, beside this program or on the PATH */
-internal String8 agent_program(Arena *arena) {
-#ifdef _WIN32
-    String8 name = Str8Lit("lopan-agent.exe");
-#else
-    String8 name = Str8Lit("lopan-agent");
-#endif
-    String8 beside = Str8PathJoin(arena, Str8PathDir(OS_ExePath(arena)), name);
-    return OS_StatPath(beside).kind == OS_Kind_File ? beside : OS_FindProgram(arena, Str8Lit("lopan-agent"));
-}
-
-internal i32 connect_run(b32 dry) {
-    Arena *arena = ArenaAlloc(MB(64));
-    String8 argv[] = { agent_program(arena), Str8Lit("setup"), Str8Lit("claude"), Str8Lit("--dry-run") };
-    i32 exit = 127;
-    if (argv[0].size)
-        OS_Run(arena, argv, dry ? 4 : 3, Str8(0, 0), Str8(0, 0), b_true, &exit);
-    ArenaRelease(arena);
-    return exit;
-}
-
-internal int SDLCALL connect_work(void *data) {
-    App *a = data;
-    a->connect_exit = connect_run(b_false);
-    SDL_SetAtomicInt(&a->connected, 1);
-    SDL_Event wake = { .type = SDL_EVENT_USER };
-    SDL_PushEvent(&wake);
-    return 0;
-}
-
-/* lopan-agent setup claude ends with that if it finds no `claude`: a window has not a shell's PATH */
-#define SETUP_NO_CLAUDE    3
-#define SETUP_OTHER_SERVER 4 /* all is done, but a server called lopan was there that isn't ours: it is left as it is */
-
-internal void connect_said(App *a, i32 exit, b32 set_up) {
-    View_SetOtherServer(a->view, exit == SETUP_OTHER_SERVER);
-    if (exit == SETUP_OTHER_SERVER)
-        exit = 0;
-    String8 why = exit == SETUP_NO_CLAUDE ? TR("`claude` was not found. Run this in the terminal you start it from:")
-                  : exit                  ? TR("That didn't work. In a terminal, this says why:")
-                  : set_up                ? Str8(0, 0)
-                                          : TR("This needs Claude Code 2.1.287 or later. Update it, then try again.");
-    View_Connected(a->view, why, exit != 0, app_now(a));
-    a->next_start = 0;
-    a->dirty = b_true;
-}
-
-/* The user's click, and nothing else, changes their settings: it takes seconds, so a thread of its own does it. A script is
- * not the user: it is only shown how it would go */
-internal void connect_begin(App *a) {
-    if (a->scripted) {
-        connect_said(a, connect_run(b_true), b_true);
-        return;
-    }
-    if (a->connect)
-        return;
-    SDL_SetAtomicInt(&a->connected, 0);
-    a->connect = SDL_CreateThread(connect_work, "connect", a);
-    if (!a->connect)
-        connect_said(a, 127, b_false);
-}
-
-internal void connect_poll(App *a) {
-    if (!a->connect || !SDL_GetAtomicInt(&a->connected))
-        return;
-    SDL_WaitThread(a->connect, 0);
-    a->connect = 0;
-    connect_said(a, a->connect_exit, Claude_There() == Claude_SetUp);
-}
-
-internal void session_write(App *a, ViewCmd *c) {
-    UserMsg m = { .number = c->number,
-                  .root = Proj_Root(a->proj),
-                  .desk = Proj_FilesHere(a->proj) ? Str8(0, 0)
-                          : a->desk.arena         ? a->desk.id
-                                                  : Str8Lit("-"),
-                  .place = c->key,
-                  .text = c->text,
-                  .kind = c->line == 1   ? Mail_Now
-                          : c->line == 2 ? Mail_Drop
-                                         : Mail_Write };
-    String8 session = Session_Number(a->arena, c->path);
-    if (c->may_read && m.kind != Mail_Drop)
-        m.pass = pass_make(a, c->number, session);
-    if (!Session_Write(c->path, m)) {
-        pass_drop(a, c->number);
-        View_NotWritten(a->view, c->number);
-        return;
-    }
-    /* the next time this map is open it stands high in the list */
-    if (session.size && !Str8Match(session, a->last_session)) {
-        a->last_session = session;
-        if (saves(a))
-            Session_SetLast(Proj_Root(a->proj), session);
-    }
 }
 
 /* ---- settings ---- */
@@ -1950,21 +1722,15 @@ internal b32 wait_event(App *a, SDL_Event *e) {
     u64 now = OS_NowMs();
     i64 wait = a->proj ? (i64)a->next_refresh - (i64)now : 1000;
     if (a->job)
-        wait = 1000;                   /* no look before it is done, and then it wakes this */
-    if (a->proj && a->inbox_path.size) /* (or what a session does would be seen only with the look after that) */
-        wait = Min(wait, Max(0, (i64)a->next_sessions - (i64)now));
-    if (a->proj && !a->scripted && View_StartAsks(a->view))
-        wait = Min(wait, Max(0, (i64)a->next_start - (i64)now));
+        wait = 1000; /* no look before it is done, and then it wakes this */
     f64 change = a->proj ? View_NextChange(a->view, app_now(a)) : -1;
     if (change >= 0 && change * 1000 < wait)
         wait = (i64)(change * 1000) + 1;
     i64 press = a->proj ? long_press(a) : -1;
     if (press >= 0 && press < wait)
         wait = press + 1;
-    if (a->proj && View_ChatWaits(a->view))
-        wait = Min(wait, 200);
-    if (a->desk_reader_count) /* an agent reads this map: its next question comes soon */
-        wait = Min(wait, DESK_LOOK_MS);
+    if (a->proj)
+        wait = Min(wait, agents_wake(a));
     b32 got = SDL_WaitEventTimeout(e, (i32)Clamp(1, wait, 1000));
     if (change >= 0 && OS_NowMs() >= now + (u64)(change * 1000))
         a->dirty = b_true;
@@ -1983,11 +1749,8 @@ internal void app_work(App *a) {
     View_PanelTick(a->view, app_now(a));
     run_commands(a);
     source_trouble(a);
-    read_inbox(a, b_false);
-    read_sessions(a, b_false);
-    connect_poll(a);
-    read_start(a);
-    read_asks(a);
+    agents_step(a);
+    ask_next(a);
     if (!a->job && OS_NowMs() >= a->next_refresh) {
         a->next_refresh = OS_NowMs() + REFRESH_MS;
         refresh(a); /* on the worker, if the watch says anything changed */
@@ -2041,7 +1804,8 @@ internal void app_loop(App *a) {
     }
     job_let_go(a);
     worker_stop(a);
-    desk_close(a);
+    SDL_HideWindow(a->window); /* (what it started may take a moment to end) */
+    agents_close(a);
 }
 
 int main(int argc, char **argv) {
@@ -2086,7 +1850,7 @@ int main(int argc, char **argv) {
         }
         status = script_run(a, args.script) ? 1 : 0;
         worker_stop(a);
-        desk_close(a);
+        agents_close(a);
     } else
         app_loop(a);
     if (a->proj)

@@ -5,19 +5,21 @@
  * not when that one ends.
  *
  * A session that works takes what comes in from outside for no order of the
- * user's. So a message waits here until the session rests, one at a time and
- * in the order they were written, and can be taken back so long. It counts as
- * sent only when the session shows that it has it: by a prompt with its
- * number (a hook says so), or by an answer. Until then its words stay here.
+ * user's. So a message waits until the session rests, one at a time and in the
+ * order they were written, and can be taken back so long. It waits in the
+ * session's mailbox, on its machine, and when it may be handed on is decided
+ * there (lopan_session.c). It counts as sent only when the session shows that it has it: by a
+ * prompt with its number (a hook says so), or by an answer. Until then its
+ * words stay here, too.
  *
  * Part of view.c: included there, in this place, and not
  * compiled by itself (it uses what comes before it in that file).
  */
 
-#define CHAT_SIGN_SECONDS 10  /* given to a session, and no sign of it for so long: that is said */
+#define CHAT_SIGN_SECONDS 10  /* its session was free for it, or got it, and no sign of it for so long: that is said */
 #define CHAT_BUSY_SECONDS 300 /* it may have been stopped (Esc), of which nobody hears: it can be sent all the same */
 #define CHAT_LINES        5   /* the line to write in grows to so many */
-#define CHAT_HAND_SECONDS 2   /* handed to a session, it is with it before that: nothing is said of it so long */
+#define CHAT_HAND_SECONDS 2   /* its session is free: it is with it before that, and nothing is said of it so long */
 #define CHAT_ABOUT_H      19  /* what goes along */
 #define CHAT_READS_LINES  12  /* the sentence that it may read the map: more than it ever has */
 
@@ -44,6 +46,11 @@ internal void chat_clear(View *v) {
     box_free(&v->chat.caret);
     MemZero(&v->chat, sizeof(v->chat));
     v->chat.asked = asked;
+}
+
+/* a session's number without its machine */
+internal String8 session_shown(String8 session) {
+    return Str8Prefix(session, Min(session.size, Str8FindSubstr(session, Str8Lit(VIEW_SESSION_ON))));
 }
 
 /* as the user named it; else who it is, and the beginning of its number */
@@ -83,6 +90,7 @@ internal String8 chat_says(View *v, LogEntry *e) {
 
 internal void chat_wait_drop(View *v, u32 k) {
     Chat *c = &v->chat;
+    c->done[c->done_count++ % ArrayCount(c->done)] = c->waits[k].number;
     c->wait_count--;
     log_wait_drop(v, c->waits[k].entry);
     for (; k < c->wait_count; k++)
@@ -193,11 +201,6 @@ internal ChatDoes chat_does(String8 state) {
                                                 : Chat_Unknown;
 }
 
-/* would it take a message now, as one of the user's? */
-internal b32 chat_free(ChatSession const *s) {
-    return s->does == Chat_Rests && !s->handed;
-}
-
 /* view_reader.c */
 internal b32 chat_reads_said(View *v);
 internal b32 chat_reads_no(View *v);
@@ -205,6 +208,9 @@ internal b32 chat_reads_asked(View *v);
 internal void chat_reads_shown(View *v);
 /* a command that a click copies (view_start.c) */
 internal void draw_command(View *v, u32 which, f32 x, f32 y, f32 w);
+internal String8 start_machine(View *v);
+internal String8 start_line_said(View *v, Arena *arena);
+internal u32 start_line_helps(View *v);
 internal String8 middle_cut(View *v, Arena *arena, FontId font, f32 size, String8 s, f32 room);
 
 /* line: as VCmd_Write has it */
@@ -213,26 +219,70 @@ internal void chat_give(View *v, ChatMsg *m, u32 line) {
     c->key = Str8Copy(v->cmd_arena, Str8(m->place, m->place_len));
     c->number = m->number;
     c->may_read = m->reads;
-    if (!m->sent)
-        m->sent_at = m->given_at = v->now;
     m->sent = b_true;
 }
 
-/* the first that waits for a session goes when that is free, the next when that one has been taken */
-internal void chat_give_next(View *v) {
+/* is there one before it for the same session? */
+internal b32 chat_after(View *v, u32 k) {
+    ChatMsg const *all = v->chat.waits;
+    for (u32 j = 0; j < k; j++)
+        if (all[j].box_len == all[k].box_len && MemMatch(all[j].box, all[k].box, all[k].box_len))
+            return b_true;
+    return b_false;
+}
+
+/* whose turn it is, and since when: no sign of one counts from there on, not from when it was written */
+internal void chat_look(View *v) {
     Chat *c = &v->chat;
     for (u32 k = 0; k < c->wait_count; k++) {
         ChatMsg *m = &c->waits[k];
-        b32 first = b_true;
-        for (u32 j = 0; j < k; j++)
-            first &= !(c->waits[j].box_len == m->box_len && MemMatch(c->waits[j].box, m->box, m->box_len));
         ChatSession *s = chat_find(v, m->box, m->box_len);
-        if (!first || m->sent || m->failed || !s || !chat_free(s))
+        if (m->got)
             continue;
-        s->handed = b_true;
-        s->handed_at = s->since;
-        chat_give(v, m, 0);
+        b32 free = s && !s->away && s->does == Chat_Rests && !chat_after(v, k);
+        if (free && (!m->free || m->free_since != s->since)) {
+            m->free_since = s->since;
+            m->free_at = v->now;
+        }
+        if (m->free && !free) {
+            m->began = b_true;
+            m->began_at = v->now;
+        }
+        m->free = free;
     }
+}
+
+/* so long nobody has said that it has it; < 0: it isn't its turn */
+internal f64 chat_silent(View *v, ChatMsg const *m) {
+    return m->got ? v->now - m->got_at : m->free ? v->now - m->free_at : -1;
+}
+
+/* it may just be on its way into the session: nothing is said of it then */
+internal b32 chat_handed(View *v, ChatMsg const *m) {
+    f64 silent = chat_silent(v, m);
+    return !m->back && !m->failed &&
+           ((silent >= 0 && silent < CHAT_HAND_SECONDS) ||
+            (m->began && !m->got && !m->free && v->now - m->began_at < CHAT_HAND_SECONDS));
+}
+
+/* seconds until something else is said of one that waits; < 0: nothing is to come */
+internal f64 chat_next(View *v, f64 now) {
+    f64 next = -1;
+    for (u32 k = 0; k < v->chat.wait_count; k++) {
+        ChatMsg const *m = &v->chat.waits[k];
+        if (!m->got && !m->free && !m->began)
+            continue;
+        f64 since = m->got    ? m->got_at
+                    : m->free ? m->free_at
+                              : m->began_at,
+            at[] = { CHAT_HAND_SECONDS, CHAT_SIGN_SECONDS };
+        for (u32 i = 0; i < ArrayCount(at); i++) {
+            f64 left = since + at[i] - now;
+            if (left > 0 && (next < 0 || left < next))
+                next = left;
+        }
+    }
+    return next;
 }
 
 /* what is seen of them, as a number: another one, and a frame is due */
@@ -240,11 +290,12 @@ internal u64 sessions_seen(AgentSession const *all, u32 count, u32 left_out, u64
     u64 seen = left_out;
     for (u32 k = 0; k < count; k++) {
         AgentSession const *a = &all[k];
-        String8 said[] = { a->id, a->session, a->name, a->from, a->state, a->folder, a->why_not };
+        String8 said[] = { a->id, a->session, a->name, a->from, a->state, a->folder, a->why_not, a->machine };
         for (u32 i = 0; i < ArrayCount(said); i++)
             seen = seen * 1099511628211ull ^ Str8Hash(said[i]);
         u64 minutes = unix_now > a->since ? (unix_now - a->since) / 60 : 0; /* "busy for 2 min" */
-        seen = ((seen * 1099511628211ull ^ a->since) * 1099511628211ull ^ minutes) + a->belongs + (a->no_tools ? 2 : 0);
+        seen = ((seen * 1099511628211ull ^ a->since) * 1099511628211ull ^ minutes) + a->belongs +
+               (a->no_tools ? 2 : 0) + (a->away ? 4 : 0) + (a->has_files ? 8 : 0);
     }
     return seen;
 }
@@ -275,16 +326,18 @@ b32 View_SetSessions(View *v, AgentSession const *all, u32 count, u32 left_out, 
         s.hash = hash;
         s.id_len = (u32)Min(a->id.size, sizeof(s.id));
         MemCopy(s.id, a->id.str, s.id_len);
-        String8 name = a->name.size
-                           ? a->name
-                           : Str8F(t.arena, "%.*s %.*s", Str8Expand(a->from), Str8Expand(Str8Prefix(a->session, 4)));
+        String8 name = a->name.size ? a->name
+                                    : Str8F(t.arena, "%.*s %.*s", Str8Expand(a->from),
+                                            Str8Expand(Str8Prefix(session_shown(a->session), 4)));
         s.name_len = (u32)text_cut(name, sizeof(s.name));
         MemCopy(s.name, name.str, s.name_len);
         s.older = a->can == Session_Older;
         s.does = chat_does(a->state);
         s.since = a->since;
-        if (s.handed && (s.does != Chat_Rests || s.since != s.handed_at))
-            s.handed = b_false; /* its turn began */
+        s.away = a->away;
+        s.has_files = a->has_files;
+        s.machine_len = (u32)text_cut(a->machine, sizeof(s.machine));
+        MemCopy(s.machine, a->machine.str, s.machine_len);
         s.belongs = a->belongs;
         s.no_tools = a->no_tools;
         s.folder_len = (u32)text_cut(a->folder, sizeof(s.folder));
@@ -313,7 +366,7 @@ b32 View_SetSessions(View *v, AgentSession const *all, u32 count, u32 left_out, 
             c->to = *to;
     }
     start_choose(v);
-    chat_give_next(v);
+    chat_look(v);
     u64 seen = sessions_seen(all, count, left_out, unix_now);
     b32 other = seen != c->seen;
     c->seen = seen;
@@ -331,12 +384,58 @@ void View_NotWritten(View *v, u64 number) {
     ChatMsg *m = chat_msg(v, number);
     if (!m)
         return;
-    ChatSession *s = chat_find(v, m->box, m->box_len);
-    if (s)
-        s->handed = b_false; /* it was given nothing */
     m->sent = b_false;
     m->failed = b_true;
     m->back = Back_No;
+}
+
+/* one that lies in a mailbox, and this window knows nothing of */
+internal b32 chat_keep(View *v, WayWait const *w, f64 now) {
+    Chat *c = &v->chat;
+    b32 done = b_false;
+    for (u32 k = 0; k < Min(c->done_count, (u32)ArrayCount(c->done)); k++)
+        done |= c->done[k] == w->number; /* (the list was made before it was handed on) */
+    if (done || !w->number || c->wait_count == ArrayCount(c->waits) || w->text.size > CHAT_TEXT ||
+        w->session.size > sizeof(c->waits[0].box) || log_has_asked(v, w->number))
+        return b_false;
+    ChatMsg *m = &c->waits[c->wait_count++];
+    MemZero(m, sizeof(*m));
+    m->number = w->number;
+    m->box_len = (u32)w->session.size;
+    MemCopy(m->box, w->session.str, m->box_len);
+    m->text_len = (u32)w->text.size;
+    MemCopy(m->text, w->text.str, m->text_len);
+    m->place_len = w->place.size <= sizeof(m->place) ? (u32)w->place.size : 0;
+    MemCopy(m->place, w->place.str, m->place_len);
+    m->sent = m->kept = b_true;
+    ChatSession *s = chat_find(v, m->box, m->box_len);
+    m->of = s ? s->hash : 0;
+    m->entry = log_wait(v, m->of, m->number, Str8(m->place, m->place_len), Str8(m->text, m->text_len), now);
+    return b_true;
+}
+
+b32 View_SetWaiting(View *v, String8 machine, WayWait const *waits, u32 count, f64 now) {
+    Chat *c = &v->chat;
+    b32 other = b_false;
+    if (!v->ix)
+        return b_false;
+    /* gone from there without a word that this window heard: another one took it back, or it was handed on. (If its session has
+     * ended, its words stay here) */
+    for (u32 k = c->wait_count; k-- > 0;) {
+        ChatMsg *m = &c->waits[k];
+        b32 there = m->box_len > 12, listed = b_false;
+        for (u32 i = 0; i < count; i++)
+            listed |= waits[i].number == m->number;
+        if (!m->kept || m->got || listed || there != (machine.size != 0) || !chat_find(v, m->box, m->box_len))
+            continue;
+        chat_wait_drop(v, k);
+        other = b_true;
+    }
+    for (u32 i = 0; i < count; i++)
+        if (!chat_msg(v, waits[i].number))
+            other |= chat_keep(v, &waits[i], now);
+    chat_look(v);
+    return other;
 }
 
 /* its words into the line again, before what stands there */
@@ -367,13 +466,10 @@ internal void chat_mail_said(View *v, u64 number, b32 dropped, f64 now) {
         return;
     if (!dropped) {
         m->got = b_true;
-        m->sent_at = now;
+        m->got_at = now;
         m->back = Back_No; /* too late */
         return;
     }
-    ChatSession *s = chat_find(v, m->box, m->box_len);
-    if (s)
-        s->handed = b_false;
     if (m->back == Back_Line && !chat_words_back(v, m)) {
         m->sent = b_false; /* no room for them: they stay here */
         m->failed = b_true;
@@ -396,6 +492,9 @@ internal void chat_take_back(View *v, u32 k, b32 into_line) {
         View_ToastBad(v, TR("too long for one message (32 KB at most): nothing was added"), v->now);
         return;
     }
+    if (m->sent &&
+        !m->got) /* (its session isn't seen, and most likely has ended; if it hasn't, it is taken back there, too) */
+        chat_give(v, m, 2);
     chat_wait_drop(v, k);
 }
 
@@ -514,7 +613,8 @@ internal void chat_send(View *v) {
     TextBox line = chat_box(v);
     box_anew(&line);
     log_to_newest(v);
-    chat_give_next(v);
+    chat_give(v, m, 0);
+    chat_look(v);
 }
 
 internal void chat_menu_key(View *v, u32 key) {
@@ -653,6 +753,8 @@ internal String8 chat_does_said(View *v, Arena *arena, ChatSession const *s, b32
     u64 min = since && v->chat.unix_now > s->since ? (v->chat.unix_now - s->since) / 60 : 0;
     if (ended)
         return TR("ended");
+    if (s->away)
+        return TR("no connection");
     if (s->does == Chat_Asks)
         return min ? Str8F(arena, TRF("asked for your yes %u min ago"), (u32)min) : TR("asks for your yes");
     if (s->does == Chat_Works)
@@ -697,7 +799,7 @@ internal void chat_draw_head(View *v, f32 x, f32 y, f32 right) {
         text_fit(v, Font_Bold, ss, title, room, &cut, buf, sizeof(buf));
         g->text(g->ctx, Font_Bold, ss, tx, base, cut, v->follow ? v->pal.in : v->pal.dim, 0);
     } else {
-        chat_dot(v, tx, y + U(v, 15), c->to.does, c->ended);
+        chat_dot(v, tx, y + U(v, 15), c->to.away ? Chat_Unknown : c->to.does, c->ended);
         tx += U(v, 16);
         room -= U(v, 16);
         /* what it does goes before the end of a long name: it may be a question to the user */
@@ -805,7 +907,7 @@ internal String8 chat_wait_said(View *v, Arena *arena, u32 k, b32 *may, b32 *bad
     ChatMsg *m = &c->waits[k];
     ChatSession *s = chat_find(v, m->box, m->box_len);
     *may = *bad = b_false;
-    b32 long_ago = m->sent && v->now - m->sent_at > CHAT_SIGN_SECONDS && !v->paused;
+    b32 long_ago = chat_silent(v, m) > CHAT_SIGN_SECONDS && !v->paused;
     if (!s) {
         *bad = b_true;
         return m->got ? TR("its session ended, and gave no sign that it has this")
@@ -821,13 +923,15 @@ internal String8 chat_wait_said(View *v, Arena *arena, u32 k, b32 *may, b32 *bad
         *bad = long_ago;
         return *bad ? TR("no sign that it has this: was it started so that lopan can write to it?") : TR("on its way");
     }
-    if (m->sent && s->does == Chat_Rests) {
+    if (s->away)
+        return Str8F(arena, TRF("waits: no connection to %.*s"),
+                     Str8Expand(s->machine_len ? Str8(s->machine, s->machine_len) : Str8Lit("lopan-agent")));
+    if (chat_after(v, k))
+        return TR("waits for the one before it");
+    if (s->does == Chat_Rests) {
         *bad = long_ago;
         return *bad ? TR("not taken: its lopan-agent does not answer") : TR("on its way");
     }
-    for (u32 j = 0; j < k; j++)
-        if (c->waits[j].box_len == m->box_len && MemMatch(c->waits[j].box, m->box, m->box_len))
-            return TR("waits for the one before it");
     if (s->does == Chat_Unknown) {
         *may = *bad = b_true;
         return TR("not sent: nobody says if it is busy");
@@ -855,8 +959,7 @@ internal void chat_cross(View *v, f32 x, f32 y, f32 s, u32 kind, u32 arg) {
 internal String8 chat_note(View *v, Arena *arena, u32 k, b32 *may, b32 *bad) {
     ChatMsg *m = &v->chat.waits[k];
     String8 why = chat_wait_said(v, arena, k, may, bad);
-    b32 handed = m->sent && !m->back && !*bad && v->now - m->given_at < CHAT_HAND_SECONDS;
-    return handed ? Str8(0, 0) : why;
+    return chat_handed(v, m) && !*bad ? Str8(0, 0) : why;
 }
 
 internal u32 chat_wait_of(View *v, LogEntry const *e) {
@@ -1069,7 +1172,7 @@ internal u32 chat_rows(View *v, Arena *arena, f32 w, ChatRow *rows) {
         if (!k || s->belongs != c->all[k - 1].belongs)
             ROW(ChatRow_Heading, 0, s->belongs ? TR("Sessions open on this project") : TR("Sessions in other folders"),
                 26);
-        ROW(ChatRow_Session, k, Str8(0, 0), s->last_len || !s->belongs ? 40 : 26);
+        ROW(ChatRow_Session, k, Str8(0, 0), s->last_len || !s->belongs || s->machine_len ? 40 : 26);
     }
     if (chat_on(v))
         ROW(ChatRow_None, c->count, Str8(0, 0), 26);
@@ -1115,14 +1218,16 @@ internal u32 chat_rows(View *v, Arena *arena, f32 w, ChatRow *rows) {
                                                     : TR("No agent's session runs that lopan knows of"),
         26);
     {
-        String8 how[] = { TR("Claude Code needs this, once:"),
-                          TR("A session that was open before that, or before lopan was updated: start it again."),
-                          TR("Agents on another machine: not yet"),
-                          TR("This window sees only the agents on this computer.") };
-        /* a project on another machine: that says it all, but for those here that can't be written to */
-        b32 there = v->start.elsewhere;
-        for (u32 i = there && !c->pale_count ? 2 : 0; i < (there ? 4 : 2); i++) {
-            String8 lines[6];
+        String8 machine = start_machine(v);
+        String8 how[] = {
+            machine.size ? Str8F(arena, TRF("Claude Code on %.*s needs this, once:"), Str8Expand(machine))
+                         : TR("Claude Code needs this, once:"),
+            TR("A session that was open before that, or before lopan was updated: start it again."),
+            v->start.no_line ? start_line_said(v, arena) : Str8(0, 0),
+        };
+        /* (without a line nothing that is set up there would bring one) */
+        for (u32 i = how[2].size ? 2 : 0; i < (how[2].size ? 3 : 2); i++) {
+            String8 lines[8];
             u32 count =
                 wrap_text(v, Font_Sans, U(v, 11.5f), how[i], w - U(v, 24), w - U(v, 24), lines, ArrayCount(lines));
             for (u32 k = 0; k < count; k++)
@@ -1130,6 +1235,8 @@ internal u32 chat_rows(View *v, Arena *arena, f32 w, ChatRow *rows) {
             if (!i)
                 ROW(ChatRow_Command, StartDo_SetupClaude, Str8(0, 0), 28 + 9);
         }
+        if (how[2].size && start_line_helps(v) != NONE)
+            ROW(ChatRow_Command, start_line_helps(v), Str8(0, 0), 28 + 9);
     }
 #undef ROW
     return n;
@@ -1143,7 +1250,7 @@ internal void chat_draw_session(View *v, Arena *arena, ChatSession *s, f32 x, f3
     f32 ss = U(v, 11.5f), fs = U(v, 12.5f), tx = x + U(v, 28), right = x + w - U(v, 12);
     u8 buf[400];
     String8 cut;
-    chat_dot(v, x + U(v, 12), y + U(v, 13), pale ? Chat_Unknown : s->does, b_false);
+    chat_dot(v, x + U(v, 12), y + U(v, 13), pale || s->away ? Chat_Unknown : s->does, b_false);
     String8 does = here ? TR("attached") : pale ? Str8(0, 0) : chat_does_said(v, arena, s, b_false, b_true);
     /* (the name goes first: the time is left out where they don't both fit) */
     f32 name_w = g->text_width(g->ctx, Font_Bold, fs, chat_name(s));
@@ -1153,12 +1260,18 @@ internal void chat_draw_session(View *v, Arena *arena, ChatSession *s, f32 x, f3
     g->text(g->ctx, Font_Sans, ss, right - dw, y + U(v, 17), cut,
             s->does == Chat_Asks && !here ? v->pal.out : v->pal.dim, 0);
     text_fit(v, Font_Bold, fs, chat_name(s), right - tx - dw - U(v, 10), &cut, buf, sizeof(buf));
-    g->text(g->ctx, Font_Bold, fs, tx, y + U(v, 17), cut, pale ? v->pal.dim : v->pal.ink, 0);
+    g->text(g->ctx, Font_Bold, fs, tx, y + U(v, 17), cut, pale || s->away ? v->pal.dim : v->pal.ink, 0);
 
     String8 why = Str8(s->why_not, s->why_len), last = pale ? why : Str8(s->last, s->last_len);
     f32 at = tx, base = y + U(v, 33);
+    if (s->machine_len) {
+        text_fit(v, Font_Sans, ss, Str8(s->machine, s->machine_len), (right - tx) * 0.4f, &cut, buf, sizeof(buf));
+        at += g->text(g->ctx, Font_Sans, ss, at, base, cut, v->pal.ink, 0);
+        if ((!s->belongs && s->folder_len) || last.size)
+            at += g->text(g->ctx, Font_Sans, ss, at, base, Str8Lit("  \xc2\xb7  "), v->pal.dim, 0);
+    }
     if (!s->belongs && s->folder_len) {
-        f32 most = (right - tx) * (last.size ? 0.5f : 1);
+        f32 most = (right - at) * (last.size ? 0.5f : 1);
         folder_fit(v, ss, Str8(s->folder, s->folder_len), most, &cut, arena);
         at += g->text(g->ctx, Font_Sans, ss, at, base, cut, v->pal.dim, 0);
         if (last.size)
@@ -1248,6 +1361,10 @@ internal void chat_state(View *v, Out *o) {
     for (u32 k = c->count; k < c->count + c->pale_count; k++)
         OutF(o, "chat_pale %.*s: %.*s\n", (int)c->all[k].folder_len, (char *)c->all[k].folder, (int)c->all[k].why_len,
              (char *)c->all[k].why_not);
+    for (u32 k = 0; k < c->count; k++)
+        if (c->all[k].machine_len || c->all[k].away)
+            OutF(o, "chat_there %.*s on %.*s%s\n", Str8Expand(chat_name(&c->all[k])), (int)c->all[k].machine_len,
+                 (char *)c->all[k].machine, c->all[k].away ? ", no connection" : "");
     if (chat_on(v))
         OutF(o, "chat_to %.*s\nchat_does %s\n", Str8Expand(chat_name(&c->to)), c->ended ? "ended" : does[c->to.does]);
     OutF(o, "chat_typing %d\nchat_menu %d\nchat_text %.*s\nchat_about %.*s\n", c->typing, c->menu, (int)c->text_len,

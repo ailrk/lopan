@@ -6,6 +6,9 @@
  * It never comes by itself: only while changes are followed (f), if an agent runs here; or for i, which is to write to one.
  * Its x puts it away for good, but for i.
  *
+ * It is about one machine: this computer, or the one the project is on, which it then names. Is there no line to the lopan-agent
+ * there, asked for it says why, and what to do.
+ *
  * What there is of agents the app looks up (View_SetAgentHere), and only while the card could be shown (View_StartAsks); it
  * runs lopan-agent, too (VCmd_Connect).
  *
@@ -30,6 +33,69 @@ internal String8 with_agent_word(View *v, Arena *arena, String8 text) {
                  Str8Expand(Str8(v->start.word, v->start.word_len)), Str8Expand(Str8Skip(text, at + name.size)));
 }
 
+/* a command that is shown, and copied by a click */
+internal String8 start_command_text(View *v, Arena *arena, u32 which) {
+    String8 host = Str8(v->start.host, v->start.host_len);
+    if (which == StartDo_AgentLine)
+        return Str8F(arena, "remote.%.*s.agent /path/to/lopan-agent", Str8Expand(host));
+    if (which == StartDo_ShareLogin)
+        return Str8F(arena, "Host %.*s\n    ControlMaster auto\n    ControlPath ~/.ssh/%%C\n    ControlPersist 1h\n",
+                     Str8Expand(host));
+    return with_agent_word(v, arena, Str8C(start_commands[Min(which, (u32)ArrayCount(start_commands) - 1)]));
+}
+
+/* the machine it is about; empty: this one */
+internal String8 start_machine(View *v) {
+    return Str8(v->start.name, v->start.name_len);
+}
+
+/* why there is no line to the lopan-agent of that machine */
+internal String8 start_line_said(View *v, Arena *arena) {
+    Start *s = &v->start;
+    String8 at = start_machine(v), more = Str8(0, 0);
+    char const *said;
+    if (!at.size && s->line == Way_None)
+        return TR("The program lopan-agent is missing. Copy the whole folder of lopan: it lies in there.");
+    if (!at.size && (s->line == Way_Older || s->line == Way_Newer))
+        return TR("The lopan-agent beside lopan is of another version. Copy the whole folder of lopan.");
+    if (!at.size)
+        return TR("The program that speaks with the agents has ended. F5 starts it again.");
+    switch (s->line) {
+    case Way_None:
+        said = TRF("There is no lopan-agent on %.*s. Copy the whole folder of lopan there.");
+        more = TR("If it lies there already, say where: this line, in lopan's settings here, then F5.");
+        break;
+    case Way_Older:
+        said = TRF("lopan-agent on %.*s is older than this lopan. Update lopan there, then press F5.");
+        break;
+    case Way_Newer:
+        said = TRF("lopan-agent on %.*s is newer than this lopan. Update lopan on this computer.");
+        break;
+    case Way_Login:
+        said = TRF("%.*s wants a password again, and lopan doesn't ask you twice.");
+        more = TR("In ~/.ssh/config here, this lets it use the login of the map. Then F5.");
+        break;
+    case Way_Off:
+        said = TRF("Your settings want no lopan-agent on %.*s.");
+        break;
+    case Way_Starting:
+        said = TRF("Connecting to the agents on %.*s\xe2\x80\xa6");
+        break;
+    default:
+        said = TRF("The connection to the agents on %.*s is gone. They work on.");
+        more = TR("lopan tries again by itself, and with F5.");
+    }
+    String8 first = Str8F(arena, said, Str8Expand(at));
+    return more.size ? Str8Cat3(arena, first, Str8Lit(" "), more) : first;
+}
+
+/* the command that helps then; NONE: there is none */
+internal u32 start_line_helps(View *v) {
+    if (!v->start.name_len)
+        return NONE;
+    return v->start.line == Way_None ? StartDo_AgentLine : v->start.line == Way_Login ? StartDo_ShareLogin : NONE;
+}
+
 /* the sessions of this map's folder; can: only those that can be written to. *at: the last of them */
 internal u32 start_sessions(View *v, b32 can, u32 *at) {
     Chat *c = &v->chat;
@@ -47,12 +113,14 @@ internal StartCard start_card(View *v, f64 now) {
     Start *s = &v->start;
     u32 at;
     b32 runs = s->here == Agent_Runs;
-    if (!v->ix || chat_on(v) || s->here == Agent_Connected || start_sessions(v, b_true, &at))
+    if (!v->ix || chat_on(v) || start_sessions(v, b_true, &at))
+        return Start_Nothing;
+    if (s->no_line) /* (the map is as good without: nothing is said unasked) */
+        return s->asked && (s->name_len || s->line != Way_Starting) ? Start_Line : Start_Nothing;
+    if (s->here == Agent_Connected)
         return Start_Nothing;
     if (!s->asked && !(v->follow && !s->away && runs))
         return Start_Nothing;
-    if (s->elsewhere) /* (nothing that is done here would bring one) */
-        return s->asked ? Start_Elsewhere : Start_Nothing;
     if (s->connect == Connect_Runs)
         return Start_Connecting;
     if (s->connect == Connect_Failed)
@@ -87,6 +155,10 @@ b32 View_SetAgentHere(View *v, AgentHere here, f64 now) {
     Start *s = &v->start;
     b32 other = here.claude != s->claude || here.runs != s->here || here.copilot != s->copilot ||
                 here.folder != s->folder || here.history != s->history;
+    s->state_dir_len = here.state_dir.size <= sizeof(s->state_dir) ? (u32)here.state_dir.size : 0;
+    MemCopy(s->state_dir, here.state_dir.str, s->state_dir_len);
+    s->claude_dir_len = here.claude_dir.size <= sizeof(s->claude_dir) ? (u32)here.claude_dir.size : 0;
+    MemCopy(s->claude_dir, here.claude_dir.str, s->claude_dir_len);
     if (here.claude != s->claude || here.runs != s->here)
         s->since = now;
     s->claude = here.claude;
@@ -97,8 +169,19 @@ b32 View_SetAgentHere(View *v, AgentHere here, f64 now) {
     return other;
 }
 
-void View_SetElsewhere(View *v, b32 elsewhere) {
-    v->start.elsewhere = elsewhere;
+b32 View_SetMachine(View *v, ViewMachine const *at) {
+    Start *s = &v->start;
+    b32 no_line = at->state != Way_On;
+    if (s->no_line == no_line && s->line == at->state && Str8Match(at->name, start_machine(v)) &&
+        Str8Match(at->host, Str8(s->host, s->host_len)))
+        return b_false;
+    s->no_line = no_line;
+    s->line = at->state;
+    s->name_len = (u32)text_cut(at->name, sizeof(s->name));
+    MemCopy(s->name, at->name.str, s->name_len);
+    s->host_len = at->host.size <= sizeof(s->host) ? (u32)at->host.size : 0;
+    MemCopy(s->host, at->host.str, s->host_len);
+    return b_true;
 }
 
 void View_SetOtherServer(View *v, b32 other) {
@@ -205,9 +288,8 @@ internal b32 start_click(View *v, Hot const *h) {
         ask(v, VCmd_Connect);
         break;
     default: { /* a command, to be copied */
-        String8 said = Str8C(start_commands[Min(h->arg, (u32)ArrayCount(start_commands) - 1)]);
         ArenaTemp t = ScratchGet(0, 0);
-        command(v, VCmd_Copy, Str8(0, 0), 0, with_agent_word(v, t.arena, said));
+        command(v, VCmd_Copy, Str8(0, 0), 0, start_command_text(v, t.arena, h->arg));
         ScratchRelease(t);
         View_Toast(v, TR("copied"), v->now);
     } break;
@@ -235,6 +317,19 @@ internal void start_words(StartFlow *f, f32 size, Color c, String8 text) {
     f->y += U(v, 7);
 }
 
+internal String8 str8_one_line(Arena *arena, String8 s) {
+    Out o = { .arena = arena };
+    u8 *start = arena->base + arena->pos;
+    for (usize i = 0; i < s.size; i++) {
+        b32 space = s.str[i] == '\n' || s.str[i] == ' ';
+        if (!space)
+            OutStr(&o, Str8(s.str + i, 1));
+        else if (i + 1 < s.size && s.str[i + 1] != ' ' && s.str[i + 1] != '\n')
+            OutStr(&o, Str8Lit(" "));
+    }
+    return Str8(start, (usize)(arena->base + arena->pos - start));
+}
+
 /* a command, to be copied by a click */
 internal void start_command(StartFlow *f, u32 which) {
     View *v = f->v;
@@ -247,10 +342,14 @@ internal void start_command(StartFlow *f, u32 which) {
         g->rect(g->ctx, x, f->y, w, h, Fade(v->pal.dim, 0.13f));
         spot(v, x, f->y, w, h, Hot_Start, which, Spot_Pointer);
         ArenaTemp t = ScratchGet(0, 0);
-        String8 said = with_agent_word(v, t.arena, Str8C(start_commands[which]));
+        String8 said = start_command_text(v, t.arena, which);
+        if (which == StartDo_ShareLogin) /* on one line, and copied as it is */
+            said = str8_one_line(t.arena, said);
         f32 room = w - cw - U(v, 10);
         usize dir =
-            Str8FindByteRev(said, said.str[0] == '/' || Str8FindByte(said, '\\') == STR8_NOT_FOUND ? '/' : '\\');
+            which >= StartDo_AgentLine
+                ? STR8_NOT_FOUND
+                : Str8FindByteRev(said, said.str[0] == '/' || Str8FindByte(said, '\\') == STR8_NOT_FOUND ? '/' : '\\');
         if (dir != STR8_NOT_FOUND && g->text_width(g->ctx, Font_Mono, fs, said) > room) { /* (it is copied whole) */
             said = Str8Skip(said, dir);
             usize quote = Str8FindByte(said, '"');
@@ -290,7 +389,13 @@ internal void start_button(StartFlow *f, String8 word) {
 /* what was changed, and what undoes it */
 internal void start_said_changed(StartFlow *f) {
     Color dim = f->v->pal.dim;
-    start_words(f, 11.5f, dim, TR("Changed: ~/.claude/settings.json and ~/.claude.json. This undoes it:"));
+    String8 at = start_machine(f->v);
+    ArenaTemp t = ScratchGet(0, 0);
+    start_words(f, 11.5f, dim,
+                at.size ? Str8F(t.arena, TRF("Your Claude settings on %.*s were changed. There, this undoes it:"),
+                                Str8Expand(at))
+                        : TR("Changed: ~/.claude/settings.json and ~/.claude.json. This undoes it:"));
+    ScratchRelease(t);
     start_command(f, StartDo_Remove);
     if (f->v->start.other_server)
         start_words(f, 11.5f, dim,
@@ -301,6 +406,8 @@ internal void start_flow(StartFlow *f, StartCard card) {
     View *v = f->v;
     Start *s = &v->start;
     Color ink = v->pal.ink, dim = v->pal.dim;
+    String8 at = start_machine(v);
+    ArenaTemp t = ScratchGet(0, 0);
     f->y += U(v, 34);
     switch (card) {
     case Start_Connect:
@@ -310,9 +417,21 @@ internal void start_flow(StartFlow *f, StartCard card) {
         else
             start_words(f, 12.5f, ink,
                         TR("Connect it, and you can write to it here, and it can show you on the map what it means."));
-        start_words(
-            f, 11.5f, dim,
-            TR("This changes your Claude settings: ~/.claude/settings.json and ~/.claude.json. It can be undone."));
+        /* (a command over ssh may lack what the terminal there sets, and then they are not the folders that Claude Code reads) */
+        if (!at.size)
+            start_words(
+                f, 11.5f, dim,
+                TR("This changes your Claude settings: ~/.claude/settings.json and ~/.claude.json. It can be undone."));
+        else
+            start_words(
+                f, 11.5f, dim,
+                Str8F(t.arena,
+                      TRF("This changes your Claude settings on %.*s, in %.*s, and .claude.json. It can be undone."),
+                      Str8Expand(at), (int)s->claude_dir_len, (char *)s->claude_dir));
+        if (at.size)
+            start_words(f, 11.5f, dim,
+                        Str8F(t.arena, TRF("lopan keeps its messages there in %.*s."), (int)s->state_dir_len,
+                              (char *)s->state_dir));
         start_button(f, TR("Connect it"));
         break;
     case Start_Connecting:
@@ -338,39 +457,70 @@ internal void start_flow(StartFlow *f, StartCard card) {
             start_command(f, StartDo_SetupClaude);
         start_button(f, TR("Try again"));
         break;
-    case Start_Elsewhere:
-        start_words(f, 12.5f, ink, TR("This window sees only the agents on this computer."));
+    case Start_Line:
+        start_words(f, 12.5f, ink, start_line_said(v, t.arena));
+        if (start_line_helps(v) != NONE)
+            start_command(f, start_line_helps(v));
         break;
     default:
         if (s->claude == Claude_None && s->copilot) {
             start_words(f, 12.5f, ink, TR("Connect Copilot, once:"));
             start_command(f, StartDo_SetupCopilot);
         }
-        start_words(f, 12.5f, ink,
-                    s->folder ? TR("Start one in a terminal, in this project's folder:")
-                              : TR("Start one in a terminal:"));
+        start_words(
+            f, 12.5f, ink,
+            at.size && s->folder
+                ? Str8F(t.arena, TRF("Start one in a terminal on %.*s, in this project's folder:"), Str8Expand(at))
+            : at.size   ? Str8F(t.arena, TRF("Start one in a terminal on %.*s:"), Str8Expand(at))
+            : s->folder ? TR("Start one in a terminal, in this project's folder:")
+                        : TR("Start one in a terminal:"));
         start_command(f, s->claude == Claude_None && s->copilot ? StartDo_Copilot : StartDo_Claude);
         start_words(f, 11.5f, dim, TR("It appears here by itself, and you can write to it."));
         break;
     }
+    ScratchRelease(t);
 }
 
-internal String8 start_title(View *v, StartCard card) {
+internal String8 start_title(View *v, Arena *arena, StartCard card) {
+    String8 at = start_machine(v), here;
+    char const *there;
     switch (card) {
     case Start_Connect:
-        return v->start.here == Agent_Runs ? TR("Claude Code is running here") : TR("Claude Code is not connected");
+        if (v->start.here == Agent_Runs) {
+            here = TR("Claude Code is running here");
+            there = TRF("Claude Code is running on %.*s");
+        } else {
+            here = TR("Claude Code is not connected");
+            there = TRF("Claude Code on %.*s is not connected");
+        }
+        break;
     case Start_Connecting:
-        return TR("Connecting\xe2\x80\xa6");
+        here = TR("Connecting\xe2\x80\xa6");
+        there = TRF("Connecting on %.*s\xe2\x80\xa6");
+        break;
     case Start_Waiting:
     case Start_Again:
-        return v->start.connect == Connect_Done ? TR("Connected") : TR("Claude Code is running here");
+        if (v->start.connect == Connect_Done) {
+            here = TR("Connected");
+            there = TRF("Connected on %.*s");
+        } else {
+            here = TR("Claude Code is running here");
+            there = TRF("Claude Code is running on %.*s");
+        }
+        break;
     case Start_Failed:
-        return TR("Not connected");
-    case Start_Elsewhere:
-        return TR("Agents on another machine: not yet");
+        here = TR("Not connected");
+        there = TRF("Not connected on %.*s");
+        break;
+    case Start_Line:
+        here = TR("Agents can't be reached");
+        there = TRF("No line to agents on %.*s");
+        break;
     default:
-        return TR("No agent is running here");
+        here = TR("No agent is running here");
+        there = TRF("No agent is running on %.*s");
     }
+    return at.size ? Str8F(arena, there, Str8Expand(at)) : here;
 }
 
 /* over the log, as tall as its words; how much of the left side it takes is v->start.h */
@@ -387,8 +537,10 @@ internal void draw_start(View *v) {
     panel(v, x, y, w, h);
     u8 buf[160];
     String8 cut;
-    text_fit(v, Font_Bold, U(v, 13), start_title(v, card), w - U(v, 24) - bs, &cut, buf, sizeof(buf));
+    ArenaTemp t = ScratchGet(0, 0);
+    text_fit(v, Font_Bold, U(v, 13), start_title(v, t.arena, card), w - U(v, 24) - bs, &cut, buf, sizeof(buf));
     v->g->text(v->g->ctx, Font_Bold, U(v, 13), x + U(v, 12), y + U(v, 21), cut, v->pal.in, 0);
+    ScratchRelease(t);
     chat_cross(v, x + w - bs - U(v, 4), y + U(v, 4), bs, Hot_Start, StartDo_Away);
     f = (StartFlow){ v, x, w, y, b_true };
     start_flow(&f, card);
@@ -419,8 +571,15 @@ internal void draw_start_ideas(View *v, f32 x, f32 y, f32 w) {
 
 /* for a script: which card there is, and where to click */
 internal void start_state(View *v, Out *o) {
-    char const *cards[] = { "none", "connect", "connecting", "waiting", "again", "failed", "no-agent", "elsewhere" };
+    char const *cards[] = { "none", "connect", "connecting", "waiting", "again", "failed", "no-agent", "no-line" };
     OutF(o, "start %s\n", cards[v->start.card]);
+    if (v->start.card == Start_Line) {
+        ArenaTemp t = ScratchGet(&o->arena, 1);
+        OutF(o, "start_line %.*s\n", Str8Expand(start_line_said(v, t.arena)));
+        ScratchRelease(t);
+    } else if (v->start.card != Start_Nothing && v->start.name_len) {
+        OutF(o, "start_there %.*s\n", (int)v->start.name_len, (char *)v->start.name);
+    }
     for (u32 k = 0; k < v->hot_count; k++) {
         Hot *h = &v->hot[k];
         if (h->kind == Hot_Start || h->kind == Hot_StartIdea)

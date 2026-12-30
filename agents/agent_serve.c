@@ -320,8 +320,11 @@ internal b32 news_look(Serve *s, Arena *arena, u64 *from, Out *o) {
 internal void serve_news(Serve *s, Wire *w, Arena *arena, String8 *f) {
     u64 from = Str8ToU64(f[0], 10), until = OS_NowMs() + Min(Str8ToU64(f[1], 10), (u64)NEWS_MS);
     b32 older = Str8FindSubstr(f[2], Str8Lit("older")) != STR8_NOT_FOUND;
-    if (older != s->older)
+    b32 at_once = Str8FindSubstr(f[2], Str8Lit("now")) != STR8_NOT_FOUND;
+    if (older != s->older || at_once)
         s->next_sessions = 0;
+    if (at_once)
+        s->next_tidy = 0;
     s->older = older;
     Out o = OutMake();
     usize mark = ArenaPos(arena);

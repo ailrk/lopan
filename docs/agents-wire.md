@@ -1,6 +1,6 @@
 # lopan's window and lopan-agent
 
-A plan, not built yet. What a user sees of it stands in [agents.md](agents.md).
+How the two speak. What a user sees of it stands in [agents.md](agents.md).
 
 Agents run on some machine: this one, or the one a project is on. `lopan-agent` runs there, beside them, and the window talks to it. The
 window reads and writes no file of theirs. A source never hears of agents.
@@ -40,7 +40,7 @@ back, in the order of the questions. A list in one field has a line for each.
 |---|---|
 | `hello N` | N of this protocol, `lopan-agent VERSION`, the machine's own name, its id. N counts by itself: it isn't the sources' protocol |
 | `open MAP FILES FOLDERS DESK READERS` | FROM, where the news begins, and the desk's id (empty: there is none). MAP: the root, or for a map of something else a name that stays the same. FILES: `1` if it is of files on that machine. FOLDERS: whose sessions stand first. DESK: empty for none, `new`, or the id of the one it had. READERS: the askers the window still knows, so that `gone` can be said of them |
-| `news FROM MS FLAGS` | the next FROM, a line's end, then the news. It is held until there is something, MS have passed (20000 at most), or another question comes: then it is answered first, maybe with nothing. FLAGS: `older` while the list of sessions is open, as sessions of an older lopan are looked for among all programs |
+| `news FROM MS FLAGS` | the next FROM, a line's end, then the news. It is held until there is something, MS have passed (20000 at most), or another question comes: then it is answered first, maybe with nothing. FLAGS: `older` while the list of sessions is open, as sessions of an older lopan are looked for among all programs; `now`: the sessions are looked at whenever that was done last |
 | `write SESSION NUMBER KIND PLACE TEXT PASS` | a message to a session. KIND: `write`, `now` or `drop`, as in a mailbox. `no ended`, `no full` (the disk) |
 | `answer QUESTION HOW WHAT SAYS TEXT` | what the window says to an agent that asked about its map |
 | `forget READER` | a yes was taken back: answers to that one, not fetched yet, are taken away |

@@ -18,6 +18,9 @@ If you open folders that others gave you, take this one: opening one could run c
   or later, and `lopan-agent setup claude` once more: [docs/agents.md](docs/agents.md#writing-to-a-session-from-the-map).
 - If Claude Code runs in the project's folder and isn't connected with lopan, `f` shows a card that connects it with one click, says what
   that changes in your Claude settings, and how to undo it. It can tell that on Linux; elsewhere the card comes with `i`.
+- On a project on another machine you write to the Claude Code sessions that run there, next to the code, and they answer in your window. What
+  waits goes on waiting there if the connection drops or you close the window. It takes a `lopan-agent` 0.11 there:
+  [docs/remote.md](docs/remote.md#agents-on-the-other-machine).
 - It can be any session that runs on your machine, whatever folder it works in, and from any map. If only one works in the map's folder, it
   is chosen by itself. From a map of something else than code,
   a message also lets the session read that map. A sentence beside the line says so, and a click on it takes that out.

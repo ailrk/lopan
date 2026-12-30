@@ -47,8 +47,9 @@ struct Job {
     FindAnswer found; /* what the source has (find_ask) */
     MapAsk map_ask;   /* an agent's question (ask_start) */
     Seen *seen;       /* what who asks has seen of the map */
-    String8 desk;     /* and the desk they asked at */
-    AskPart part;     /* and what its answer is a part of */
+    u32 ask_side;     /* whose it is, and when it was asked */
+    u64 ask_key, ask_turn;
+    AskPart part; /* and what its answer is a part of */
     Out undo, msg, now;
     Out rest; /* of a set that failed half way: what is not done */
 };
@@ -394,25 +395,13 @@ internal void open_done(App *a, Job *j) {
             if (place.str[i] == '\t')
                 place.str[i] = ' ';
         View_SetPlace(a->view, place, with);
-        View_SetElsewhere(a->view, Proj_RemoteHost(a->proj).size && !with.size);
         ScratchRelease(t);
     }
     a->layers = j->layers;
-    /* what other programs say from now on (what they said before is history) */
-    a->inbox_path = Str8Copy(a->arena, Inbox_Path(a->arena, Proj_Root(a->proj)));
-    a->inbox_at = Inbox_End(a->inbox_path);
-    if (a->inbox_path.size) {
-        String8 inbox_dir = Str8PathDir(a->inbox_path);
-        Inbox_Open(a->inbox_path);
-        if (!a->inbox_watch)
-            a->inbox_watch = OS_WatchMake();
-        OS_WatchDirs(a->inbox_watch, &inbox_dir, 1);
-    }
     {
         ArenaTemp t = ScratchGet(0, 0);
         String8 path = Proj_DataPath(a->proj, t.arena, "searched");
         View_SetSearched(a->view, path.size ? OS_FileRead(t.arena, path) : Str8(0, 0));
-        a->last_session = Session_Last(a->arena, Proj_Root(a->proj));
         path = Proj_DataPath(a->proj, t.arena, "pins");
         pins_show(a, path.size ? OS_FileRead(t.arena, path) : Str8(0, 0));
         ScratchRelease(t);
@@ -452,8 +441,7 @@ internal void open_done(App *a, Job *j) {
     }
     View_SetGrain(a->view, a->grain);
     View_SetCan(a->view, Proj_Can(a->proj));
-    if (!a->scripted)
-        desk_open(a);
+    agents_open(a); /* what other programs say from now on (what they said before is history) */
     a->next_refresh = OS_NowMs() + REFRESH_MS;
 }
 
@@ -811,6 +799,7 @@ internal void source_trouble(App *a) {
 internal void rescan(App *a) {
     if (!a->proj)
         return;
+    agents_again(a);
     if (Proj_Gone(a->proj)) { /* its source ended: opened again, the map there was stays till it is */
         open_project_as(a, opened_as(a), a->grain, Str8(0, 0));
         return;

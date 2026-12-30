@@ -14,7 +14,8 @@ static void print_news(AgentWay *w, AgentNews *n) {
     for (; n; n = n->next)
         switch (n->kind) {
         case News_On:
-            printf("on %.*s %.*s %.*s\n", Str8Expand(Way_Version(w)), Str8Expand(Way_Machine(w)), Str8Expand(Way_Id(w)));
+            printf("on %.*s %.*s %.*s\n", Str8Expand(Way_Version(w)), Str8Expand(Way_Machine(w)),
+                   Str8Expand(Way_Id(w)));
             break;
         case News_Off:
             printf("off %s\n", states[Way_State(w)]);
@@ -23,8 +24,9 @@ static void print_news(AgentWay *w, AgentNews *n) {
             puts("cut");
             break;
         case News_Msg:
-            printf("msg %.*s from %.*s session %.*s number %llu: %.*s\n", Str8Expand(n->msg.kind), Str8Expand(n->msg.from),
-                   Str8Expand(n->msg.session), (unsigned long long)n->msg.number, Str8Expand(n->msg.text));
+            printf("msg %.*s from %.*s session %.*s number %llu: %.*s\n", Str8Expand(n->msg.kind),
+                   Str8Expand(n->msg.from), Str8Expand(n->msg.session), (unsigned long long)n->msg.number,
+                   Str8Expand(n->msg.text));
             break;
         case News_Sessions:
             printf("sessions %u and %u:", n->count, n->left_out);
@@ -106,6 +108,6 @@ int main(int argc, char **argv) {
         }
     }
     printf("state %s\n", states[Way_State(w)]);
-    Way_Close(w);
+    Way_Close(w, b_true);
     return 0;
 }

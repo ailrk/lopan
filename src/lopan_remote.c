@@ -79,10 +79,11 @@ struct Project {
     Arena *arena;
     String8 root, name, grain;
     b32 quiet;
-    b32 hinted;      /* the next refresh looks at everything (Proj_Touch) */
-    b32 files_here;  /* its files are in `root`, a directory of this machine */
-    String8 folders; /* Proj_Folders */
-    u64 last_ms;     /* what the last refresh cost */
+    b32 hinted;            /* the next refresh looks at everything (Proj_Touch) */
+    b32 files_here;        /* its files are in `root`, a directory of this machine */
+    String8 folders;       /* Proj_Folders */
+    String8 folders_there; /* as the source named them, on another machine */
+    u64 last_ms;           /* what the last refresh cost */
     u32 last_parsed;
     Remote *remote;
 };
@@ -561,6 +562,16 @@ String8 Proj_Folders(Project *p) {
     return p->folders;
 }
 
+b32 Proj_There(Project *p, Arena *arena, String8 *key, String8 *folders, b32 *files) {
+    Remote *r = p->remote;
+    if (!r->host.size)
+        return b_false;
+    *files = (Proj_Can(p) & Source_Files) != 0;
+    *key = *files ? r->dir : Str8F(arena, "%.*s:%.*s", Str8Expand(Str8PathBase(r->with)), Str8Expand(r->dir));
+    *folders = *files ? r->dir : p->folders_there;
+    return b_true;
+}
+
 /* Is it lopan itself that answers? Not every one opened without --with is: a remote's command (remote.NAME.lopan) may be any source */
 internal b32 is_lopan(Remote *r) {
     return !r->with.size && r->lopan;
@@ -959,6 +970,7 @@ internal Project *remote_project(Remote *r, String8 *f, String8 grain, u32 flags
     b32 files_here = !r->host.size && (r->flags & Source_Files) && OS_StatPath(r->dir).kind == OS_Kind_Dir;
     p->files_here = files_here;
     p->root = files_here ? r->dir : remote_home(parena, r->name, f[0], f[1]);
+    p->folders_there = r->host.size ? Str8Copy(parena, f[5]) : Str8(0, 0);
     p->folders = files_here ? p->root : r->host.size ? Str8(0, 0) : folders_here(parena, f[5]);
     p->grain = Str8Copy(parena, grain);
     p->quiet = (flags & Proj_Quiet) != 0;

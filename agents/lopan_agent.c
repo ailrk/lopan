@@ -1173,8 +1173,9 @@ internal void tool_say(Mcp *m, Arena *arena, JVal *args, Out *o, b32 show, Strin
 
 /* a window that hasn't taken a question by then won't: it is stopped, or shows something else. (Not less: while its source works at a
  * refresh it takes none) */
-#define TAKE_MS   10000
-#define ANSWER_MS 25000 /* and its source may have to look for the answer */
+#define TAKE_MS      10000
+#define DESK_LOOK_MS 500
+#define ANSWER_MS    25000 /* and its source may have to look for the answer */
 
 /* a number, also where a model writes it as a string */
 internal u32 j_number(JVal *args, char const *key) {
@@ -1217,15 +1218,19 @@ internal String8 map_pass(Mcp *m, Arena *arena, String8 desk) {
 /* the answers to those of `n` questions that were asked (a number), waited for together. how: empty where none came */
 internal void map_wait(Arena *arena, String8 *desks, String8 *numbers, u32 n, String8 *how, AskPart *parts,
                        String8 *text) {
-    u64 start = OS_NowMs();
+    u64 start = OS_NowMs(), look = start + DESK_LOOK_MS;
     for (u32 left = n; left;) {
         left = 0;
         u64 waited = OS_NowMs() - start;
+        b32 looks = OS_NowMs() >= look; /* does that window still show it? */
+        if (looks)
+            look = OS_NowMs() + DESK_LOOK_MS;
         for (u32 i = 0; i < n; i++) {
             if (!numbers[i].size || how[i].size ||
                 Desk_Fetch(arena, desks[i], numbers[i], &how[i], &parts[i], &text[i]))
                 continue;
-            if (waited > ANSWER_MS || (waited > TAKE_MS && !Desk_Took(desks[i], numbers[i]))) {
+            if (waited > ANSWER_MS || (waited > TAKE_MS && !Desk_Took(desks[i], numbers[i])) ||
+                (looks && !Desk_Stands(desks[i]))) {
                 Desk_Withdraw(desks[i], numbers[i]);
                 numbers[i] = Str8(0, 0);
             } else

@@ -77,7 +77,7 @@ internal u32 reader_asked(View *v) {
     return NONE;
 }
 
-b32 View_ReaderAsks(View *v, u64 word, String8 name, String8 session, String8 title, String8 why) {
+b32 View_ReaderAsks(View *v, u64 word, String8 name, String8 session, String8 title, String8 machine, String8 why) {
     Reader *r = reader_find(v, word);
     if (r) { /* asked already, or answered: no second line */
         r->no_since = v->now;
@@ -93,8 +93,9 @@ b32 View_ReaderAsks(View *v, u64 word, String8 name, String8 session, String8 ti
     r->name_len = reader_words(name, r->name, sizeof(r->name), 24);
     if (!r->name_len)
         r->name_len = reader_words(Str8Lit("agent"), r->name, sizeof(r->name), 24);
-    r->session_len = reader_words(session, r->session, sizeof(r->session), 4);
+    r->session_len = reader_words(session_shown(session), r->session, sizeof(r->session), 4);
     r->title_len = reader_words(title, r->title, sizeof(r->title), 40);
+    r->machine_len = reader_words(machine, r->machine, sizeof(r->machine), 40);
     r->why_len = reader_words(why, r->why, sizeof(r->why), 100);
     r->of = session.size ? Str8Hash(session) : 0;
     return b_true;
@@ -186,7 +187,7 @@ void View_SetAsked(View *v, b32 can) {
 
 ChatRead View_ChatMayRead(View *v) {
     ChatSession const *to = &v->chat.to;
-    if (!v->chat.asked || !chat_writes(v))
+    if (!v->chat.asked || to->has_files || !chat_writes(v))
         return ChatRead_Nothing;
     for (u32 k = 0; k < v->reader_count; k++)
         if (v->readers[k].may == Read_Yes && v->readers[k].of == to->hash)
@@ -251,6 +252,8 @@ internal String8 reader_name(Arena *arena, Reader *r) {
         name = Str8F(arena, "%.*s %.*s", Str8Expand(name), (int)r->session_len, (char *)r->session);
     if (r->title_len)
         name = Str8F(arena, "%.*s \"%.*s\"", Str8Expand(name), (int)r->title_len, (char *)r->title);
+    if (r->machine_len) /* what it reads goes there */
+        name = Str8F(arena, TRF("%.*s on %.*s"), Str8Expand(name), (int)r->machine_len, (char *)r->machine);
     return name;
 }
 

@@ -548,7 +548,36 @@ It was connected with a lopan that is gone now, or too old. Connect it again:	�
 It can show nothing on the map until it is started again: /exit, then `claude --continue`	起動し直すまで、地図には何も表示できません：/exit のあと `claude --continue`
 `claude` was not found. Run this in the terminal you start it from:	`claude` が見つかりません。いつも起動している端末でこれを実行してください：
 Another server called lopan was there, and was left: it may show nothing on the map.	lopan という名前の別のサーバーがすでにあり、そのまま残しました。地図に何も表示しないかもしれません。
-Agents on another machine: not yet	別のマシンのエージェント：まだ対応していません
-This window sees only the agents on this computer.	このウィンドウに見えるのは、このコンピューターのエージェントだけです。
 No folder dialog here: it needs xdg-desktop-portal or zenity. `lopan DIR` in a terminal opens a folder.	フォルダー選択画面を表示できません。xdg-desktop-portal か zenity が必要です。ターミナルで `lopan DIR` とするとフォルダーを開けます。
 The folder dialog did not open. `lopan DIR` in a terminal opens a folder.	フォルダー選択画面が開きませんでした。ターミナルで `lopan DIR` とするとフォルダーを開けます。
+no connection	接続なし
+waits: no connection to %.*s	待機中：%.*s と接続がありません
+Claude Code on %.*s needs this, once:	%.*s の Claude Code には、一度だけこれが必要です：
+%.*s on %.*s	%.*s（%.*s 上）
+The program lopan-agent is missing. Copy the whole folder of lopan: it lies in there.	プログラム lopan-agent がありません。lopan のフォルダー全体をコピーしてください。その中にあります。
+The lopan-agent beside lopan is of another version. Copy the whole folder of lopan.	lopan と一緒にある lopan-agent のバージョンが違います。lopan のフォルダー全体をコピーしてください。
+The program that speaks with the agents has ended. F5 starts it again.	エージェントとやり取りするプログラムが終了しました。F5 で再起動します。
+There is no lopan-agent on %.*s. Copy the whole folder of lopan there.	%.*s に lopan-agent がありません。lopan のフォルダー全体をそこへコピーしてください。
+If it lies there already, say where: this line, in lopan's settings here, then F5.	すでにある場合は場所を指定します。この行をここの lopan の設定に書き、F5 を押してください。
+lopan-agent on %.*s is older than this lopan. Update lopan there, then press F5.	%.*s の lopan-agent はこの lopan より古いです。そちらの lopan を更新して F5 を押してください。
+lopan-agent on %.*s is newer than this lopan. Update lopan on this computer.	%.*s の lopan-agent はこの lopan より新しいです。このコンピューターの lopan を更新してください。
+%.*s wants a password again, and lopan doesn't ask you twice.	%.*s がもう一度パスワードを求めていますが、lopan は二度は尋ねません。
+In ~/.ssh/config here, this lets it use the login of the map. Then F5.	ここの ~/.ssh/config にこれを書くと、地図のログインを共用できます。その後 F5 を押してください。
+Your settings want no lopan-agent on %.*s.	設定により、%.*s では lopan-agent を使いません。
+Connecting to the agents on %.*s…	%.*s のエージェントに接続中…
+The connection to the agents on %.*s is gone. They work on.	%.*s のエージェントとの接続が切れました。エージェントは作業を続けています。
+lopan tries again by itself, and with F5.	lopan は自動で再試行します。F5 でも試せます。
+Your Claude settings on %.*s were changed. There, this undoes it:	%.*s の Claude の設定を変更しました。そちらで元に戻すには：
+This changes your Claude settings on %.*s, in %.*s, and .claude.json. It can be undone.	%.*s の Claude の設定（%.*s 内と .claude.json）を変更します。元に戻せます。
+lopan keeps its messages there in %.*s.	lopan のメッセージはそちらの %.*s に置かれます。
+Start one in a terminal on %.*s, in this project's folder:	%.*s のターミナルで、このプロジェクトのフォルダーから起動してください：
+Start one in a terminal on %.*s:	%.*s のターミナルから起動してください：
+Claude Code is running on %.*s	%.*s で Claude Code が動作中です
+Claude Code on %.*s is not connected	%.*s の Claude Code は未接続です
+Connecting on %.*s…	%.*s で接続中…
+Connected on %.*s	%.*s で接続しました
+Not connected on %.*s	%.*s で接続されていません
+Agents can't be reached	エージェントに接続できません
+No line to agents on %.*s	%.*s のエージェントに接続できません
+No agent is running on %.*s	%.*s で動作中のエージェントはありません
+Some of what was said before this is missing: it was too much to keep	これより前の一部が欠けています：多すぎて残せませんでした

@@ -548,7 +548,36 @@ It was connected with a lopan that is gone now, or too old. Connect it again:	Es
 It can show nothing on the map until it is started again: /exit, then `claude --continue`	Bis zum Neustart kann diese Sitzung nichts auf der Karte zeigen: /exit, dann `claude --continue`
 `claude` was not found. Run this in the terminal you start it from:	`claude` wurde nicht gefunden. Führe das in dem Terminal aus, in dem du es startest:
 Another server called lopan was there, and was left: it may show nothing on the map.	Ein anderer Server namens lopan war schon da und blieb: Er zeigt vielleicht nichts auf der Karte.
-Agents on another machine: not yet	Agenten anderswo: noch nicht
-This window sees only the agents on this computer.	Dieses Fenster sieht nur die Agenten auf diesem Computer.
 No folder dialog here: it needs xdg-desktop-portal or zenity. `lopan DIR` in a terminal opens a folder.	Hier gibt es keinen Ordnerdialog: Er braucht xdg-desktop-portal oder zenity. `lopan ORDNER` im Terminal öffnet einen Ordner.
 The folder dialog did not open. `lopan DIR` in a terminal opens a folder.	Der Ordnerdialog ging nicht auf. `lopan ORDNER` im Terminal öffnet einen Ordner.
+no connection	keine Verbindung
+waits: no connection to %.*s	wartet: keine Verbindung zu %.*s
+Claude Code on %.*s needs this, once:	Claude Code auf %.*s braucht das einmal:
+%.*s on %.*s	%.*s auf %.*s
+The program lopan-agent is missing. Copy the whole folder of lopan: it lies in there.	Das Programm lopan-agent fehlt. Kopiere den ganzen Ordner von lopan: es liegt darin.
+The lopan-agent beside lopan is of another version. Copy the whole folder of lopan.	Der lopan-agent neben lopan ist von einer anderen Version. Kopiere den ganzen Ordner von lopan.
+The program that speaks with the agents has ended. F5 starts it again.	Das Programm, das mit den Agenten spricht, wurde beendet. F5 startet es neu.
+There is no lopan-agent on %.*s. Copy the whole folder of lopan there.	Auf %.*s gibt es keinen lopan-agent. Kopiere den ganzen Ordner von lopan dorthin.
+If it lies there already, say where: this line, in lopan's settings here, then F5.	Liegt er schon dort, sag wo: diese Zeile in die Einstellungen von lopan hier, dann F5.
+lopan-agent on %.*s is older than this lopan. Update lopan there, then press F5.	lopan-agent auf %.*s ist älter als dieses lopan. Aktualisiere lopan dort, dann F5.
+lopan-agent on %.*s is newer than this lopan. Update lopan on this computer.	lopan-agent auf %.*s ist neuer als dieses lopan. Aktualisiere lopan auf diesem Computer.
+%.*s wants a password again, and lopan doesn't ask you twice.	%.*s will noch einmal ein Passwort, und lopan fragt dich nicht zweimal.
+In ~/.ssh/config here, this lets it use the login of the map. Then F5.	Das in ~/.ssh/config hier lässt es die Anmeldung der Karte mitnutzen. Dann F5.
+Your settings want no lopan-agent on %.*s.	Deine Einstellungen wollen keinen lopan-agent auf %.*s.
+Connecting to the agents on %.*s…	Verbinde mit den Agenten auf %.*s…
+The connection to the agents on %.*s is gone. They work on.	Die Verbindung zu den Agenten auf %.*s ist weg. Sie arbeiten weiter.
+lopan tries again by itself, and with F5.	lopan versucht es von selbst wieder, und mit F5.
+Your Claude settings on %.*s were changed. There, this undoes it:	Deine Claude-Einstellungen auf %.*s wurden geändert. Dort macht das es rückgängig:
+This changes your Claude settings on %.*s, in %.*s, and .claude.json. It can be undone.	Das ändert deine Claude-Einstellungen auf %.*s, in %.*s, und .claude.json. Es lässt sich rückgängig machen.
+lopan keeps its messages there in %.*s.	Die Nachrichten bewahrt lopan dort in %.*s auf.
+Start one in a terminal on %.*s, in this project's folder:	Starte einen in einem Terminal auf %.*s, im Ordner dieses Projekts:
+Start one in a terminal on %.*s:	Starte einen in einem Terminal auf %.*s:
+Claude Code is running on %.*s	Claude Code läuft auf %.*s
+Claude Code on %.*s is not connected	Claude Code auf %.*s: nicht verbunden
+Connecting on %.*s…	Verbinde auf %.*s…
+Connected on %.*s	Verbunden auf %.*s
+Not connected on %.*s	Nicht verbunden auf %.*s
+Agents can't be reached	Agenten nicht erreichbar
+No line to agents on %.*s	Agenten auf %.*s: keine Verbindung
+No agent is running on %.*s	Auf %.*s läuft kein Agent
+Some of what was said before this is missing: it was too much to keep	Ein Teil des davor Gesagten fehlt: es war zu viel zum Aufbewahren

@@ -679,8 +679,8 @@ typedef enum {
     Start_Waiting,    /* done: its session is to come in */
     Start_Again,      /* it did not: it has to be started again */
     Start_Failed,
-    Start_NoAgent,  /* how to begin */
-    Start_Elsewhere /* the project is on another machine: none there is seen from here */
+    Start_NoAgent, /* how to begin */
+    Start_Line     /* there is no line to the lopan-agent of that machine: why, and what to do */
 } StartCard;
 
 /* what is clicked on it: one of these, or a command that is copied (start_commands) */
@@ -692,7 +692,9 @@ enum {
     StartDo_SetupCopilot,
     StartDo_SetupClaude,
     StartDo_Connect,
-    StartDo_Away
+    StartDo_Away,
+    StartDo_AgentLine, /* commands again: the line for the settings that says where lopan-agent is there, */
+    StartDo_ShareLogin /* and those for ssh's */
 };
 global char const *const start_commands[] = { "claude",  "claude --continue",         "lopan-agent remove claude",
                                               "copilot", "lopan-agent setup copilot", "lopan-agent setup claude" };
@@ -703,8 +705,12 @@ typedef struct {
     ClaudeThere claude; /* as the app sees it (View_SetAgentHere) */
     AgentThere here;
     b32 copilot, folder, history;
-    b32 elsewhere; /* View_SetElsewhere */
-    f64 since;     /* that it is so, or that it was connected */
+    /* View_SetMachine: name_len 0: this computer. no_line: it has none, and line says why */
+    u8 name[64], host[64], state_dir[300], claude_dir[300];
+    u32 name_len, host_len, state_dir_len, claude_dir_len;
+    b32 no_line;
+    WayState line;
+    f64 since; /* that it is so, or that it was connected */
     enum {
         Connect_No,
         Connect_Runs,
@@ -825,8 +831,10 @@ typedef enum {
 } ChatDoes;
 
 typedef struct {
-    u8 id[12], name[64], last[160];
+    u8 id[16], name[64], last[160], machine[48];
     u32 id_len, name_len, last_len; /* last: what it said last, for the list */
+    u32 machine_len;                /* 0: this computer */
+    b32 away;                       /* there is no connection to its machine: it is as it was last known */
     u64 hash;                       /* of its session's id, as the log's entries have it */
     u64 since;                      /* what it does, since when (seconds since 1970) */
     ChatDoes does;
@@ -836,8 +844,7 @@ typedef struct {
     u32 folder_len, why_len; /* where it works, as it is shown; why it can't be written to */
     b32 no_tools;            /* it can show nothing on the map until it is started again */
     b32 belongs;             /* it works on this map */
-    b32 handed;              /* it was given a message, and has not begun a turn since */
-    u64 handed_at;           /* its `since` then */
+    b32 has_files;           /* the map is of files on its machine, and needs no leave */
     b32 no_read;             /* the user took it out that a message lets it read this map */
 } ChatSession;
 
@@ -847,14 +854,20 @@ typedef struct {
 typedef struct {
     u64 number;
     LogNo entry; /* where it stands in the log */
-    u8 box[12], text[CHAT_TEXT], place[300];
+    u8 box[16], text[CHAT_TEXT], place[300];
     u32 box_len, text_len, place_len;
-    b32 sent; /* it lies in the session's mailbox: whether it was handed on, or taken back, its program says */
-    f64 given_at, sent_at; /* since when; sent_at: that, or when it was handed on */
-    b32 got;               /* handed on: it can't be taken back any more */
-    b32 failed;            /* it couldn't be written there */
-    b32 reads; /* it lets the session read this map: that was said when it was written, and no No came since */
-    u64 of;    /* that session, as ChatSession.hash: cleared since, it has another, and a No may be to either */
+    b32 sent; /* it is on its way to the session's mailbox, or there: whether it was handed on, or taken back, its program says */
+    b32 kept;       /* from another window, or from before this one was opened */
+    b32 free;       /* its session rests, and it is the next one for it: */
+    u64 free_since; /* since that rest (ChatSession.since), */
+    f64 free_at;    /* and since when that was seen */
+    b32 began;      /* it rested, and works now: that may be with this one, */
+    f64 began_at;   /* since then */
+    f64 got_at;
+    b32 got;    /* handed on: it can't be taken back any more */
+    b32 failed; /* it couldn't be written there */
+    b32 reads;  /* it lets the session read this map: that was said when it was written, and no No came since */
+    u64 of;     /* that session, as ChatSession.hash: cleared since, it has another, and a No may be to either */
     enum {
         Back_No,
         Back_Away, /* it is to be taken back */
@@ -870,6 +883,8 @@ typedef struct {
     b32 ended;      /* that one has */
     ChatMsg waits[LOG_WAITS];
     u32 wait_count;
+    u64 done[32]; /* the numbers of those that wait no more, the last ones */
+    u32 done_count;
     u64 unix_now, next_number, last_number;
     u64 seen; /* what there was to see of the sessions (sessions_seen) */
     /* who writes here and can't be written to: other agents, a session without lopan's tools */
@@ -904,9 +919,10 @@ typedef struct {
 /* an agent's program that wants to read this map (view_reader.c), and what the user said */
 typedef struct {
     u64 word;
-    u8 name[100], session[16], title[160], why[400];
+    u8 name[100], session[16], title[160], why[400], machine[100];
     u32 name_len, session_len, title_len, why_len;
-    u64 of; /* its session, as ChatSession.hash */
+    u32 machine_len; /* 0: this computer */
+    u64 of;          /* its session, as ChatSession.hash */
     ReadMay may;
     b32 again;    /* asked again after a `no`: only a click on Allow lets it, and no message */
     f64 no_since; /* a `no`: since when its sign stands */
@@ -1311,6 +1327,7 @@ internal void chat_place_settle(View *v);
 internal b32 log_shown(View *v);
 internal b32 chat_any(View *v);
 /* view_start.c */
+internal f64 chat_next(View *v, f64 now);
 internal f64 start_next(View *v, f64 now);
 internal void start_choose(View *v);
 internal b32 start_ask(View *v);
@@ -3423,6 +3440,7 @@ f64 View_NextChange(View *v, f64 now) {
     SOONER(panel_next(v, now));
     SOONER(reader_next(v, now));
     SOONER(start_next(v, now));
+    SOONER(chat_next(v, now));
     if ((v->follow && (log_count(v) || v->chat.wait_count)) || v->chat.to.id_len) {
         SOONER(1.0 - fmod(now, 1.0)); /* "12s" becomes "13s" */
         LogEntry *newest = log_newest(v);

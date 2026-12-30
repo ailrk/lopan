@@ -1804,7 +1804,7 @@ internal void test_lit_show(void) {
     CHECK(!v->lit_count);
 }
 
-/* what the user writes goes to one session, when that rests, and is theirs until it has it */
+/* what the user writes goes to the mailbox of one session, at once and in order, and is theirs until the session has it */
 internal void test_chat(void) {
     ArenaTemp t = ScratchGet(0, 0);
     View *v = held_view();
@@ -1825,16 +1825,27 @@ internal void test_chat(void) {
     View_Key(v, VKey_Enter, 0);
     View_Paste(v, Str8Lit("two\nlines"));
     View_Key(v, VKey_Enter, 0);
-    CHECK(v->chat.wait_count == 2 && !chat_given(v, given, &now)); /* it works: they wait here */
+    CHECK(v->chat.wait_count == 2 && chat_given(v, given, &now) == 2 && !now && given[1] > given[0]);
+    b32 may, bad;
+    CHECK_STR(chat_wait_said(v, t.arena, 0, &may, &bad), "waits: busy");
+    CHECK_STR(chat_wait_said(v, t.arena, 1, &may, &bad), "waits for the one before it");
     s[0].state = Str8(0, 0);
     View_SetSessions(v, s, 2, 0, 1000, 1 + (1000) * CHAT_WINDOW_DIGITS);
-    CHECK(!chat_given(v, given, &now)); /* nor blindly */
+    chat_wait_said(v, t.arena, 0, &may, &bad);
+    CHECK(may && bad);
     s[0].state = Str8Lit("rests");
     s[0].since = 1001;
     View_SetSessions(v, s, 2, 0, 1001, 1 + (1001) * CHAT_WINDOW_DIGITS);
-    CHECK(chat_given(v, given, &now) == 1 && !now); /* one at a time, the first first */
-    View_SetSessions(v, s, 2, 0, 1002, 1 + (1002) * CHAT_WINDOW_DIGITS);
-    CHECK(!chat_given(v, given + 1, &now) && v->chat.wait_count == 2);
+    CHECK(!chat_given(v, given + 2, &now) && v->chat.wait_count == 2); /* (each is given once) */
+    /* no sign of it: that counts from when the session was free, however long it had waited before */
+    f64 rests = v->now;
+    CHECK_STR(chat_wait_said(v, t.arena, 0, &may, &bad), "on its way");
+    CHECK(!chat_note(v, t.arena, 0, &may, &bad).size && chat_next(v, rests + 1) == CHAT_HAND_SECONDS - 1);
+    v->now = rests + CHAT_SIGN_SECONDS + 1;
+    chat_wait_said(v, t.arena, 0, &may, &bad);
+    CHECK(bad);
+    CHECK_STR(chat_wait_said(v, t.arena, 1, &may, &bad), "waits for the one before it");
+    v->now = rests;
 
     String8 back = Str8F(t.arena, "<channel source=\"lopan\" number=\"%llu\" place=\"a\">\nwhy?\n</channel>",
                          (unsigned long long)given[0]);
@@ -1842,8 +1853,6 @@ internal void test_chat(void) {
     LogNo q = v->log.next - 1;
     CHECK(v->chat.wait_count == 1 && log_entry(v, q)->kind == Log_Prompt); /* now it has it */
     CHECK_STR(log_entry(v, q)->text, "why?");
-    View_SetSessions(v, s, 2, 0, 1002, 1 + (1002) * CHAT_WINDOW_DIGITS);
-    CHECK(!chat_given(v, given + 1, &now)); /* its turn hasn't been seen to begin */
     chat_says_to(v, "one", given[0], "so that it ends");
     chat_says_to(v, "one", 0, "so that it **ends**"); /* the same again */
     CHECK(!log_newest(v)->first);
@@ -1853,7 +1862,6 @@ internal void test_chat(void) {
           log_entry(v, q)->text.size > 30); /* once, with the rest */
     s[0].since = 1005;
     View_SetSessions(v, s, 2, 0, 1005, 1 + (1005) * CHAT_WINDOW_DIGITS);
-    CHECK(chat_given(v, given + 1, &now) == 1 && given[1] > given[0]);
     chat_says_to(v, "one", given[1], "both"); /* no hook said so: the answer does */
     CHECK(!v->chat.wait_count && v->log.next == q + 3);
     CHECK_STR(log_entry(v, q + 1)->text, "two\nlines");
@@ -1864,9 +1872,8 @@ internal void test_chat(void) {
     View_SetSessions(v, s, 2, 0, 1010 + 400, 1 + (1010 + 400) * CHAT_WINDOW_DIGITS);
     View_Text(v, Str8Lit("now"));
     View_Key(v, VKey_Enter, 0);
-    b32 may, bad;
     chat_wait_said(v, t.arena, 0, &may, &bad);
-    CHECK(may && !bad && !chat_given(v, given, &now));
+    CHECK(may && !bad && chat_given(v, given, &now) == 1 && !now);
     Hot all_the_same = { .kind = Hot_ChatNow };
     CHECK(chat_click(v, &all_the_same) && chat_given(v, given, &now) == 1 && now);
 
@@ -1913,7 +1920,80 @@ internal void test_chat(void) {
     /* ended: its words stay, and nobody else gets them */
     s[1].state = Str8Lit("rests");
     View_SetSessions(v, s + 1, 1, 0, 1500, 1 + (1500) * CHAT_WINDOW_DIGITS);
-    CHECK(v->chat.ended && v->chat.wait_count == 1 && !chat_given(v, given, &now));
+    CHECK(v->chat.ended && v->chat.wait_count == 1);
+    ScratchRelease(t);
+}
+
+/* what waits outlives the window; and a session on another machine */
+internal void test_chat_elsewhere(void) {
+    ArenaTemp t = ScratchGet(0, 0);
+    View *v = held_view();
+    String8 there = Str8Lit("+0123456789ab"), here = Str8Lit("0123456789ab");
+    AgentSession s[2] = {
+        { .id = here, .session = Str8Lit("one"), .name = Str8Lit("a"), .state = Str8Lit("works"), .since = 900 },
+        { .id = there,
+          .session = Str8Lit("one@77"),
+          .name = Str8Lit("b"),
+          .state = Str8Lit("works"),
+          .since = 900,
+          .machine = Str8Lit("workshop"),
+          .has_files = b_true },
+    };
+    View_SetSessions(v, s, 2, 0, 1000, 1);
+    CHECK(v->chat.count == 2 && v->chat.all[0].hash != v->chat.all[1].hash); /* the same number on two machines */
+
+    /* one from before this window was opened stands in the log, and can be taken back */
+    WayWait old = { .session = there, .place = Str8Lit("m.c"), .text = Str8Lit("from before"), .number = 700 };
+    CHECK(View_SetWaiting(v, Str8Lit("+"), &old, 1, 1) && v->chat.wait_count == 1);
+    CHECK(!View_SetWaiting(v, Str8Lit("+"), &old, 1, 1) && v->chat.wait_count == 1);
+    CHECK(!View_SetWaiting(v, Str8(0, 0), 0, 0, 1) && v->chat.wait_count == 1); /* (the other machine's list) */
+    CHECK_STR(log_entry(v, v->chat.waits[0].entry)->text, "from before");
+    chat_attach(v, 1);
+    u64 given[8];
+    b32 now = b_false, may, bad;
+    chat_take_back(v, 0, b_true);
+    CHECK(chat_given(v, given, &now) == 1 && given[0] == 700 && v->chat.waits[0].back == Back_Line);
+    View_Message(v, Str8Lit("dropped"), Str8Lit("claude"), Str8Lit("one@77"), 700, Str8(0, 0), Str8(0, 0), 1);
+    CHECK(!v->chat.wait_count);
+    CHECK_STR(Str8(v->chat.text, v->chat.text_len), "from before");
+    CHECK(!View_SetWaiting(v, Str8Lit("+"), &old, 1, 1)); /* a list from just before that */
+    v->chat.text_len = 0;
+
+    /* another window took one back: it goes here, too. One of a session that has ended stays */
+    WayWait two[2] = { { .session = there, .text = Str8Lit("x"), .number = 701 },
+                       { .session = there, .text = Str8Lit("y"), .number = 702 } };
+    View_SetWaiting(v, Str8Lit("+"), two, 2, 1);
+    CHECK(v->chat.wait_count == 2 && View_SetWaiting(v, Str8Lit("+"), two + 1, 1, 1) && v->chat.wait_count == 1);
+    View_SetSessions(v, s, 1, 0, 1000, 1);
+    View_SetWaiting(v, Str8Lit("+"), 0, 0, 1);
+    CHECK(v->chat.wait_count == 1);
+    chat_take_back(v, 0, b_false);
+    /* (gone at once; and said there too, should it only not have been seen) */
+    CHECK(!v->chat.wait_count && chat_given(v, given, &now) == 1 && given[0] == 702);
+
+    /* no connection: that is said, and what is written waits for it */
+    View_SetSessions(v, s, 2, 0, 1000, 1);
+    View_Text(v, Str8Lit("hello"));
+    View_Key(v, VKey_Enter, 0);
+    ViewCmd c = View_NextCommand(v);
+    CHECK(c.kind == VCmd_Write && Str8Match(c.path, there));
+    s[1].away = b_true;
+    s[1].state = Str8Lit("rests");
+    CHECK(View_SetSessions(v, s, 2, 0, 1000, 1));
+    CHECK_STR(chat_wait_said(v, t.arena, 0, &may, &bad), "waits: no connection to workshop");
+    CHECK(!bad && !v->chat.waits[0].free);
+    s[1].away = b_false;
+    View_SetSessions(v, s, 2, 0, 1000, 1);
+    CHECK_STR(chat_wait_said(v, t.arena, 0, &may, &bad), "on its way");
+
+    /* its machine has the map's files: it needs no leave. One here does, as the map isn't of files here */
+    View_SetAsked(v, b_true);
+    CHECK(View_ChatMayRead(v) == ChatRead_Nothing);
+    chat_attach(v, 0);
+    CHECK(View_ChatMayRead(v) == ChatRead_May);
+    CHECK(View_ReaderAsks(v, 5, Str8Lit("claude"), Str8Lit("0f0b41c8@77"), Str8(0, 0), Str8Lit("workshop"),
+                          Str8Lit("why")));
+    CHECK_STR(reader_name(t.arena, &v->readers[0]), "claude 0f0b on workshop");
     ScratchRelease(t);
 }
 
@@ -2458,6 +2538,11 @@ static void test_surfaces(void) {
     CHECK(v->hover.at != NONE && !v->surface.pointed.w);
 }
 
+/* one on this computer */
+internal b32 reader_asks(View *v, u64 word, String8 name, String8 session, String8 title, String8 why) {
+    return View_ReaderAsks(v, word, name, session, title, Str8(0, 0), why);
+}
+
 static void test_reader(void) {
     View *v = held_view();
     Gfx g = { .w = 1200,
@@ -2470,7 +2555,7 @@ static void test_reader(void) {
               .clip = no_clip,
               .unclip = no_unclip };
     View_SetPlace(v, Str8Lit("prod:shop"), Str8Lit("lopan-kubernetes"));
-    CHECK(View_ReaderAsks(v, 7, Str8Lit("claude"), Str8Lit("0f0b41c8"), Str8Lit("cart"), Str8Lit("why")));
+    CHECK(reader_asks(v, 7, Str8Lit("claude"), Str8Lit("0f0b41c8"), Str8Lit("cart"), Str8Lit("why")));
     CHECK(View_ReaderMay(v, 7) == Read_Asked && View_ReaderMay(v, 8) == Read_Asked);
 
     /* too soon; and the time begins anew when the button is elsewhere, or the line is about another */
@@ -2500,20 +2585,20 @@ static void test_reader(void) {
     CHECK(!click_reader(v, Hot_ReaderAnswer, Read_Yes)); /* the line is gone */
 
     /* the second line has to stand still by itself, though the first stood at the same place */
-    CHECK(View_ReaderAsks(v, 8, Str8Lit("claude"), Str8Lit("77aa"), Str8(0, 0), Str8(0, 0)));
+    CHECK(reader_asks(v, 8, Str8Lit("claude"), Str8Lit("77aa"), Str8(0, 0), Str8(0, 0)));
     View_Draw(v, &g, 30);
     CHECK(click_reader(v, Hot_ReaderAnswer, Read_Yes) && View_ReaderMay(v, 8) == Read_Asked);
     View_Draw(v, &g, 32);
     CHECK(click_reader(v, Hot_ReaderAnswer, Read_No) && View_ReaderMay(v, 8) == Read_No);
-    CHECK(View_ReaderAsks(v, 8, Str8Lit("claude"), Str8Lit("77aa"), Str8(0, 0),
-                          Str8(0, 0))); /* asked again: no second line */
+    CHECK(reader_asks(v, 8, Str8Lit("claude"), Str8Lit("77aa"), Str8(0, 0),
+                      Str8(0, 0))); /* asked again: no second line */
     View_Draw(v, &g, 34);
     CHECK(!click_reader(v, Hot_ReaderAnswer, Read_Yes) && View_ReaderMay(v, 8) == Read_No);
     /* the sign of a `no` goes after a minute, and is there for another when the agent asks again; that of a yes stays */
     View_Draw(v, &g, 34 + 61);
     CHECK(!click_reader(v, Hot_ReaderSign, 1) && click_reader(v, Hot_ReaderSign, 0));
     v->readers[0].may = Read_Yes;
-    CHECK(View_ReaderAsks(v, 8, Str8Lit("claude"), Str8Lit("77aa"), Str8(0, 0), Str8(0, 0)));
+    CHECK(reader_asks(v, 8, Str8Lit("claude"), Str8Lit("77aa"), Str8(0, 0), Str8(0, 0)));
     View_Draw(v, &g, 34 + 62);
 
     /* taken back by its sign; a `no` is asked about again by its own */
@@ -2524,23 +2609,23 @@ static void test_reader(void) {
     CHECK(reader_asked(v) == NONE && v->reader_count == 1);
 
     /* what it says of itself can't turn the line around, or end its quote */
-    CHECK(View_ReaderAsks(v, 9,
-                          Str8Lit("clau\xe2\x80\xae"
-                                  "de\n"),
-                          Str8Lit("1"), Str8(0, 0),
-                          Str8Lit("a\" b\t\x01\xe2\x80\x8b"
-                                  "c")));
+    CHECK(reader_asks(v, 9,
+                      Str8Lit("clau\xe2\x80\xae"
+                              "de\n"),
+                      Str8Lit("1"), Str8(0, 0),
+                      Str8Lit("a\" b\t\x01\xe2\x80\x8b"
+                              "c")));
     Reader *r = reader_find(v, 9);
     CHECK_STR(Str8(r->name, r->name_len), "claude ");
     CHECK_STR(Str8(r->why, r->why_len), "a' b c");
     v->reader_count = 0;
-    CHECK(View_ReaderAsks(v, 10, Str8Lit("x"), Str8Lit("1"), Str8(0, 0),
-                          Str8Lit("ok\xe2\x80\x9d \xc2\xab"
-                                  "b\xef\xbc\x82")));
+    CHECK(reader_asks(v, 10, Str8Lit("x"), Str8Lit("1"), Str8(0, 0),
+                      Str8Lit("ok\xe2\x80\x9d \xc2\xab"
+                              "b\xef\xbc\x82")));
     CHECK_STR(Str8(v->readers[0].why, v->readers[0].why_len), "ok' 'b'");
     for (u64 k = 11; k < 18; k++)
-        CHECK(View_ReaderAsks(v, k, Str8Lit("x"), Str8Lit("1"), Str8(0, 0), Str8(0, 0)));
-    CHECK(!View_ReaderAsks(v, 18, Str8Lit("x"), Str8Lit("1"), Str8(0, 0), Str8(0, 0))); /* no room: said, not hidden */
+        CHECK(reader_asks(v, k, Str8Lit("x"), Str8Lit("1"), Str8(0, 0), Str8(0, 0)));
+    CHECK(!reader_asks(v, 18, Str8Lit("x"), Str8Lit("1"), Str8(0, 0), Str8(0, 0))); /* no room: said, not hidden */
     v->reader_count = 0;
 
     /* another map, or the same from a new connection: nobody has a yes for that */
@@ -2773,20 +2858,20 @@ static b32 says_secret(View *v) {
 static void test_shown(void) {
     Gfx g = { .mono_advance = one_wide };
     enum {
-        Way_Escape,
-        Way_EscapeOnMap,
-        Way_Down,
-        Way_Page,
-        Way_Tab,
-        Way_Closed,
-        Way_PanelClosed,
-        Way_OtherBox,
-        Way_NoBox, /* it has nothing to read */
-        Way_Gone,
-        Way_RowGone,
-        Way_Count
+        Leave_Escape,
+        Leave_EscapeOnMap,
+        Leave_Down,
+        Leave_Page,
+        Leave_Tab,
+        Leave_Closed,
+        Leave_PanelClosed,
+        Leave_OtherBox,
+        Leave_NoBox, /* it has nothing to read */
+        Leave_Gone,
+        Leave_RowGone,
+        Leave_Count
     };
-    for (u32 way = 0; way < Way_Count; way++) {
+    for (u32 way = 0; way < Leave_Count; way++) {
         for (u32 late = 0; late < 2; late++) { /* late: the reader leaves before the answer comes */
             View *v = View_Make();
             v->g = &g;
@@ -2853,40 +2938,40 @@ static void test_shown(void) {
                 CHECK(says_secret(v));
             }
             switch (way) {
-            case Way_EscapeOnMap:
+            case Leave_EscapeOnMap:
                 v->editor.focused = b_false;
                 /* fall through */
-            case Way_Escape:
+            case Leave_Escape:
                 CHECK(editor_key(v, VKey_Escape, 0));
                 break;
-            case Way_Down:
+            case Leave_Down:
                 p->focused = b_false;
                 editor_key(v, VKey_Down, 0);
                 break;
-            case Way_Page:
+            case Leave_Page:
                 p->focused = b_false;
                 editor_key(v, VKey_PageDown, 0);
                 break;
-            case Way_Tab:
+            case Leave_Tab:
                 p->focused = b_false;
                 editor_key(v, VKey_Tab, 0);
                 break;
-            case Way_Closed:
+            case Leave_Closed:
                 editor_close(v);
                 break;
-            case Way_PanelClosed:
+            case Leave_PanelClosed:
                 panel_set_closed(v, b_true);
                 break;
-            case Way_OtherBox:
+            case Leave_OtherBox:
                 editor_aim(v, Idx_Find(v->ix, Str8Lit("b")));
                 break;
-            case Way_NoBox:
+            case Leave_NoBox:
                 v->editor.nothing = b_true; /* (as the next frame finds it) */
                 break;
-            case Way_Gone:
+            case Leave_Gone:
                 editor_went(v);
                 break;
-            case Way_RowGone:
+            case Leave_RowGone:
                 View_PageAgain(v);
                 View_SetPage(v, &rows, &without);
                 break;
@@ -2899,7 +2984,7 @@ static void test_shown(void) {
             View_PanelTick(v, 21);
             for (ViewCmd next = next_ask(v, VCmd_Panel); next.kind == VCmd_Panel; next = next_ask(v, VCmd_Panel))
                 CHECK(!next.shown);
-            if (way == Way_Escape) { /* the same cell: said again, hidden */
+            if (way == Leave_Escape) { /* the same cell: said again, hidden */
                 View_SetPage(v, &of, &hides);
                 CHECK(p->text.shown && !p->holds && panel_next(v, 30) < 0);
             }
@@ -3339,7 +3424,7 @@ static void test_chat_reads(void) {
     /* taken out: for that session, whichever is written to meanwhile; and a word given before is worth nothing then */
     Hot click = { .kind = Hot_ChatReads };
     CHECK(reader_press(v, &click) && View_ChatMayRead(v) == ChatRead_MayNot && !chat_lets_read(v, "out"));
-    CHECK(View_ReaderAsks(v, 8, Str8Lit("claude"), Str8Lit("two"), Str8(0, 0), Str8(0, 0)));
+    CHECK(reader_asks(v, 8, Str8Lit("claude"), Str8Lit("two"), Str8(0, 0), Str8(0, 0)));
     CHECK(!View_ReaderGiven(v, 8) && View_ReaderMay(v, 8) == Read_Asked);
     chat_attach(v, 0);
     CHECK(View_ChatMayRead(v) == ChatRead_May);
@@ -3357,8 +3442,7 @@ static void test_chat_reads(void) {
     CHECK(reader_press(v, &sign) && View_ReaderMay(v, 8) == Read_No && View_ChatMayRead(v) == ChatRead_MayNot);
     v->now = 40;
     CHECK(!chat_lets_read(v, "after a No") && !View_ReaderGiven(v, 8));
-    CHECK(View_ReaderAsks(v, 10, Str8Lit("claude"), Str8Lit("two"), Str8(0, 0), Str8(0, 0)) &&
-          !View_ReaderGiven(v, 10));
+    CHECK(reader_asks(v, 10, Str8Lit("claude"), Str8Lit("two"), Str8(0, 0), Str8(0, 0)) && !View_ReaderGiven(v, 10));
 }
 
 /* ---- a box that is typed into (src/view_line.c) ---- */
@@ -3735,35 +3819,42 @@ static void test_start_card(void) {
             CHECK(!v->chat.typing);
         }
 
-    /* a project on another machine: whatever runs here, i says that none there is seen, and offers nothing to do for it; so does the
-     * list, but for what those here need that can't be written to */
-    for (u32 c = 0; c < 4; c++)
+    /* a project on another machine, and no line to the lopan-agent there: f says nothing of it; i says why, and offers the one
+     * thing that helps, if there is one; so does the list. Whatever ran there when there was a line */
+    WayState const lines[] = { Way_None, Way_Login, Way_Older, Way_Newer, Way_Gone, Way_Off };
+    u32 const helps[] = { StartDo_AgentLine, StartDo_ShareLogin, NONE, NONE, NONE, NONE };
+    for (u32 c = 0; c < ArrayCount(lines); c++)
         for (u32 r = 0; r < 3; r++) {
-            View *v = start_view(claudes[c], runs[r]);
-            View_SetElsewhere(v, b_true);
+            View *v = start_view(claudes[c % 4], runs[r]);
+            ViewMachine at = { .name = Str8Lit("workshop"), .host = Str8Lit("box"), .state = lines[c] };
+            CHECK(View_SetMachine(v, &at) && !View_SetMachine(v, &at));
             View_Text(v, Str8Lit("f"));
             CHECK(card_of(v, &g, 2) == Start_Nothing);
             View_Text(v, Str8Lit("i"));
-            CHECK(card_of(v, &g, 3) == Start_Elsewhere);
-            for (u32 pale = 0; pale < 2; pale++) {
-                AgentSession one = { .id = Str8Lit("pale-1"),
-                                     .why_not = Str8Lit("not set up"),
-                                     .can = Session_NotSetUp };
-                if (pale) {
-                    View_SetSessions(v, &one, 1, 0, 1000, 1);
-                    v->chat.menu = b_true;
-                    card_of(v, &g, 4);
-                }
-                u32 offers = 0;
+            CHECK(card_of(v, &g, 3) == Start_Line);
+            CHECK(Str8FindSubstr(start_line_said(v, v->cmd_arena), Str8Lit("workshop")) != STR8_NOT_FOUND);
+            for (u32 list = 0; list < 2; list++) {
+                u32 offers = 0, other = 0;
                 for (u32 i = 0; i < v->hot_count; i++)
-                    offers += v->hot[i].kind == Hot_Start && v->hot[i].arg != StartDo_Away;
-                CHECK(offers == pale);
+                    if (v->hot[i].kind == Hot_Start && v->hot[i].arg != StartDo_Away)
+                        *(v->hot[i].arg == helps[c] ? &offers : &other) += 1;
+                CHECK(offers >= (helps[c] != NONE) && !other);
+                v->chat.menu = b_true;
+                card_of(v, &g, 4);
             }
-            View_SetSessions(v, 0, 0, 0, 1000, 1);
-            v->chat.menu = b_true;
-            card_of(v, &g, 5);
-            for (u32 i = 0; i < v->hot_count; i++)
-                CHECK(v->hot[i].kind != Hot_Start || v->hot[i].arg == StartDo_Away);
+            if (c == 0) {
+                CHECK(click_reader(v, Hot_Start, StartDo_AgentLine));
+                b32 line = b_false;
+                for (ViewCmd k = View_NextCommand(v); k.kind != VCmd_None; k = View_NextCommand(v))
+                    line |= k.kind == VCmd_Copy && Str8Match(k.text, Str8Lit("remote.box.agent /path/to/lopan-agent"));
+                CHECK(line);
+            }
+            /* there is one again: the card is about that machine, and names it */
+            v->chat.menu = b_false;
+            at.state = Way_On;
+            CHECK(View_SetMachine(v, &at) && card_of(v, &g, 5) != Start_Line);
+            CHECK(v->start.card == Start_Nothing ||
+                  Str8FindSubstr(start_title(v, v->cmd_arena, v->start.card), Str8Lit("workshop")) != STR8_NOT_FOUND);
         }
 
     /* its x: away for good while changes are followed; i brings it */
@@ -4131,8 +4222,12 @@ static void test_chat_in_log(void) {
         View_Key(v, VKey_Enter, 0);
         View_Draw(v, &g, 16 + k);
         CHECK(l->count == rows + 1 + Min(k, 2u));
-        if (k >= 2)
+        if (k >= 2) {
+            u64 number = c->waits[k % 3].number;
             chat_take_back(v, k % 3, b_false);
+            CHECK(c->wait_count == 3); /* its session's program has to say so */
+            View_Message(v, Str8Lit("dropped"), Str8Lit("claude"), Str8Lit("one"), number, Str8(0, 0), Str8(0, 0), 16);
+        }
     }
     usize live = 0;
     for (u32 k = 0; k < ArrayCount(l->all); k++)
@@ -4397,7 +4492,7 @@ static void test_chat_reads_ended(void) {
         }
         ChatMsg *m = v->chat.waits;
         CHECK(v->chat.wait_count == 2 && m[0].reads && m[1].reads);
-        CHECK(View_ReaderAsks(v, 8, Str8Lit("claude"), Str8Lit("two"), Str8(0, 0), Str8(0, 0)));
+        CHECK(reader_asks(v, 8, Str8Lit("claude"), Str8Lit("two"), Str8(0, 0), Str8(0, 0)));
         while (View_NextCommand(v).kind != VCmd_None)
             ;
         Hot sign = { .kind = Hot_ReaderSign }, no = { .kind = Hot_ReaderAnswer, .arg = Read_No };
@@ -4419,7 +4514,7 @@ static void test_chat_reads_ended(void) {
             CHECK(!m[0].reads && !m[1].reads && !chat_reads_said(v));
             continue;
         } else { /* another's No */
-            CHECK(View_ReaderAsks(v, 9, Str8Lit("claude"), Str8Lit("three"), Str8(0, 0), Str8(0, 0)));
+            CHECK(reader_asks(v, 9, Str8Lit("claude"), Str8Lit("three"), Str8(0, 0), Str8(0, 0)));
             v->readers[1].may = Read_Yes;
             sign.arg = 1;
             CHECK(reader_press(v, &sign) && m[0].reads && m[1].reads);
@@ -4428,9 +4523,9 @@ static void test_chat_reads_ended(void) {
         CHECK(m[0].reads && !m[1].reads);
         ViewCmd c = View_NextCommand(v);
         CHECK(c.kind == VCmd_NoRead && c.number == Str8Hash(Str8Lit("two")));
-        s[1].session = Str8Lit("cleared again");
-        s[1].state = Str8Lit("rests");
-        View_SetSessions(v, s, 2, 0, 1002, 1);
+        /* sent once more, it gives nothing either */
+        Hot all_the_same = { .kind = Hot_ChatNow, .arg = 1 };
+        chat_click(v, &all_the_same);
         while ((c = View_NextCommand(v)).kind != VCmd_Write && c.kind != VCmd_None)
             ;
         CHECK(c.kind == VCmd_Write && !c.may_read);
@@ -4443,7 +4538,7 @@ static void test_chat_reads_ended(void) {
     s[1].session = Str8Lit("two");
     View_SetSessions(v, s, 2, 0, 1000, 1);
     chat_attach(v, 1);
-    CHECK(View_ReaderAsks(v, 8, Str8Lit("claude"), Str8Lit("two"), Str8(0, 0), Str8(0, 0)));
+    CHECK(reader_asks(v, 8, Str8Lit("claude"), Str8Lit("two"), Str8(0, 0), Str8(0, 0)));
     v->readers[0].may = Read_No;
     chat_reads_shown(v);
     v->now += 10;
@@ -4458,7 +4553,7 @@ static void test_chat_reads_ended(void) {
     CHECK(chat_reads_said(v));
 
     /* the same when the No goes because the program it was said to has ended */
-    CHECK(View_ReaderAsks(v, 9, Str8Lit("claude"), Str8Lit("cleared"), Str8(0, 0), Str8(0, 0)));
+    CHECK(reader_asks(v, 9, Str8Lit("claude"), Str8Lit("cleared"), Str8(0, 0), Str8(0, 0)));
     v->readers[1].may = Read_No;
     chat_reads_shown(v);
     v->now += 10;
@@ -4596,7 +4691,7 @@ static void test_chat_reads_drawn(void) {
     CHECK(c->reads_y == was_y && c->reads_h == was_h);
     CHECK(c->reads_h > 0 && View_ChatMayRead(v) == ChatRead_MayNot && !chat_reads_said(v));
     CHECK(reader_press(v, &click) && View_ChatMayRead(v) == ChatRead_May);
-    CHECK(View_ReaderAsks(v, 8, Str8Lit("claude"), Str8Lit("one"), Str8(0, 0), Str8(0, 0)));
+    CHECK(reader_asks(v, 8, Str8Lit("claude"), Str8Lit("one"), Str8(0, 0), Str8(0, 0)));
     v->readers[0].may = Read_No;
     View_Draw(v, &g, 300); /* (its sign has long gone) */
     f32 x = c->reads_x + c->reads_w / 2, y = c->reads_y + c->reads_h / 2;
@@ -5419,6 +5514,7 @@ int main(void) {
     setenv("XDG_CACHE_HOME", g_home, 1);
     Settings_Load();
     test_chat();
+    test_chat_elsewhere();
     test_lit_show();
     test_reader();
     test_surfaces();

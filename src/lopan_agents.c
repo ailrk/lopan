@@ -14,17 +14,20 @@
  * which it is known there; but only after one `news`, as a session that has ended is known from the inbox alone.
  */
 
-#define WAY_PROTOCOL   1
+#define WAY_PROTOCOL 1
 #ifndef WAY_NEWS_MS
-#define WAY_NEWS_MS    20000   /* so long `news` is held; the other end takes 60 seconds without a question for a dead line */
+#define WAY_NEWS_MS                                                                                                    \
+    20000 /* so long `news` is held; the other end takes 60 seconds without a question for a dead line */
 #endif
-#ifndef WAY_ANSWER_MS /* (a test has less time) */
-#define WAY_ANSWER_MS  35000   /* nothing came for so long, though it was asked: the line is dead */
+#ifndef WAY_ANSWER_MS       /* (a test has less time) */
+#define WAY_ANSWER_MS 35000 /* nothing came for so long, though it was asked: the line is dead */
 #endif
-#define WAY_START_MS   60000   /* the first answer may wait for a login */
-#define WAY_MOST       MB(4)   /* no answer is longer: 256 KB is what the other end sends */
-#define WAY_ASKED_MOST 64      /* questions without an answer yet */
-#define WAY_OWN_TRIES  3       /* of a command of the user's own: it may ask them something each time */
+#define WAY_START_MS   60000 /* the first answer may wait for a login */
+#define WAY_MOST       MB(4) /* no answer is longer: 256 KB is what the other end sends */
+#define WAY_ASKED_MOST 64    /* questions without an answer yet */
+#define WAY_UNREAD                                                                                                     \
+    KB(48) /* so much may be under way: a pipe takes it all, though nobody reads at its end, and nothing waits */
+#define WAY_OWN_TRIES 3 /* of a command of the user's own: it may ask them something each time */
 
 typedef enum {
     Asked_Hello,
@@ -39,6 +42,8 @@ typedef struct {
     AskedKind kind;
     u64 number; /* of the message, for Asked_Write */
     b32 drop;
+    b32 look; /* for Asked_News: what Way_Look wants */
+    usize size;
 } Asked;
 
 /* a message of the user's, until the other end has it */
@@ -51,11 +56,11 @@ typedef struct WayMail {
 } WayMail;
 
 struct AgentWay {
-    Arena *arena;       /* what stays as long as it does */
-    String8 host;       /* the name in the settings; empty: this computer */
-    b32 own_command;    /* the user wrote how it is reached */
+    Arena *arena;    /* what stays as long as it does */
+    String8 host;    /* the name in the settings; empty: this computer */
+    b32 own_command; /* the user wrote how it is reached */
     WayState state;
-    WayState failed_as; /* what the last try ended with */
+    WayState failed_as;  /* what the last try ended with */
     String8 programs[2]; /* tried in this order */
     u32 program, program_count;
 
@@ -65,14 +70,16 @@ struct AgentWay {
     u64 heard_ms, begun_ms; /* when something came last; when it was started */
     Asked asked[WAY_ASKED_MOST];
     u32 asked_at, asked_count;
+    usize unread; /* the size of those questions */
     b32 news_asked;
+    b32 look_wanted, look_asked; /* Way_Look */
 
     Arena *map_arena; /* the map it is open for */
     b32 has_map;
     WayMap map;
     String8 readers;
-    u64 from;     /* where the news go on */
-    b32 opened;   /* it was opened before: `from` holds */
+    u64 from;   /* where the news go on */
+    b32 opened; /* it was opened before: `from` holds */
     b32 has_from, news_came;
     b32 older;
 
@@ -89,7 +96,8 @@ struct AgentWay {
 
 /* the lopan-agent that lies beside the lopan of that setting; empty: the setting names no such file */
 String8 Way_Beside(Arena *arena, String8 lopan) {
-    for (usize i = 0; i < lopan.size; i++) /* a command with arguments, or in quotes: nobody knows what is a path in it */
+    for (usize i = 0; i < lopan.size;
+         i++) /* a command with arguments, or in quotes: nobody knows what is a path in it */
         if (lopan.str[i] <= ' ' || strchr("'\"\\`;|&()<>", lopan.str[i]))
             return Str8(0, 0);
     String8 name = Str8PathBase(lopan);
@@ -139,10 +147,13 @@ internal void way_programs(AgentWay *w) {
     w->programs[w->program_count++] = Str8Lit("lopan-agent");
 }
 
-internal void way_send(AgentWay *w, AskedKind kind, char const *word, String8 const *fields, u32 count, u64 number, b32 drop) {
+internal void way_send(AgentWay *w, AskedKind kind, char const *word, String8 const *fields, u32 count, u64 number,
+                       b32 drop) {
     Out o = OutMake();
     Wire_Put(&o, fields, count);
-    w->asked[(w->asked_at + w->asked_count++) % WAY_ASKED_MOST] = (Asked){ kind, number, drop };
+    w->asked[(w->asked_at + w->asked_count++) % WAY_ASKED_MOST] =
+        (Asked){ .kind = kind, .number = number, .drop = drop, .size = OutString(&o).size };
+    w->unread += OutString(&o).size;
     if (w->asked_count == 1)
         w->heard_ms = OS_NowMs(); /* from now on something is waited for */
     w->news_asked |= kind == Asked_News;
@@ -165,7 +176,8 @@ internal void way_start(AgentWay *w) {
     ScratchRelease(t);
     w->have = 0;
     w->asked_at = w->asked_count = 0;
-    w->news_asked = w->news_came = b_false;
+    w->unread = 0;
+    w->news_asked = w->news_came = w->look_asked = b_false;
     w->again_ms = 0;
     w->begun_ms = OS_NowMs();
     w->state = Way_Starting;
@@ -188,8 +200,9 @@ internal void way_collect(void *arg) {
     OS_ProcStop(&proc);
 }
 
-internal void way_end_apart(OS_Proc *proc) {
-    OS_ProcKill(proc);
+internal void way_end_apart(OS_Proc *proc, b32 kill) {
+    if (kill)
+        OS_ProcKill(proc);
     OS_Proc *own = malloc(sizeof(*own));
     if (own)
         *own = *proc;
@@ -207,7 +220,7 @@ internal void way_lost(AgentWay *w, WayState as) {
     if (was_on || !w->gone_ms)
         w->gone_ms = OS_NowMs();
     if (w->proc.pid)
-        way_end_apart(&w->proc);
+        way_end_apart(&w->proc, b_true);
     w->state = as;
     if (was_on)
         w->tries = 0;
@@ -228,11 +241,11 @@ internal void way_ended(AgentWay *w) {
         return;
     }
     /* (2: a lopan-agent of before 0.11 says how it is used; 255: ssh, that it did not come through) */
-    way_lost(w, spoke                                             ? Way_Gone
-                : missing                                         ? Way_None
-                : code == 2                                       ? Way_Older
+    way_lost(w, spoke                                            ? Way_Gone
+                : missing                                        ? Way_None
+                : code == 2                                      ? Way_Older
                 : code == 255 && w->host.size && !w->own_command ? Way_Login
-                                                                  : Way_Gone);
+                                                                 : Way_Gone);
 }
 
 void Way_Again(AgentWay *w) {
@@ -253,15 +266,22 @@ internal void way_mail_drop(WayMail **at) {
     ArenaRelease(m->arena);
 }
 
-void Way_Close(AgentWay *w) {
+internal void way_mail_send(AgentWay *w);
+
+void Way_Close(AgentWay *w, b32 waits) {
     if (!w)
         return;
+    if (w->state == Way_On && w->opened && w->news_came)
+        way_mail_send(w); /* (what was written last goes with it) */
     while (w->mail)
         way_mail_drop(&w->mail);
     if (w->proc.pid) {
-        if (w->state == Way_On)
+        if (w->state == Way_On && w->unread < WAY_UNREAD)
             Wire_Write(w->proc.in, Str8Lit("quit"), Str8(0, 0));
-        OS_ProcStop(&w->proc);
+        if (waits)
+            OS_ProcStop(&w->proc);
+        else
+            way_end_apart(&w->proc, b_false);
     }
     free(w->buf);
     ArenaRelease(w->map_arena);
@@ -273,24 +293,30 @@ void Way_Close(AgentWay *w) {
 
 internal void way_open(AgentWay *w) {
     ArenaTemp t = ScratchGet(0, 0);
-    String8 fields[5] = { w->map.key, w->map.files ? Str8Lit("1") : Str8Lit("0"), w->map.folders, w->map.desk, w->readers };
+    String8 fields[5] = { w->map.key, w->map.files ? Str8Lit("1") : Str8Lit("0"), w->map.folders, w->map.desk,
+                          w->readers };
     way_send(w, Asked_Open, "open", fields, 5, 0, b_false);
     ScratchRelease(t);
 }
 
 internal void way_mail_send(AgentWay *w) {
     for (WayMail *m = w->mail; m; m = m->next)
-        if (!m->sent && w->asked_count + 2 < WAY_ASKED_MOST) {
+        if (!m->sent) {
+            usize size = m->fields[3].size + m->fields[4].size;
+            if (w->asked_count + 3 >= WAY_ASKED_MOST || (w->unread && w->unread + size > WAY_UNREAD))
+                return; /* the rest once that is answered: they stay in order */
             m->sent = b_true;
             way_send(w, Asked_Write, "write", m->fields, ArrayCount(m->fields), m->number, m->drop);
         }
 }
 
 void Way_Open(AgentWay *w, WayMap const *map) {
-    /* what was written on the last map goes as of that, or not at all */
+    /* what was written on another map goes as of that, or not at all. The same one again (F5, as its source had ended) goes on
+     * where it was: nothing said since is lost, nor what waits for the line */
+    b32 same = w->has_map && w->map.files == map->files && Str8Match(w->map.key, map->key);
     if (w->state == Way_On && w->opened && w->news_came)
         way_mail_send(w);
-    while (w->mail)
+    while (w->mail && !same)
         way_mail_drop(&w->mail);
     ArenaClear(w->map_arena);
     w->map = (WayMap){ .key = Str8Copy(w->map_arena, map->key),
@@ -299,19 +325,38 @@ void Way_Open(AgentWay *w, WayMap const *map) {
                        .files = map->files };
     w->readers = Str8(0, 0);
     w->has_map = b_true;
-    w->opened = w->has_from = b_false;
+    w->opened = b_false;
+    w->has_from &= same;
     if (w->state == Way_On)
         way_open(w);
     else if (w->state != Way_Starting)
         Way_Again(w);
 }
 
-internal void way_ask_news(AgentWay *w, u32 ms) {
+internal void way_ask_news(AgentWay *w, u32 ms, b32 look) {
     ArenaTemp t = ScratchGet(0, 0);
+    String8 flags = Str8F(t.arena, "%s%s", w->older ? "older " : "", look ? "now" : "");
     String8 fields[3] = { Str8F(t.arena, "%llu", (unsigned long long)w->from), Str8F(t.arena, "%u", ms),
-                          w->older ? Str8Lit("older") : Str8(0, 0) };
+                          Str8Trim(flags) };
     way_send(w, Asked_News, "news", fields, 3, 0, b_false);
+    w->asked[(w->asked_at + w->asked_count - 1) % WAY_ASKED_MOST].look = look;
+    w->look_asked |= look;
     ScratchRelease(t);
+}
+
+void Way_Look(AgentWay *w) {
+    w->look_wanted = b_true;
+}
+
+b32 Way_Looked(AgentWay const *w) {
+    return !w->look_wanted || (w->state != Way_On && w->state != Way_Starting);
+}
+
+internal b32 way_mail_waits(AgentWay const *w) {
+    for (WayMail *m = w->mail; m; m = m->next)
+        if (!m->sent)
+            return b_true;
+    return b_false;
 }
 
 b32 Way_Write(AgentWay *w, String8 session, u64 number, char const *kind, String8 place, String8 text, String8 pass) {
@@ -370,7 +415,7 @@ void Way_Older_Too(AgentWay *w, b32 older) {
         return;
     w->older = older;
     if (w->state == Way_On && w->has_from && w->news_asked)
-        way_ask_news(w, WAY_NEWS_MS); /* (the one that is held is answered then) */
+        way_ask_news(w, WAY_NEWS_MS, b_false); /* (the one that is held is answered then) */
 }
 
 /* ---- what comes ---- */
@@ -453,9 +498,8 @@ internal void news_line(NewsList *l, String8 line, u32 lines) {
         AgentNews *n = news_add(l, News_Waiting);
         n->waits = PushArray(l->arena, WayWait, lines);
     } else if (Str8Match(f[0], Str8Lit("wait")) && last && last->kind == News_Waiting) {
-        last->waits[last->count++] = (WayWait){
-            .session = f[1], .number = Str8ToU64(f[2], 10), .time = ago(f[3]), .place = f[4], .text = f[5]
-        };
+        last->waits[last->count++] =
+            (WayWait){ .session = f[1], .number = Str8ToU64(f[2], 10), .time = ago(f[3]), .place = f[4], .text = f[5] };
     } else if (Str8Match(f[0], Str8Lit("setup"))) {
         AgentNews *n = news_add(l, News_Setup);
         n->text = f[1];
@@ -474,6 +518,7 @@ internal void way_answered(AgentWay *w, String8 word, String8 body, NewsList *l)
     Asked a = w->asked[w->asked_at];
     w->asked_at = (w->asked_at + 1) % WAY_ASKED_MOST;
     w->asked_count--;
+    w->unread -= Min(w->unread, a.size);
     b32 ok = Str8Match(word, Str8Lit("ok"));
     String8 f[8];
     switch (a.kind) {
@@ -506,6 +551,8 @@ internal void way_answered(AgentWay *w, String8 word, String8 body, NewsList *l)
         break;
     case Asked_News: {
         w->news_asked = b_false;
+        if (a.look)
+            w->look_wanted = w->look_asked = b_false;
         for (u32 k = 0; k < w->asked_count; k++) /* (another was asked before this one was answered) */
             w->news_asked |= w->asked[(w->asked_at + k) % WAY_ASKED_MOST].kind == Asked_News;
         if (!ok || !w->has_from)
@@ -617,8 +664,10 @@ AgentNews *Way_Step(AgentWay *w, Arena *arena) {
         /* what was sent, and may have arrived: the news first, they may say that it did */
         if (w->news_came)
             way_mail_send(w);
-        if (!w->news_asked)
-            way_ask_news(w, w->news_came ? WAY_NEWS_MS : 0);
+        if (w->news_came && w->look_wanted && !w->look_asked && !way_mail_waits(w))
+            way_ask_news(w, 0, b_true);
+        else if (!w->news_asked)
+            way_ask_news(w, w->news_came ? WAY_NEWS_MS : 0, b_false);
     }
     if (w->state != was && w->state != Way_On && w->state != Way_Starting)
         news_add(&l, News_Off);

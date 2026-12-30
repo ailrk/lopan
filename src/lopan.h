@@ -85,6 +85,9 @@ String8 *Proj_SourcesKnown(Arena *arena, u32 *count);
 b32 Proj_FilesHere(Project *p); /* its files are under Proj_Root on this machine, whoever answers for them */
 /* the folders of this machine that it belongs to, a line each: its own, or those its source names (docs/remote.md) */
 String8 Proj_Folders(Project *p);
+/* The map as it is known on the machine it is on, by its lopan-agent: its root there, or a name that stays the same (key); whose
+ * folders they are; and whether it is of files there. False: that is this machine */
+b32 Proj_There(Project *p, Arena *arena, String8 *key, String8 *folders, b32 *files);
 /* what a source elsewhere says of itself, in its answer to open (docs/remote.md) */
 enum {
     Source_LayoutGiven = 1 << 0,   /* it places every box: its boxes are the layout, none of lopan's, none saved */
@@ -526,6 +529,10 @@ typedef struct {
         Session_Older /* ... of before 0.11, which knows no mailbox: only where it works is known. Its id is none (Sessions_Older) */
     } can;
     b32 belongs, last; /* for the map it is listed for: it works there; it was written to from there before */
+    /* of another machine than this window's: what that is called. away: the line to it is gone, and this is what was known */
+    String8 machine;
+    b32 away;
+    b32 has_files; /* the map is of files on its machine: it needs nobody's leave to read them */
     /* for the window: where it works, as it is shown; and why it can't be written to, in the user's language. Empty: it can */
     String8 folder, why_not;
 } AgentSession;
@@ -775,8 +782,8 @@ typedef struct AgentNews {
     String8 question, text;
 } AgentNews;
 
-AgentWay *Way_Make(String8 host); /* a name in the settings (remote.NAME); empty: this computer */
-void Way_Close(AgentWay *w);
+AgentWay *Way_Make(String8 host);              /* a name in the settings (remote.NAME); empty: this computer */
+void Way_Close(AgentWay *w, b32 waits);        /* waits: until its other end has ended, else that ends by itself */
 void Way_Open(AgentWay *w, WayMap const *map); /* from now on for this map. It is started if it doesn't run */
 AgentNews *Way_Step(AgentWay *w,
                     Arena *arena); /* what is new, in order; it never waits. To be called again and again */
@@ -785,10 +792,12 @@ void Way_Again(AgentWay *w);       /* tried again now, by the settings as they a
 b32 Way_Write(AgentWay *w, String8 session, u64 number, char const *kind, String8 place, String8 text, String8 pass);
 void Way_Answer(AgentWay *w, String8 question, char const *how, AskPart part, String8 text);
 void Way_Forget(AgentWay *w, String8 reader);
-void Way_Readers(AgentWay *w, String8 readers); /* the askers known here, a space between: told with the next line */
+void Way_Readers(AgentWay *w, String8 readers); /* the askers known here, a line each: told with the next connection */
 void Way_AskHere(AgentWay *w);
 b32 Way_Setup(AgentWay *w, String8 agent, b32 dry); /* only by the user's click. False: there is no line */
-void Way_Older_Too(AgentWay *w, b32 older);         /* sessions of an older lopan are looked for */
+void Way_Look(AgentWay *w); /* look at everything now: what there is by then has come once Way_Looked. For a script */
+b32 Way_Looked(AgentWay const *w);          /* ... or there is no line */
+void Way_Older_Too(AgentWay *w, b32 older); /* sessions of an older lopan are looked for */
 WayState Way_State(AgentWay const *w);
 String8 Way_Host(AgentWay const *w);
 String8 Way_Machine(AgentWay const *w); /* its own name, else as the settings call it */
