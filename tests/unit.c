@@ -3662,6 +3662,50 @@ static void test_start_card(void) {
     CHECK(start_ideas(v, ideas) == 1);
 }
 
+/* a name typed whole stands first, before a file that only begins with it; with the same capitals before without. All
+ * else stays in its order: files first among equals */
+static void test_whole_name_first(void) {
+    char const *nodes[][3] = {
+        { "s", "dir", "s" },
+        { "s/tf_serve.c", "file", "tf_serve.c" },
+        { "s/tf_serve.c#tf_serve", "fn", "tf_serve" },
+        { "s/tf_serve.c#Tf_Serve", "fn", "Tf_Serve" },
+        { "s/tf_serve.c#Tf_Served", "fn", "Tf_Served" },
+    };
+    Index *ix = Idx_Make();
+    Idx_AddNode(ix, Str8Lit("."), Str8(0, 0), Str8Lit("dir"), Str8Lit("p"), Str8Lit("h"), 0, 0);
+    for (u32 i = 0; i < ArrayCount(nodes); i++) {
+        String8 id = Str8C(nodes[i][0]);
+        String8 parent = i == 0 ? Str8Lit(".") : Str8C(nodes[i == 1 ? 0 : 1][0]);
+        Idx_AddNode(ix, id, parent, Str8C(nodes[i][1]), Str8C(nodes[i][2]), Str8Lit("h"), 1, 9);
+    }
+    Idx_Link(ix);
+    View *v = View_Make();
+    View_SetIndex(v, 0, ix, 1);
+
+    struct {
+        char const *typed, *rows[4];
+    } const searches[] = {
+        { "Tf_Serve", { "Tf_Serve", "tf_serve", "tf_serve.c", "Tf_Served" } },
+        { "tf_serve", { "tf_serve", "Tf_Serve", "tf_serve.c", "Tf_Served" } },
+        { "TF_SERVED", { "Tf_Served" } },
+        { "s/tf_serve.c#Tf_Serve", { "Tf_Serve", "tf_serve", "Tf_Served" } },
+    };
+    for (u32 i = 0; i < ArrayCount(searches); i++) {
+        View_Search(v, Str8C(searches[i].typed));
+        u32 count = 0;
+        while (count < ArrayCount(searches[i].rows) && searches[i].rows[count])
+            count++;
+        CHECK(v->hit_count == count);
+        for (u32 k = 0; k < Min(count, v->hit_count); k++)
+            CHECK_STR(N(v, v->hits[k])->name, searches[i].rows[k]);
+    }
+    /* none is whole: the file first, as ever */
+    View_Search(v, Str8Lit("tf_ser"));
+    CHECK(v->hit_count == 4);
+    CHECK_STR(N(v, v->hits[0])->name, "tf_serve.c");
+}
+
 /* lines as they are drawn: up and down in them, their ends, the pointer; and that the cursor is always in sight */
 static void test_line_rows(void) {
     View *v = held_view();
@@ -5080,6 +5124,7 @@ int main(void) {
     test_paste();
     test_start_card();
     test_boxes();
+    test_whole_name_first();
     test_chat_blinks();
     test_wheel_kind();
     test_tabs_odd(arena);

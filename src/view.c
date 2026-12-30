@@ -3453,6 +3453,24 @@ internal i32 fuzzy(String8 q, String8 s) {
     return score * 16 - (i32)Min(s.size, 200);
 }
 
+/* A name that is what was typed, all of it, stands above every other: first with the same capitals, then without. No
+ * score of fuzzy() comes near these */
+#define WHOLE_AS_TYPED (1 << 21)
+#define WHOLE_BUT_CASE (1 << 20)
+
+internal i32 whole_name(String8 typed, String8 lower, String8 s) {
+    if (Str8Match(typed, s))
+        return WHOLE_AS_TYPED;
+    if (lower.size != s.size)
+        return 0;
+    for (usize i = 0; i < s.size; i++) {
+        u8 c = s.str[i];
+        if (lower.str[i] != (c >= 'A' && c <= 'Z' ? c + 32 : c))
+            return 0;
+    }
+    return WHOLE_BUT_CASE;
+}
+
 /* a place was gone to from the search: it is the newest of those remembered */
 internal void searched_add(View *v, u32 node) {
     String8 id = N(v, node)->id;
@@ -3520,9 +3538,11 @@ internal void search_index(View *v) {
         Node *n = N(v, i);
         if (!n->name.size)
             continue;
-        i32 sc = fuzzy(q, by_path ? n->id : n->name);
+        String8 in = by_path ? n->id : n->name;
+        i32 sc = fuzzy(q, in);
         if (sc < 0)
             continue;
+        sc += whole_name(Str8(v->query, v->query_len), q, in);
         if (v->cls[i] < 2)
             sc += 4; /* files and directories first among equals */
         u32 at = v->hit_count;

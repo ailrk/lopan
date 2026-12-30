@@ -117,6 +117,7 @@ For programs that draw their own map, all of it optional: `MISSING` in the answe
   hash or the same one.
 - A map exported (`x`) from a project on another machine, or from a map a program draws itself, has the texts of its files. They
   were empty.
+- A search for a whole name goes to what is called that. A file whose name only begins with it could stand above it.
 - After a search, `o` pressed right away opens the tab with what was found. For up to a second it could open another one and stay there.
 - `w` between two places too many steps apart says how many there are; it said that there was no path.
 
