@@ -1,0 +1,374 @@
+/*
+ * Links between two maps of the window, all of it that has to do with the window; what an address is, and how it is asked for,
+ * is in lopan_links.c.
+ *
+ * Something is chosen on one map. What does it stand for outside of that? A file's lines, or whatever its source says (`is`).
+ * And which boxes of the other map are that (`where`)? Those are lit there. Neither source hears of the other, and an answer never
+ * sets off another question: only what the user chose does.
+ *
+ * It happens by itself for the two that are seen side by side, once a choice has stood for a moment; for a map behind only when
+ * the user picks "Show in ..." in the menu. Both have to be of this machine. Each question is asked on its map's worker, and a
+ * slow one holds up only that. An answer that comes when something else was chosen meanwhile is dropped (`turn`).
+ *
+ * A program knows its files by the paths it was built with. Which folder there is which folder here is found from its list of files
+ * (Folder_Find), once for each two maps, and again when that list or the files are others.
+ *
+ * Part of app_sdl.c: included there, and not compiled by itself.
+ */
+
+#define LINK_REST_MS 200 /* so long a choice stands before anything is asked */
+
+internal b32 links_on(void) {
+    return !Str8Match(Settings_Get("links"), Str8Lit("off"));
+}
+
+/* a map of files answers by itself: its boxes have files and lines */
+internal b32 links_files(MapTab *tab) {
+    return (Proj_Can(tab->proj) & Source_Files) != 0;
+}
+
+/* can it be asked what its boxes stand for (`says`), or which are something (else)? */
+internal b32 links_may(MapTab *tab, b32 says) {
+    if (!tab->proj || !View_Index(tab->view) || Proj_RemoteHost(tab->proj).size || Proj_Gone(tab->proj))
+        return b_false;
+    return links_files(tab) || (Proj_Source(tab->proj) & (says ? Source_Is : Source_Where)) != 0;
+}
+
+/* ---- the folder ---- */
+
+/* the files of that map, as a number: another one, and the folder is looked for anew */
+internal u64 links_files_hash(MapTab *files) {
+    Index *ix = View_Index(files->view);
+    if (files->files_of == ix)
+        return files->files_hash;
+    u64 hash = 1;
+    for (u32 i = 0; i < ix->node_count; i++)
+        if (ix->nodes[i].kind_id == Kind_File)
+            hash = hash * 1099511628211ull ^ Str8Hash(ix->nodes[i].id);
+    files->files_of = ix;
+    files->files_hash = hash;
+    return hash;
+}
+
+/* Its path is a file of the map beside it, whole and as it is: the program was built here, and nothing has to be found out */
+internal b32 links_same_paths(LinkPaths const *paths, MapTab *files, Arena *arena, Folder *out) {
+    String8 top = Str8Cat2(arena, Proj_Root(files->proj), Str8Lit("/"));
+    for (u32 i = 0; i < paths->count; i++)
+        if (Str8HasPrefix(paths->paths[i].s, top) &&
+            Idx_Find(View_Index(files->view), Str8Skip(paths->paths[i].s, top.size)) != NODE_NONE) {
+            *out = (Folder){ .there = { Proj_Root(files->proj) } };
+            return b_true;
+        }
+    return b_false;
+}
+
+internal void links_go_on(App *a);
+
+internal void folder_work(MapTab *tab, Job *j) {
+    Unused(tab);
+    LinkEnd end = { .project = j->proj, .late = j->link_late };
+    j->link_paths = Link_AskPaths(&end, j->arena);
+    j->link_late = end.late;
+}
+
+internal void folder_done(MapTab *tab, Job *j) {
+    App *a = tab->app;
+    Links *l = &a->links;
+    MapTab *files = tab_of(a, l->folder_here);
+    tab->link_late = j->link_late;
+    if (j->link_turn != l->turn || !files || !View_Index(files->view))
+        return;
+    /* (kept here: what is found points into both lists) */
+    if (!l->folder_arena)
+        l->folder_arena = ArenaAlloc(MB(256));
+    ArenaClear(l->folder_arena);
+    l->folder = (FolderFound){ 0 };
+    l->folder_known = b_true;
+    ArenaTemp t = ScratchGet(0, 0);
+    if (j->link_paths.state == Link_Answered) {
+        Folder same;
+        if (links_same_paths(&j->link_paths, files, t.arena, &same)) {
+            l->folder.state = Folder_Found;
+            l->folder.folder.there.s = Str8Copy(l->folder_arena, same.there.s);
+        } else {
+            u32 count;
+            PathHere *here = Files_Of(View_Index(files->view), t.arena, &count);
+            l->folder = Folder_Find(j->link_paths.paths, j->link_paths.count, here, count);
+            String8 *own[] = { &l->folder.folder.there.s, &l->folder.folder.here.s, &l->folder.other.there.s,
+                               &l->folder.other.here.s };
+            for (u32 i = 0; i < ArrayCount(own); i++)
+                *own[i] = Str8Copy(l->folder_arena, *own[i]);
+        }
+    }
+    ScratchRelease(t);
+    links_go_on(a);
+}
+
+/* Is it known which folder of `there` is which of `files`? If not it is asked for now, and links_go_on comes back here */
+internal b32 links_folder(App *a, MapTab *there, MapTab *files) {
+    Links *l = &a->links;
+    Index *ix = View_Index(there->view);
+    u64 word = Str8Hash(Idx_Attr(ix, ix->root, Str8Lit("paths"))), of = links_files_hash(files);
+    if (l->folder_known && l->folder_there == there->no && l->folder_here == files->no && l->folder_word == word &&
+        l->folder_files == of)
+        return b_true;
+    l->folder_known = b_false;
+    l->folder_there = there->no;
+    l->folder_here = files->no;
+    l->folder_word = word;
+    l->folder_files = of;
+    Job *j = job_new(folder_work, folder_done, Str8(0, 0));
+    j->quiet = b_true;
+    j->link_turn = l->turn;
+    j->link_late = there->link_late;
+    job_start(there, j);
+    return b_false;
+}
+
+/* ---- the other map is asked ---- */
+
+/* what was found, on the map it is on. note: said at its foot */
+internal void links_light(App *a, MapTab *to, ViewLinked const *hits, u32 count, String8 note) {
+    Links *l = &a->links;
+    if (l->show && (count || note.size) && to != a->tab)
+        tab_show(to);
+    else if (l->show && !count && !note.size)
+        View_Toast(a->tab->view, TR("nothing there stands for this"), app_now(a));
+    View_SetLinked(to->view, hits, count, note, l->show);
+    l->show = b_false;
+    a->dirty = b_true;
+}
+
+/* which boxes of a map of files: the first address that is one of its files */
+internal void links_where_files(App *a, MapTab *to, Folder const *folder) {
+    Links *l = &a->links;
+    Index *ix = View_Index(to->view);
+    ArenaTemp t = ScratchGet(0, 0);
+    ViewLinked hit = { .share = 1 };
+    String8 note = l->none;
+    for (u32 i = 0; i < l->count; i++) {
+        FileThere there;
+        FileHere here;
+        if (!folder || !Address_File(&l->addresses[i], t.arena, &there) ||
+            !Folder_Here(folder, there.path, t.arena, &here.path))
+            continue;
+        here.part = there.part;
+        FilesHit found = Files_Where(ix, &here);
+        if (found.state == Files_Unknown)
+            continue;
+        if (found.state == Files_Changed) {
+            note =
+                Str8F(t.arena, TRF("Not found in %.*s: the code has changed"), Str8Expand(Str8PathBase(here.path.s)));
+            break;
+        }
+        Node *n = &ix->nodes[found.node];
+        hit.id = n->id;
+        if (found.state == Files_Moved)
+            note = Str8F(t.arena, TRF("The line has moved: it is %.*s, now at %u"), Str8Expand(n->name), n->line0);
+        break;
+    }
+    links_light(a, to, &hit, hit.id.size ? 1 : 0, note);
+    ScratchRelease(t);
+}
+
+internal void where_work(MapTab *tab, Job *j) {
+    Unused(tab);
+    LinkEnd end = { .project = j->proj, .late = j->link_late };
+    j->link_where = Link_AskWhere(&end, j->link_at, j->link_count, j->arena);
+    j->link_late = end.late;
+}
+
+internal void where_done(MapTab *tab, Job *j) {
+    App *a = tab->app;
+    tab->link_late = j->link_late;
+    if (j->link_turn != a->links.turn)
+        return;
+    LinkWhere *w = &j->link_where;
+    /* what the first address has that it knows something of */
+    u32 first = NODE_NONE;
+    for (u32 i = 0; i < w->count; i++)
+        first = Min(first, w->hits[i].address);
+    ViewLinked *hits = PushArray(j->arena, ViewLinked, w->count + 1);
+    u32 count = 0;
+    for (u32 i = 0; i < w->count; i++)
+        if (w->hits[i].address == first)
+            hits[count++] = (ViewLinked){ w->hits[i].id, (f32)w->hits[i].share, w->hits[i].through };
+    String8 note = w->state == Link_Answered && !count && w->none_count ? w->nones[0].text : Str8(0, 0);
+    links_light(a, tab, hits, count, note);
+}
+
+/* what was chosen is known by its addresses: on to the other map */
+internal void links_go_on(App *a) {
+    Links *l = &a->links;
+    MapTab *from = tab_of(a, l->from), *to = tab_of(a, l->to);
+    if (!from || !to || !links_may(from, b_true) || !links_may(to, b_false))
+        return;
+    b32 from_files = links_files(from), to_files = links_files(to);
+    if (!l->count) {
+        links_light(a, to, 0, 0, l->none);
+        return;
+    }
+    b32 paths = b_false; /* (addresses of another kind need no folder) */
+    for (u32 i = 0; i < l->count; i++)
+        paths |= Str8Match(l->addresses[i].kind, Str8Lit("file"));
+    Folder two = { .there = { Proj_Root(to->proj) } }, *folder = 0;
+    if (from_files && to_files) {
+        folder = &two;
+    } else if (paths && from_files != to_files) {
+        if (!links_folder(a, from_files ? to : from, from_files ? from : to))
+            return;
+        folder = l->folder.state == Folder_Found ? &l->folder.folder : 0;
+        if (!folder && !l->none.size)
+            l->none =
+                l->folder.state == Folder_Alike
+                    ? Str8F(l->arena, TRF("Two folders are alike, %.*s and %.*s: which one it is can't be told"),
+                            Str8Expand(l->folder.folder.there.s), Str8Expand(l->folder.other.there.s))
+                    : Str8Copy(l->arena, TR("The program knows its files by other paths: nothing can be lit by them"));
+    }
+    if (to_files) {
+        links_where_files(a, to, folder);
+        return;
+    }
+    Job *j = job_new(where_work, where_done, Str8(0, 0));
+    j->quiet = b_true;
+    j->link_turn = l->turn;
+    j->link_late = to->link_late;
+    j->link_at = PushArray(j->arena, Address, l->count);
+    for (u32 i = 0; i < l->count; i++) {
+        FileThere file;
+        Address at = l->addresses[i];
+        if (from_files) { /* (written with this map's own paths: as the source there spells them) */
+            FileHere here;
+            if (!folder || !Address_File(&at, j->arena, &file))
+                continue;
+            here = (FileHere){ { Str8Skip(file.path.s, Proj_Root(from->proj).size + 1) }, file.part };
+            if (!Folder_There(folder, here.path, j->arena, &file.path))
+                continue;
+            at = Address_OfFile(&file, j->arena);
+        }
+        j->link_at[j->link_count++] = (Address){ Str8Copy(j->arena, at.kind), Str8Copy(j->arena, at.fields) };
+    }
+    if (!j->link_count) {
+        job_free(j);
+        links_light(a, to, 0, 0, l->none);
+        return;
+    }
+    job_start(to, j);
+}
+
+/* ---- what was chosen ---- */
+
+internal void is_work(MapTab *tab, Job *j) {
+    Unused(tab);
+    LinkEnd end = { .project = j->proj, .late = j->link_late };
+    LinkAsk ask = { .id = j->name };
+    j->link_is = Link_AskIs(&end, &ask, j->arena);
+    j->link_late = end.late;
+}
+
+internal void is_done(MapTab *tab, Job *j) {
+    Links *l = &tab->app->links;
+    tab->link_late = j->link_late;
+    if (j->link_turn != l->turn)
+        return;
+    l->none = Str8Copy(l->arena, j->link_is.none);
+    l->addresses = PushArray(l->arena, Address, j->link_is.count + 1);
+    for (u32 i = 0; i < j->link_is.count; i++)
+        l->addresses[l->count++] = (Address){ Str8Copy(l->arena, j->link_is.addresses[i].kind),
+                                              Str8Copy(l->arena, j->link_is.addresses[i].fields) };
+    links_go_on(tab->app);
+}
+
+/* `id` of `from`, on `to`. show: the user asked for it in the menu */
+internal void links_begin(App *a, MapTab *from, MapTab *to, String8 id, b32 show) {
+    Links *l = &a->links;
+    if (!l->arena)
+        l->arena = ArenaAlloc(MB(16));
+    ArenaClear(l->arena);
+    l->turn++;
+    l->from = from->no;
+    l->to = to->no;
+    l->show = show;
+    l->addresses = 0;
+    l->count = 0;
+    l->none = Str8(0, 0);
+    if (!links_files(from)) {
+        Job *j = job_new(is_work, is_done, Str8(0, 0));
+        j->quiet = b_true;
+        j->name = Str8Copy(j->arena, id);
+        j->link_turn = l->turn;
+        j->link_late = from->link_late;
+        job_start(from, j);
+        return;
+    }
+    Index *ix = View_Index(from->view);
+    u32 node = Idx_Find(ix, id);
+    FileHere here;
+    if (node != NODE_NONE && Files_Is(ix, node, &here)) {
+        FileThere file = { { Str8Cat3(l->arena, Proj_Root(from->proj), Str8Lit("/"), here.path.s) }, here.part };
+        l->addresses = PushArray(l->arena, Address, 1);
+        l->addresses[l->count++] = Address_OfFile(&file, l->arena);
+    }
+    links_go_on(a);
+}
+
+/* nothing is lit by another map any more */
+internal void links_out(App *a) {
+    Links *l = &a->links;
+    MapTab *to = tab_of(a, l->to);
+    if (to)
+        View_SetLinked(to->view, 0, 0, Str8(0, 0), b_false);
+    l->turn++; /* (an answer on its way is for nobody) */
+    l->to = 0;
+    a->dirty = b_true;
+}
+
+/* ---- by itself, for the two that are seen ---- */
+
+/* What is chosen on the map worked on, lit on the one beside it once it has stood for a moment. In ms: when it is to be looked at
+ * again; -1: nothing is to come */
+internal i64 links_step(App *a) {
+    Links *l = &a->links;
+    MapTab *from = a->tab, *to = 0;
+    for (u32 i = 0; i < a->pane_count; i++)
+        if (a->panes[i].tab != from)
+            to = a->panes[i].tab;
+    if (!to || !links_on() || !links_may(from, b_true) || !links_may(to, b_false) || job_modal(from) || job_modal(to)) {
+        if (l->key && l->to)
+            links_out(a);
+        l->key = 0;
+        return -1;
+    }
+    String8 id = View_Selection(from->view);
+    u64 key = (Str8Hash(id) ^ (u64)from->no << 32 ^ to->no) | 1, now = OS_NowMs();
+    if (key != l->key) {
+        /* (what was lit by the choice before stays till the new one is asked about: else it would flicker) */
+        if (l->to == from->no)
+            links_out(a);
+        l->key = key;
+        l->since = now;
+        l->asked = b_false;
+    }
+    if (l->asked)
+        return -1;
+    if (now - l->since < LINK_REST_MS)
+        return (i64)(l->since + LINK_REST_MS - now);
+    l->asked = b_true;
+    if (id.size)
+        links_begin(a, from, to, id, b_false);
+    else if (l->to)
+        links_out(a);
+    return -1;
+}
+
+/* for the menu of each map: the others that may have what it shows */
+internal void links_others(App *a) {
+    ArenaTemp t = ScratchGet(0, 0);
+    ViewOther *all = PushArray(t.arena, ViewOther, a->tab_count);
+    u32 n = 0;
+    for (u32 i = 0; i < a->tab_count; i++)
+        if (a->tabs[i] != a->tab && links_on() && links_may(a->tab, b_true) && links_may(a->tabs[i], b_false))
+            all[n++] = (ViewOther){ a->tabs[i]->no, tab_name(t.arena, a->tabs[i]) };
+    View_SetOtherMaps(a->tab->view, all, n);
+    ScratchRelease(t);
+}

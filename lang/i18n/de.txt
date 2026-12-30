@@ -530,6 +530,13 @@ Click to be asked again.	Klicken, um wieder gefragt zu werden.
 %.*s may not read the map on the right	%.*s darf die rechte Karte nicht lesen
 %.*s may then read the map on the left. What it reads may be sent to its maker.	%.*s darf die linke Karte dann lesen. Was gelesen wird, kann an den Hersteller gehen.
 %.*s may not read the map on the left	%.*s darf die linke Karte nicht lesen
+Show in %.*s	In %.*s zeigen
+nothing there stands for this	dort steht nichts dafür
+Not found in %.*s: the code has changed	In %.*s nicht gefunden: der Code hat sich geändert
+The line has moved: it is %.*s, now at %u	Die Zeile ist gewandert: es ist %.*s, jetzt in %u
+Two folders are alike, %.*s and %.*s: which one it is can't be told	Zwei Ordner gleichen sich, %.*s und %.*s: welcher es ist, lässt sich nicht sagen
+The program knows its files by other paths: nothing can be lit by them	Das Programm kennt seine Dateien unter anderen Pfaden: danach kann nichts leuchten
+what you choose is lit on the map beside it	was du wählst, leuchtet auf der Karte daneben
 Swap the two sides	Die beiden Seiten tauschen
 Not side by side any more	Nicht mehr nebeneinander
 Show beside the map you see	Neben der Karte zeigen, die du siehst

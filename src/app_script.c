@@ -671,6 +671,16 @@ internal b32 sc_pinch(ScriptArgs *s) {
     }
     return b_true;
 }
+/* linked: what is lit on the map beside the one worked on, or on it: a line each; `-`: nothing */
+internal b32 sc_linked(ScriptArgs *s) {
+    App *a = s->a;
+    MapTab *to = tab_of(a, a->links.to);
+    ArenaTemp t = ScratchGet(0, 0);
+    String8 all = to ? View_Linked(to->view, t.arena) : Str8(0, 0);
+    printf("%.*s", Str8Expand(all.size ? all : Str8Lit("-\n")));
+    ScratchRelease(t);
+    return b_true;
+}
 internal b32 sc_open(ScriptArgs *s) {
     open_project(s->a->tab, s->rest);
     return s->a->tab->proj || job_modal(s->a->tab);
@@ -701,6 +711,7 @@ enum {
  *   tabs           the maps, a line each, * before the one in front
  *   beside N       that map to the right of the one in front, both seen; beside swap, beside off
  *   panes          the maps that are seen: name, corner, size; * the one worked on
+ *   linked         what is lit by a choice on another map: share, id; and what is said at its foot
  *   hand X Y [HOW] the mouse in the window, as the system tells it: a click; or down, up, move, right, middle, wheel
  *   pinch X Y F    two fingers there in the window, moved F times as far apart
  *   row            where each tab stands in the row, and `+`      row-click X Y [middle], row-drag X Y X Y   on it
@@ -790,6 +801,7 @@ internal struct {
     { "row", sc_row, Sc_NoProject },
     { "beside", sc_beside, Sc_NoProject },
     { "panes", sc_panes, Sc_NoProject },
+    { "linked", sc_linked, Sc_NoProject },
     { "hand", sc_hand, Sc_NoProject },
     { "pinch", sc_pinch, Sc_NoProject },
     { "row-click", sc_row_click, Sc_NoProject },

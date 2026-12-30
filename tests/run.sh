@@ -1845,6 +1845,42 @@ X
     out=$(TEST_SOURCE_LATE='' beside "$t/book.map" "size 1300 760; $two; wait 1; state; pinch 1000 500 2; wait 1; panes; tab 1; state; pinch 300 500 2; wait 1; state" | tr '|' '\n' | grep '^sel_at\|^\* ' | cut -d' ' -f1-3 | tr '\n' '|') || true
     check "panes: two fingers move the map they are on, and no other, and that is worked on then (got: $out)" \
         'echo "$out" | grep -q "^\(sel_at [0-9 ]*\)|\* shop 653|\1|sel_at [0-9 ]*|$" && ! echo "$out" | grep -q "^\(sel_at [0-9 ]*\)|\* shop 653|\1|\1|$"'
+    # links between two maps side by side. Both are made up, and what they name is of a kind lopan has never heard of
+    tree='example.org/tree'
+    { printf 'n|.||dir||0|0|oak\nn|leaf|.|file||1|2|leaf\nn|other|.|file||1|2|other\nn|bare|.|file||1|2|bare\n'
+      printf 'of|leaf|%s|oak|1\nof|leaf|%s|oak|7\nof|other|%s|oak|2\n' $tree $tree $tree; } | map "$t/oak.map"
+    { printf 'n|.||dir||0|0|elm\nn|x|.|file||1|2|x\nn|y|.|file||1|2|y\nn|z|.|file||1|2|z\n'
+      printf 'of|x|%s|oak|1\nof|y|%s|oak|3\nof|y|%s|oak|1\nof|z|%s|oak|7\nnothing|it was felled|%s|oak|2\n' $tree $tree $tree $tree $tree; } | map "$t/elm.map"
+    elm() { printf -- 'tab --with=%s\t%s\tflags=%s; turns 1' "$made" "$t/elm.map" "${1:-where}"; } # its tab
+    linked() { # COMMANDS [FLAGS OF THE FIRST]: a window with the first of them
+        : > "$t/oak.map.asked"; : > "$t/elm.map.asked"
+        TEST_SOURCE_LATE='' beside "$t/oak.map" "size 1300 760; turns 0.5; $1" "flags=${2:-is}" || true
+    }
+    asked() { grep -c "^$2" "$t/$1.map.asked"; }
+    out=$(linked "$(elm); tab 1; beside 2; goto leaf; turns 2; linked; goto other; turns 2; linked; goto bare; turns 2; linked; key escape; turns 1; linked")
+    check "links: what is chosen is lit on the map beside it, by the first place known there; or why not (got: $out)" \
+        '[ "$out" = "1.00 x|1.00 y through|note it was felled|note it stands for nothing outside this map|-|" ]'
+    check "links: ... each is asked about once ($(asked oak is) is, $(asked elm where) where)" '[ "$(asked oak is) $(asked elm where)" = "3 2" ]'
+    check "links: ... and lopan has no word for what it is" '! grep -rq "example\.org" "$here/../src" && ! grep -aq "example\.org" "$app_itself"'
+    out=$(linked "$(elm); tab 1; goto leaf; turns 1; tab 2; turns 0.5; linked; tab 1; beside 2; turns 0.05; goto other; turns 0.05; goto leaf; turns 0.05; goto other; turns 0.05; goto bare; turns 2; linked")
+    check "links: a map behind asks nothing, nor does what is gone past quickly (got: $out, $(asked oak is) is, $(asked elm where) where)" \
+        '[ "$out" = "-|note it stands for nothing outside this map|" ] && [ "$(asked oak is) $(asked elm where)" = "1 0" ]'
+    out=$(linked "$(elm); tab 1; beside 2; sh echo where silent > $t/elm.map.answer; goto leaf; turns 0.8; goto bare; turns 4; linked")
+    check "links: ... and how an older question ends changes nothing about the newer one (got: $out, $(asked elm where) where)" \
+        '[ "$out" = "note it stands for nothing outside this map|" ] && [ "$(asked elm where)" = 1 ]'
+    rm -f "$t/elm.map.answer"
+    out=$(linked "$(elm); tab 1; beside 2; set links off; goto leaf; turns 2; linked; set links; turns 0.1; goto leaf; turns 2; linked")
+    check "links: switched off, nothing is asked (got: $out, $(asked oak is) is)" '[ "$out" = "-|1.00 x|1.00 y through|" ] && [ "$(asked oak is)" = 1 ]'
+    out=$(linked "$(elm "is"); tab 1; beside 2; goto leaf; turns 2; linked")
+    check "links: a source that doesn't say it can is never asked (got: $out, $(asked elm where) where)" '[ "$out" = "-|" ] && [ "$(asked oak is) $(asked elm where)" = "0 0" ]'
+    # no answer: the map is not held up, and after three it is let be
+    out=$(linked "$(elm); tab 1; beside 2; sh echo where silent > $t/elm.map.answer; goto leaf; turns 0.5; goto other; print; turns 4; linked; tab 2; goto x; print")
+    check "links: a source that doesn't answer holds nothing up (got: $out)" '[ "$out" = "other|-|x|" ]'
+    rm -f "$t/elm.map.answer"
+    # by the menu for a map behind, which comes in front then
+    at=$(linked "$(elm); tab 1; goto leaf; wait 1; turns 0.5; state" | tr '|' '\n' | sed -n 's/^sel_at //p')
+    out=$(linked "$(elm); tab 1; goto leaf; wait 1; turns 0.5; rclick $at; turns 0.2; menu Show in elm; turns 2; tabs; linked")
+    check "links: Show in ... brings the other map in front, with what it has (got: $out)" '[ "$out" = "oak.map	flags=is|* elm.map	flags=where|1.00 x|1.00 y through|" ]'
     # silence isn't "none": the card of what nothing leads to says so in words, and the search says what it didn't
     # look in. On code, names were matched ("none found"); on another program's map no line was sent, no more is known
     np=$t/nonep; mkdir -p "$np"

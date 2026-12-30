@@ -530,6 +530,13 @@ Click to be asked again.	单击可重新询问。
 %.*s may not read the map on the right	%.*s 不能读取右边的地图
 %.*s may then read the map on the left. What it reads may be sent to its maker.	发送后，%.*s 可以读取左边的地图。它读取的内容可能会发送给其提供商。
 %.*s may not read the map on the left	%.*s 不能读取左边的地图
+Show in %.*s	在 %.*s 中显示
+nothing there stands for this	那里没有与此对应的内容
+Not found in %.*s: the code has changed	在 %.*s 中找不到：代码已更改
+The line has moved: it is %.*s, now at %u	该行已移动：它是 %.*s，现在位于第 %u 行
+Two folders are alike, %.*s and %.*s: which one it is can't be told	两个文件夹相似，%.*s 和 %.*s：无法判断是哪一个
+The program knows its files by other paths: nothing can be lit by them	程序以其他路径记录其文件：无法据此点亮任何内容
+what you choose is lit on the map beside it	选中的内容会在旁边的地图上亮起
 Swap the two sides	交换左右两边
 Not side by side any more	不再并排显示
 Show beside the map you see	与当前地图并排显示

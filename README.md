@@ -201,6 +201,11 @@ runs, changes come in, agents are answered. `Ctrl+Tab` goes to the next, `Ctrl+W
 Two can be seen side by side: drag a tab down over the map and let go of it on the left or the right half, or right-click it. A green line
 shows which of the two your keys go to; a click on the other changes that. The chat stands on the left one and is about the one you work on.
 
+What you choose on one of the two is lit on the other, in violet, if both know what it is: choose a function in the code, and the heap of the
+running program shows what it allocated; choose a block there, and the code shows the line it came from. What is there only by way of
+something nearer is paler. For a map behind, a box's menu has "Show in ...". The two programs don't know of each other: each says which
+file and lines its boxes stand for ([docs/remote.md](docs/remote.md)). The setting `links` turns it off.
+
 ### Projects on another machine
 
 `lopan NAME:path` opens a project that lives elsewhere: over ssh or tssh,

@@ -53,6 +53,13 @@ struct Job {
     PageAsk ask;     /* what the editor asks for (page_ask) ... */
     PageAnswer page; /* ... and its answer */
     u32 id_count;
+    /* for a link to another map (app_links.c) */
+    u64 link_turn;
+    u32 link_late, link_count;
+    Address *link_at;
+    LinkIs link_is;
+    LinkWhere link_where;
+    LinkPaths link_paths;
     FindAnswer found; /* what the source has (find_ask) */
     MapAsk map_ask;   /* an agent's question (ask_start) */
     Seen *seen;       /* what who asks has seen of the map */
@@ -572,6 +579,8 @@ internal void open_done(MapTab *tab, Job *j) {
     tab->looked_at = OS_NowMs();
     tab->look_cost = REFRESH_MS / 10;
     tab->sel_told = 0;
+    tab->link_late = 0;
+    tab->files_of = 0;
     if (j->cut_anew)
         cut_done(tab, j, b_true);
 }

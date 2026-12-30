@@ -650,6 +650,7 @@ typedef struct {
     Color out, in, sel, panel, panel_line, link, glow, hover, removed,
         added;                  /* lines taken out, and new, since the last commit */
     Color turn;                 /* the arrows from the end of a column of code to the top of the next */
+    Color linked;               /* what a choice on another map lights here */
     Color heat, mark, kinds[8]; /* what layers paint with */
     Color table_row;            /* the paler ground of every other row of a table */
     Color tint[2]
@@ -1124,7 +1125,19 @@ struct View {
     /* what was selected before the grain changed, and where it is now (view_lit.c) */
     u8 chosen[1024];
     u32 chosen_len; /* 0: none */
-    Lit *lit;       /* in ix_arena */
+    /* what another map lights here (view_linked.c), and what it says of that; and the maps there are */
+    Arena *linked_arena;
+    ViewLinked *linked;
+    u32 linked_count;
+    u8 linked_note[240];
+    u32 linked_note_len;
+    struct {
+        MapNo no;
+        u8 name[48];
+        u32 name_len;
+    } others[VIEW_MAPS_MOST];
+    u32 other_count;
+    Lit *lit; /* in ix_arena */
     u32 lit_count;
     u8 shown[KB(4)]; /* what somebody lit up together: their ids, a line each (view_lit.c) */
     u32 shown_len;
@@ -1189,10 +1202,12 @@ struct View {
         u32 label_len;
         u8 act;
         b32 rule;
+        MapNo other; /* Act_ShowIn */
         u8 what[24]; /* Act_CopyWhat: what of the node, as the source names it (copy:WHAT) */
         u32 what_len;
     } menu[24];
     u32 menu_count;
+    MapNo menu_other; /* the row picked was about that map */
     NodeRef menu_node;
     f32 menu_x, menu_y;
     b32 menu_open;
@@ -1629,6 +1644,7 @@ internal Palette palette(b32 dark) {
         p.panel_line = Rgb(0x8aa497);
         p.link = Rgb(0x1a56a8);
         p.turn = Rgb(0x0f5c46);
+        p.linked = Rgb(0x7a2fa8);
         p.glow = Rgb(0xd97706);
         p.hover = Rgba(0x000000, 0.07f);
         p.removed = Rgb(0xc62828);
@@ -1680,6 +1696,7 @@ internal Palette palette(b32 dark) {
         p.panel_line = Rgb(0x34493f);
         p.link = Rgb(0x8cc4ff);
         p.turn = Rgb(0x6fc7a6);
+        p.linked = Rgb(0xc99bf2);
         p.glow = Rgb(0xffb020);
         p.hover = Rgba(0xffffff, 0.08f);
         p.removed = Rgb(0xff6b6b);
@@ -2594,8 +2611,8 @@ void View_Release(View *v) {
     Caret *carets[] = { &v->list_caret, &v->query_caret, &e->cell.caret, &e->find.caret };
     for (u32 i = 0; i < ArrayCount(carets); i++)
         box_free(carets[i]);
-    Arena *own[] = { e->text.arena, e->panel.text.arena, e->find.arena, e->sent_arena,
-                     v->find_arena, v->stats_arena,      v->cmd_arena };
+    Arena *own[] = { v->linked_arena, e->text.arena, e->panel.text.arena, e->find.arena,
+                     e->sent_arena,   v->find_arena, v->stats_arena,      v->cmd_arena };
     for (u32 i = 0; i < ArrayCount(own); i++)
         if (own[i])
             ArenaRelease(own[i]);
@@ -3789,6 +3806,7 @@ internal void show_all(View *v) {
 #include "view_all.c"
 
 #include "view_lit.c"
+#include "view_linked.c"
 
 #include "view_panels.c"
 

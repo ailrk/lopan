@@ -76,6 +76,7 @@ typedef enum {
     VCmd_Write, /* `text` to the agent's session with the mailbox `path`, about the place `key`, by `number`; line 1: not to
                  * be held till the session rests; 2: taken back, if it is still held */
     VCmd_Connect, /* the user wants their Claude Code connected: `lopan-agent setup claude` */
+    VCmd_ShowIn,  /* the box `path` is to be shown on the map `number`: what stands for it there */
     VCmd_ShowMap, /* the map `number` is to come in front: something was clicked that is on it */
     VCmd_NoRead, /* the user said No to the session `number` (its id, hashed), or took the leave out: what was written to it
                   * before gives none any more. 0: to all */
@@ -382,6 +383,21 @@ void View_SetGrains(View *v, String8 words);
 void View_SetGrainsMissing(View *v, String8 lines);
 String8 View_GrainsMissing(View *v, Arena *arena); /* those the picker has, as they came */
 /* what was selected before the grain changed, by its id: where it is now is lit until something is selected (view_lit.c) */
+/* what another map lights on this one (view_linked.c) */
+typedef struct {
+    String8 id;
+    f32 share;
+    b32 through; /* only by way of something nearer */
+} ViewLinked;
+/* Lit in place of what was; the map moves only if none of it is in sight, or `go`. note: a line at its foot */
+void View_SetLinked(View *v, ViewLinked const *hits, u32 count, String8 note, b32 go);
+String8 View_Linked(View *v, Arena *arena); /* for a script */
+typedef struct {
+    MapNo no;
+    String8 name;
+} ViewOther;
+/* the other maps that may have what this one shows: a row for each in a box's menu (VCmd_ShowIn) */
+void View_SetOtherMaps(View *v, ViewOther const *all, u32 count);
 void View_SetChosen(View *v, String8 id);
 String8 View_Chosen(View *v);            /* empty: none, or let go */
 String8 View_Lit(View *v, Arena *arena); /* the nodes lit, a line each: SHARE ID */

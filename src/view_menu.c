@@ -14,6 +14,7 @@ enum {
     Act_CopyCode,
     Act_CopyName,
     Act_CopyWhat,
+    Act_ShowIn,
     Act_Edit,
     Act_GoTo,
     Act_GoOut,
@@ -110,6 +111,16 @@ internal b32 menu_add_copies(View *v, u32 at) {
     return name;
 }
 
+/* a row for each that may have what this box stands for */
+internal void menu_add_others(View *v) {
+    for (u32 k = 0; k < v->other_count && k < 6; k++) {
+        menu_add(v, Act_ShowIn, "Show in %.*s", (int)v->others[k].name_len, (char *)v->others[k].name);
+        v->menu[v->menu_count - 1].other = v->others[k].no;
+    }
+    if (v->other_count)
+        menu_rule(v);
+}
+
 /* What is offered goes by what is under the pointer: a line of the
  * selection, a place (with what the layers that are on say of it, to
  * read), or the map itself. */
@@ -153,6 +164,7 @@ internal void menu_open_at(View *v, f32 x, f32 y) {
             menu_add(v, Act_Way, "Path from the selection to here");
         menu_add(v, Act_Reach, "Everything it reaches, and what reaches it");
         menu_rule(v);
+        menu_add_others(v);
         if (of_files(v))
             menu_add(v, Act_CopyPos, in_file && v->file_of[at] != at ? "Copy location  (file:line)" : "Copy path");
         if (!menu_add_copies(v, at) && n->name.size)
@@ -269,6 +281,9 @@ internal void way_to(View *v, u32 at) {
 internal b32 menu_do_node(View *v, u32 act, String8 what, u32 at) {
     u8 buf[1200];
     switch (act) {
+    case Act_ShowIn:
+        command(v, VCmd_ShowIn, N(v, at)->id, 0, Str8(0, 0))->number = v->menu_other;
+        break;
     case Act_CopyWhat: {
         char key[40];
         int n = snprintf(key, sizeof(key), "copy:%.*s", Str8Expand(what));
@@ -410,6 +425,7 @@ internal void menu_do(View *v, u32 k) {
     if (k >= v->menu_count)
         return;
     u32 act = v->menu[k].act;
+    v->menu_other = v->menu[k].other;
     String8 what = Str8(v->menu[k].what, act == Act_CopyWhat ? v->menu[k].what_len : 0);
     if (act == Act_GoOutMore) {
         menu_path(v, v->menu[k].what_len, v->menu_x, v->menu_y);
@@ -676,6 +692,7 @@ internal void draw_all(View *v) {
     if (v->sel.at != NONE)
         draw_focus(v);
     draw_lit(v);
+    draw_linked(v);
     draw_trail(v);
     if (v->pin_count)
         draw_pins(v);
@@ -707,6 +724,7 @@ internal void draw_all(View *v) {
     draw_panels_button(v);
     draw_tilt_button(v);
     draw_editor(v); /* over the map and its panels, wherever it was dragged */
+    draw_linked_note(v);
     draw_toast(v);
     draw_notes(v);
     draw_ref_card(v);

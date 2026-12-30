@@ -14,6 +14,7 @@
  */
 
 #include "lopan.h"
+#include "lopan_links.h"
 #include "view.h"
 #include "gfx_sdl.h"
 
@@ -95,6 +96,9 @@ typedef struct {
     String8 place; /* the project shown, as it was asked for (opened_as: as its source answered) */
     String8 grain; /* the map shown is cut at this one */
     u64 next_refresh;
+    u32 link_late;   /* so often in a row its source answered too late when it was asked for a link (LinkEnd) */
+    Index *files_of; /* its files, of that index, as a number (links_files_hash) */
+    u64 files_hash;
     /* a look for what was just selected, before the regular one (selection_look) */
     u64 regular_refresh, early_refresh; /* next_refresh without it; and what it was set to for it, 0: it was not */
     u64 looked_at, look_cost;           /* when the last look was done, and what it cost */
@@ -175,6 +179,26 @@ typedef struct {
     b32 moved;      /* and it has been moved */
 } Row;
 
+/* what is chosen on one map, and lit on another (app_links.c) */
+typedef struct {
+    u64 turn;       /* counted up with each question: the answer to an older one is for nobody */
+    MapNo from, to; /* 0: nothing is lit */
+    b32 show;       /* the user asked for it in the menu: `to` comes in front */
+    Arena *arena;   /* what was chosen stands for: */
+    Address *addresses;
+    u32 count;
+    String8 none; /* or why for nothing */
+    /* the choice on the map worked on, since when, and whether it was asked about */
+    u64 key, since;
+    b32 asked;
+    /* which folder of the one is which of the other, the one that is a map of files; and what that was worked out from */
+    b32 folder_known;
+    MapNo folder_there, folder_here;
+    u64 folder_word, folder_files;
+    Arena *folder_arena;
+    FolderFound folder;
+} Links;
+
 /* a map that is seen, and where in the window (app_panes.c) */
 typedef struct {
     MapTab *tab;
@@ -228,6 +252,7 @@ struct App {
     f32 share;       /* so much of the window the left one has */
     b32 gap_held;
     MapTab *hand; /* the map the pointer talks to */
+    Links links;
     /* touch: one finger is the mouse (SDL makes it so); two pinch and pan */
     struct {
         SDL_FingerID id;
@@ -566,7 +591,8 @@ internal void agents_step(MapTab *tab);
 internal void agents_front(MapTab *tab);
 internal f32 row_h(App *a); /* app_row.c */
 internal void draw_row(App *a);
-internal void panes_say(App *a); /* app_panes.c */
+internal void panes_say(App *a);                                                   /* app_panes.c */
+internal void links_begin(App *a, MapTab *from, MapTab *to, String8 id, b32 show); /* app_links.c */
 internal Pane *pane_of(App *a, MapTab *tab);
 internal b32 pair_of(App *a, MapTab **left, MapTab **right);
 internal void tab_close_asked(MapTab *tab);
@@ -716,6 +742,8 @@ internal void settings_apply(App *a, b32 theme_too) {
           : Str8Match(Settings_Get("minimap"), Str8Lit("off")) ? Str8Lit("off")
                                                                : Str8Lit("small"),
           TR("minimap: small, big, off"), b_false },
+        { Str8Lit("links"), Str8Match(Settings_Get("links"), Str8Lit("off")) ? Str8Lit("off") : Str8Lit("on"),
+          TR("what you choose is lit on the map beside it"), b_false },
         { Str8Lit("scale"), scale.size ? scale : Str8Lit("1"), TR("interface scale (0.5 to 4)"), b_true },
         { Str8Lit("editor"), Settings_Get("editor"), TR("editor command for e ({file}, {line})"), b_true },
         { Str8Lit("cache"), cache_dir, cache_hint, b_true },
@@ -759,6 +787,8 @@ internal void setting_change(App *a, String8 key, b32 typed, String8 text) {
             next = Str8Match(now, Str8Lit("follow")) ? "show" : Str8Match(now, Str8Lit("show")) ? "" : "follow";
         if (Str8Match(key, Str8Lit("pause")))
             next = Str8Match(now, Str8Lit("program")) ? "" : "program";
+        if (Str8Match(key, Str8Lit("links")))
+            next = Str8Match(now, Str8Lit("off")) ? "" : "off";
         if (Str8Match(key, Str8Lit("left")))
             next = Str8Match(now, Str8Lit("select")) ? "" : "select";
         if (Str8Match(key, Str8Lit("lines")))
@@ -1198,6 +1228,11 @@ internal void run_commands(MapTab *tab) {
         case VCmd_Connect:
             connect_begin(tab);
             break;
+        case VCmd_ShowIn: {
+            MapTab *other = tab_of(tab->app, (MapNo)c.number);
+            if (other)
+                links_begin(tab->app, tab, other, c.path, b_true);
+        } break;
         case VCmd_ShowMap: {
             MapTab *other = tab_of(tab->app, (MapNo)c.number);
             if (other)
@@ -1413,6 +1448,7 @@ internal void show_cursor(App *a) {
 }
 
 #include "app_row.c"
+#include "app_links.c"
 
 internal void draw(App *a) {
     GfxSdl_Begin(a->gfx, map_background(a->tab));
@@ -1958,6 +1994,9 @@ internal b32 wait_event(App *a, SDL_Event *e) {
     }
     if (change >= 0 && change * 1000 < wait)
         wait = (i64)(change * 1000) + 1;
+    i64 link = links_step(a);
+    if (link >= 0)
+        wait = Min(wait, link + 1);
     i64 press = a->hand->proj ? long_press(a) : -1;
     if (press >= 0 && press < wait)
         wait = press + 1;
@@ -1994,6 +2033,8 @@ internal void app_work(App *a) {
     for (u32 i = 0; i < count; i++)
         if (tabs[i]->no && !tabs[i]->closing)
             tab_work(tabs[i]);
+    links_step(a);
+    links_others(a);
 }
 
 /* an input method (Chinese, Japanese) opens at the cursor of what is typed into */
