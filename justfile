@@ -160,6 +160,7 @@ test: types unit debug
     sh tests/golden.sh dist/lopan
     just editor-opens
     just waits
+    just gfx-pane
 
 # lopan by itself, with no lopan-code beside it: what needs none holds all the same (tests/without-code.txt)
 test-alone:
@@ -177,6 +178,11 @@ waits: viewer
 agent-way flags="-O1 -g": viewer
     {{cc}} {{warn}} {{flags}} -DWAY_ANSWER_MS=2000 -DWAY_NEWS_MS=700 {{core}} tests/agent-way.c {{libs}} -o dist/agent-way{{exe}}
     python3 -I tests/agent-way.py dist/agent-way{{exe}}
+
+# drawn into a part of the window, as two maps side by side are: tests/gfx-pane.c
+gfx-pane: viewer
+    {{cc}} {{warn}} -g -O1 -fsanitize=address,undefined -fno-omit-frame-pointer {{core}} src/gfx.c src/gfx_sdl.c tests/gfx-pane.c $({{pkgconf}} --cflags --libs sdl3) {{libs}} -o dist/gfx-pane{{exe}}
+    ./dist/gfx-pane{{exe}} "$(fc-match -f '%{file}' sans-serif 2>/dev/null)"
 
 # an agent asks for a map that a window shows, is allowed it and reads: tests/ask-map.sh, on what is built
 ask-map:

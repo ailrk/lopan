@@ -487,12 +487,28 @@ Gfx *GfxSdl_Make(SDL_Renderer *renderer, String8 const *font_paths) {
     return &s->gfx;
 }
 
-void GfxSdl_Begin(Gfx *g, Color clear) {
+void GfxSdl_Pane(Gfx *g, int x, int y, int w, int h) {
+    GfxSdl *s = g->ctx;
+    flush(s); /* what waits belongs where it was drawn */
+    SDL_Rect pane = { x, y, w, h };
+    SDL_SetRenderViewport(s->renderer, &pane);
+    g->w = (f32)w;
+    g->h = (f32)h;
+}
+
+void GfxSdl_WholeWindow(Gfx *g) {
     GfxSdl *s = g->ctx;
     int w = 0, h = 0;
+    flush(s);
+    SDL_SetRenderViewport(s->renderer, 0);
     SDL_GetCurrentRenderOutputSize(s->renderer, &w, &h);
     g->w = (f32)w;
     g->h = (f32)h;
+}
+
+void GfxSdl_Begin(Gfx *g, Color clear) {
+    GfxSdl *s = g->ctx;
+    GfxSdl_WholeWindow(g);
     SDL_SetRenderClipRect(s->renderer, 0);
     SDL_SetRenderDrawColor(s->renderer, clear.r, clear.g, clear.b, 255);
     SDL_RenderClear(s->renderer);
