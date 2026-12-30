@@ -109,7 +109,7 @@ typedef struct {
     String8 layer_awaited; /* the one of these that is shown when it comes; empty: none */
     String8 undo[64], redo[64];
     u32 undo_count, redo_count;
-    char *pending_dir; /* picked in the folder dialog, to open on the main thread */
+    char *pending_dir; /* picked in the folder dialog, to open on the main thread; 0: there was no dialog */
     SDL_AtomicInt has_pending;
     /* start screen */
     f32 mx, my;
@@ -995,16 +995,36 @@ internal void spawn_editor(App *a, String8 tmpl, String8 full, u32 line) {
         View_Toast(a->view, TR("could not start the editor (set LOPAN_EDITOR)"), app_now(a));
 }
 
+/* the folder dialog has ended, on whatever thread. No list: it could not be shown; an empty one: the user left it */
 internal void SDLCALL folder_picked(void *userdata, const char *const *list, int filter) {
     App *a = userdata;
     Unused(filter);
-    if (!list || !list[0])
+    if (list && !list[0])
         return;
-    a->pending_dir = SDL_strdup(list[0]);
+    a->pending_dir = list ? SDL_strdup(list[0]) : 0;
     SDL_SetAtomicInt(&a->has_pending, 1);
     SDL_Event wake = { 0 };
     wake.type = SDL_EVENT_USER;
     SDL_PushEvent(&wake);
+}
+
+internal void folder_take(App *a) {
+    if (!SDL_GetAtomicInt(&a->has_pending) || a->job)
+        return;
+    SDL_SetAtomicInt(&a->has_pending, 0);
+#if defined(_WIN32) || defined(__APPLE__)
+    String8 none = TR("The folder dialog did not open. `lopan DIR` in a terminal opens a folder.");
+#else
+    String8 none =
+        TR("No folder dialog here: it needs xdg-desktop-portal or zenity. `lopan DIR` in a terminal opens a folder.");
+#endif
+    if (a->pending_dir)
+        open_project(a, Str8C(a->pending_dir));
+    else
+        open_refused(a, Str8(0, 0), none);
+    SDL_free(a->pending_dir);
+    a->pending_dir = 0;
+    a->dirty = b_true;
 }
 
 /* a file of the project's own data (pins, searches), written; with no text, removed when `empty_removes` */
@@ -1422,14 +1442,16 @@ internal void draw_refused(App *a, f32 x, f32 y) {
         rest = Str8Skip(rest, end + (dropped ? 1 : 0));
     }
 
-    f32 h = (count + 1) * lh + 16 * ui;
+    u32 above = a->refused_place_len ? 1 : 0; /* (it may be about no place) */
+    f32 h = (count + above) * lh + 16 * ui;
     y = Max(0, Min(y, g->h - h - 8 * ui));
     a->refused_y = y;
     g->rect(g->ctx, x - 10 * ui, y, room + 20 * ui, h, a->dark ? Rgb(0x0d1512) : Rgb(0xdce7e0));
     g->rect(g->ctx, x - 10 * ui, y + 4 * ui, 3 * ui, h - 8 * ui, ink);
-    recent_row(a, Str8(a->refused_place, a->refused_place_len), x, y + lh, room, ink, dim);
+    if (above)
+        recent_row(a, Str8(a->refused_place, a->refused_place_len), x, y + lh, room, ink, dim);
     for (u32 i = 0; i < count; i++)
-        g->text(g->ctx, Font_Sans, fs, x, y + (i + 2) * lh, lines[i], ink, 0);
+        g->text(g->ctx, Font_Sans, fs, x, y + (i + 1 + above) * lh, lines[i], ink, 0);
 }
 
 internal void draw_start(App *a) {
@@ -1952,12 +1974,7 @@ internal void app_work(App *a) {
     if (a->proj)
         long_press(a);
     job_poll(a);
-    if (SDL_GetAtomicInt(&a->has_pending) && !a->job) {
-        SDL_SetAtomicInt(&a->has_pending, 0);
-        open_project(a, Str8C(a->pending_dir));
-        SDL_free(a->pending_dir);
-        a->dirty = b_true;
-    }
+    folder_take(a);
     if (!a->proj)
         return;
     View_FindTick(a->view, app_now(a));

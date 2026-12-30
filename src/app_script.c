@@ -413,6 +413,16 @@ internal b32 sc_agent_here(ScriptArgs *s) {
     return b_true;
 }
 
+/* picked [DIR]: as if the folder dialog had ended with that; none: it could not be shown; `-`: the user left it */
+internal b32 sc_picked(ScriptArgs *s) {
+    char dir[1024] = { 0 };
+    char const *list[] = { dir, 0 }, *left[] = { 0 };
+    MemCopy(dir, s->rest.str, Min(s->rest.size, sizeof(dir) - 1));
+    folder_picked(s->a, !s->rest.size ? 0 : Str8Match(s->rest, Str8Lit("-")) ? left : list, 0);
+    folder_take(s->a);
+    return b_true;
+}
+
 internal b32 sc_desk(ScriptArgs *s) {
     App *a = s->a;
     if (!a->desk.arena)
@@ -513,6 +523,7 @@ enum {
  *   older          this machine's sessions of a lopan before 0.11 are in the list, too, from the next `refresh` on
  *   copied         what was last copied            time           how long a frame takes (stderr)
  *   shot FILE      a picture (.png or .bmp)        close / open DIR   the project
+ *   picked [DIR]   as if the folder dialog had ended with that; none: it could not be shown; -: the user left it
  */
 internal struct {
     char const *word;
@@ -571,6 +582,7 @@ internal struct {
     { "shot", sc_shot, Sc_NoProject },
     { "close", sc_close, 0 },
     { "open", sc_open, Sc_NoProject },
+    { "picked", sc_picked, Sc_NoProject },
     { "worker", sc_worker, Sc_NoProject },
 };
 

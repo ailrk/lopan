@@ -550,3 +550,5 @@ It can show nothing on the map until it is started again: /exit, then `claude --
 Another server called lopan was there, and was left: it may show nothing on the map.	Ya había otro servidor llamado lopan y se dejó: quizá no muestre nada en el mapa.
 Agents on another machine: not yet	Agentes en otro equipo: todavía no
 This window sees only the agents on this computer.	Esta ventana solo ve los agentes de este equipo.
+No folder dialog here: it needs xdg-desktop-portal or zenity. `lopan DIR` in a terminal opens a folder.	Aquí no hay diálogo de carpetas: necesita xdg-desktop-portal o zenity. `lopan CARPETA` en una terminal abre una carpeta.
+The folder dialog did not open. `lopan DIR` in a terminal opens a folder.	El diálogo de carpetas no se abrió. `lopan CARPETA` en una terminal abre una carpeta.

@@ -550,3 +550,5 @@ It can show nothing on the map until it is started again: /exit, then `claude --
 Another server called lopan was there, and was left: it may show nothing on the map.	Un autre serveur nommé lopan était déjà là et a été laissé : il peut ne rien montrer sur la carte.
 Agents on another machine: not yet	Agents sur une autre machine : pas encore
 This window sees only the agents on this computer.	Cette fenêtre ne voit que les agents de cet ordinateur.
+No folder dialog here: it needs xdg-desktop-portal or zenity. `lopan DIR` in a terminal opens a folder.	Pas de sélecteur de dossier ici : il faut xdg-desktop-portal ou zenity. `lopan DOSSIER` dans un terminal ouvre un dossier.
+The folder dialog did not open. `lopan DIR` in a terminal opens a folder.	Le sélecteur de dossier ne s'est pas ouvert. `lopan DOSSIER` dans un terminal ouvre un dossier.

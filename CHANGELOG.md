@@ -141,6 +141,7 @@ For programs that draw their own map, all of it optional: `MISSING` in the answe
 - A prompt that Claude Code sends itself, as when a job in the background has ended, no longer stands as `you` in the timeline.
 - The line with an agent's steps is cut at its end, no longer in the middle of its first word.
 - `lopan tell` says so when the place is not a directory; the message went nowhere.
+- Ctrl+O on a desktop that has no dialog for folders says so, and what is missing. Nothing happened.
 
 ## 0.10.1
 

@@ -550,3 +550,5 @@ It can show nothing on the map until it is started again: /exit, then `claude --
 Another server called lopan was there, and was left: it may show nothing on the map.	已经有另一个名为 lopan 的服务器，已保留原样：它可能不会在地图上显示任何内容。
 Agents on another machine: not yet	另一台机器上的智能体：暂不支持
 This window sees only the agents on this computer.	这个窗口只能看到这台电脑上的智能体。
+No folder dialog here: it needs xdg-desktop-portal or zenity. `lopan DIR` in a terminal opens a folder.	这里无法显示文件夹对话框：需要 xdg-desktop-portal 或 zenity。在终端里运行 `lopan DIR` 可以打开文件夹。
+The folder dialog did not open. `lopan DIR` in a terminal opens a folder.	文件夹对话框没有打开。在终端里运行 `lopan DIR` 可以打开文件夹。
