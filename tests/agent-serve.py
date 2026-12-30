@@ -237,10 +237,14 @@ check("much of it comes in parts, in its order, none twice", said == list("01234
 tell("say", "after")
 at = w.at
 check("and the next goes on from there", [l[-1] for l in lines(w.news(), "msg")] == ["after"])
+tell("say", "once")
+w.put("news", w.at, 0, "")
+w.put("news", w.at, 0, "now")  # (asked before the first was answered, so from the same place)
+check("two questions at once: what is said comes with one of them", [l[-1] for l in lines(w.took(w.get()) + w.took(w.get()), "msg")] == ["once"])
 v = Serve()
 v.open(code)
 v.at = at
-check("after a lost line FROM says where to go on", [l[-1] for l in lines(v.news(), "msg")] == ["after"])
+check("after a lost line FROM says where to go on", [l[-1] for l in lines(v.news(), "msg")] == ["after", "once"])
 for k in range(30):
     subprocess.run([lopan, "tell", code, "y" * 60000], env=env, stdout=subprocess.DEVNULL)
 v.at = at

@@ -32,6 +32,7 @@ typedef struct {
     u64 next_sessions, next_tidy;
     OS_Stat inbox_was;
     u64 inbox_end; /* all of it was read, up to here */
+    u64 given;     /* and the window was given it up to here */
     u8 readers[SERVE_READERS][12];
     u32 reader_count;
     struct {
@@ -318,7 +319,8 @@ internal b32 news_look(Serve *s, Arena *arena, u64 *from, Out *o) {
 
 /* held until there is something, the time is up, or another question comes */
 internal void serve_news(Serve *s, Wire *w, Arena *arena, String8 *f) {
-    u64 from = Str8ToU64(f[0], 10), until = OS_NowMs() + Min(Str8ToU64(f[1], 10), (u64)NEWS_MS);
+    /* (a question that was asked before the last one's answer came begins where that one did: not said twice) */
+    u64 from = Max(Str8ToU64(f[0], 10), s->given), until = OS_NowMs() + Min(Str8ToU64(f[1], 10), (u64)NEWS_MS);
     b32 older = Str8FindSubstr(f[2], Str8Lit("older")) != STR8_NOT_FOUND;
     b32 at_once = Str8FindSubstr(f[2], Str8Lit("now")) != STR8_NOT_FOUND;
     if (older != s->older || at_once)
@@ -336,6 +338,7 @@ internal void serve_news(Serve *s, Wire *w, Arena *arena, String8 *f) {
             break;
         ArenaPopTo(arena, mark);
     }
+    s->given = from;
     Wire_Write(OS_STDOUT, Str8Lit("ok"),
                Str8F(arena, "%llu\n%.*s", (unsigned long long)from, Str8Expand(OutString(&o))));
     ArenaRelease(o.arena);
