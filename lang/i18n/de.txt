@@ -489,6 +489,9 @@ No agent's session runs that lopan knows of	Lopan kennt keine laufende Agentensi
 Sessions in other folders	Sitzungen in anderen Ordnern
 Claude Code needs `lopan-agent setup claude`, once.	Claude Code braucht einmal `lopan-agent setup claude`.
 A session that was open before that, or before lopan was updated: start it again.	Eine Sitzung, die davor oder vor einem Update von lopan offen war: neu starten.
+connect it with `lopan-agent setup claude`	mit `lopan-agent setup claude` verbinden
+Started with an older lopan: start them again	Mit einem älteren lopan gestartet: neu starten
+Is one missing?	Fehlt eine?
 %u more run, too many for this list	%u weitere laufen, zu viele für diese Liste
 showing %u places	zeigt %u Stellen
 showing %u of %u places	zeigt %u von %u Stellen

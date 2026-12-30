@@ -939,6 +939,8 @@ KINDS
         # what is written to one of two sessions reaches it alone, when it rests, and its answer comes back
         said=$(python3 -I "$here/agent-chat.py" "$agent" "$lopan" 2>&1) && rc=0 || rc=$?
         check "agent: a message to one of two open sessions, there and back ($(echo "$said" | grep -v '^ok'))" '[ "$rc" = 0 ]'
+        said=$(python3 -I "$here/agent-wait.py" "$agent" "$lopan" "$app" 2>&1) && rc=0 || rc=$?
+        check "agent: a message to Claude Code by the hook that waits, with a stand-in for it ($(echo "$said" | grep -v '^ok'))" '[ "$rc" = 0 ]'
         if command -v node > /dev/null 2>&1; then
             said=$(python3 -I "$here/agent-copilot.py" "$agent" "$lopan" 2>&1) && rc=0 || rc=$?
             check "agent: a message to Copilot by its extension, with a stand-in for it ($(echo "$said" | grep -v '^ok'))" '[ "$rc" = 0 ]'
@@ -952,6 +954,24 @@ KINDS
         HOME="$fh" LOPAN_AGENT_CLAUDE="$t/fake-claude" COPILOT_HOME= CLAUDE_CONFIG_DIR= "$agent" setup claude >/dev/null
         HOME="$fh" LOPAN_AGENT_CLAUDE="$t/fake-claude" COPILOT_HOME= CLAUDE_CONFIG_DIR= "$agent" setup claude >/dev/null
         check "agent: setup adds its hooks once, keeping yours" '[ "$(grep -c "lopan-agent hook" "$fh/.claude/settings.json")" = 5 ] && grep -q "\"mine\"" "$fh/.claude/settings.json" && grep -q "\"theme\": \"dark\"" "$fh/.claude/settings.json"'
+        # the hook that waits for messages: only for a Claude Code that knows such hooks, any other would stand still for it
+        waits_of() { grep -c "lopan-agent wait --from claude" "$1/.claude/settings.json"; }
+        check "agent: a claude that doesn't say its version gets no hook that waits" '[ "$(waits_of "$fh")" = 0 ]'
+        fv="$t/agent-waits"; mkdir -p "$fv/.claude"
+        for v in "2.1.286 (Claude Code)" "1.0.999 (Claude Code)" "2.1.287 (Claude Code)"; do
+            printf '#!/bin/sh\n[ "$1" != --version ] || echo "%s"\n' "$v" > "$t/claude-$$"; chmod +x "$t/claude-$$"
+            HOME="$fv" LOPAN_AGENT_CLAUDE="$t/claude-$$" COPILOT_HOME= CLAUDE_CONFIG_DIR= "$agent" setup claude > "$t/setup-said"
+            echo "$(waits_of "$fv") $(grep -c "not set up: writing" "$t/setup-said")"
+        done > "$t/waits"
+        check "agent: nor one of before 2.1.287, and that is said (got: $(tr "\n" "," < "$t/waits"))" '[ "$(tr "\n" "," < "$t/waits")" = "0 1,0 1,4 0," ]'
+        HOME="$fv" LOPAN_AGENT_CLAUDE="$t/claude-$$" COPILOT_HOME= CLAUDE_CONFIG_DIR= "$agent" setup claude > "$t/setup-said"
+        check "agent: once, in the background, and with a change of the settings, too" '[ "$(waits_of "$fv")" = 4 ] && [ "$(grep -c "lopan-agent hook" "$fv/.claude/settings.json")" = 5 ] && [ "$(grep -c "\"asyncRewake\": true" "$fv/.claude/settings.json")" = 4 ] && grep -q ConfigChange "$fv/.claude/settings.json" && grep -q "already" "$t/setup-said"'
+        # begun with the prompt, the hook lives as long as the turn: one that ends at once Claude Code stops hearing after eight
+        python3 -c 'import json, sys
+print(*[e for e, l in json.load(open(sys.argv[1]))["hooks"].items() if any(h["command"].endswith(" wait --from claude") and h["timeout"] > 86400 for g in l for h in g["hooks"])])' "$fv/.claude/settings.json" > "$t/waits"
+        check "agent: a hook waits from the start, from each prompt, from the end of a turn and from a change (got: $(cat "$t/waits"))" '[ "$(cat "$t/waits")" = "SessionStart UserPromptSubmit Stop ConfigChange" ]'
+        HOME="$fv" LOPAN_AGENT_CLAUDE="$t/claude-$$" COPILOT_HOME= CLAUDE_CONFIG_DIR= "$agent" remove claude > /dev/null
+        check "agent: remove takes those back, too" '! grep -q lopan "$fv/.claude/settings.json"'
         # what lopan 0.10 set up came after some tools alone: setup, run again, widens it
         fn="$t/agent-narrow"; mkdir -p "$fn/.claude"
         echo "{\"hooks\":{\"PostToolUse\":[{\"matcher\":\"Read|Grep|Glob|Bash|Task|Agent|WebFetch|WebSearch\",\"hooks\":[{\"type\":\"command\",\"command\":\"$agent hook --from claude\"}]},{\"matcher\":\"Read\",\"hooks\":[{\"type\":\"command\",\"command\":\"mine\"}]}]}}" > "$fn/.claude/settings.json"

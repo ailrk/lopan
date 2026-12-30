@@ -775,6 +775,7 @@ typedef struct {
     u64 since;                      /* what it does, since when (seconds since 1970) */
     ChatDoes does;
     u32 unread; /* what it said while another was written to */
+    b32 older;  /* a lopan of before 0.11 runs in it: there is nothing to tell but its folder */
     u8 folder[200], why_not[160];
     u32 folder_len, why_len; /* where it works, as it is shown; why it can't be written to */
     b32 belongs;             /* it works on this map */

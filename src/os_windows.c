@@ -989,6 +989,19 @@ b32 OS_EndAsked(void) {
 void OS_SecondSignalEnds(void) {
 }
 
+/* (another program's arguments and folder can't be had here in a plain way) */
+i32 OS_StartedWith(u32 pid, String8 name, String8 word) {
+    (void)pid, (void)name, (void)word;
+    return -1;
+}
+
+b32 OS_RunningAs(Arena *arena, String8 name, String8 verb, OS_Program **out, u32 *count) {
+    (void)arena, (void)name, (void)verb;
+    *out = 0;
+    *count = 0;
+    return b_false;
+}
+
 u32 OS_ParentPid(void) {
     HANDLE all = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
     if (all == INVALID_HANDLE_VALUE)

@@ -568,6 +568,9 @@ static void test_sessions(Arena *arena) {
         CHECK_STR(all[1].name, "the inbox\tand more");
         CHECK_STR(all[1].root, "/some/project");
     }
+    /* who runs in a folder, or under it, for who only asks that */
+    CHECK(Agent_RunsIn(Str8Lit("/some/project")) == Agent_Connected && Agent_RunsIn(Str8Lit("/some")) == Agent_Connected);
+    CHECK(Agent_RunsIn(Str8Lit("/some/proj")) < Agent_Runs && Agent_RunsIn(Str8Lit("/some/project/src/deep")) < Agent_Runs);
     map.folders = Str8Lit("/some/project/src/deep");
     CHECK(Sessions_List(arena, &map, &all, &left_out) == 3 && all[1].belongs &&
           !all[2].belongs); /* they work around it */

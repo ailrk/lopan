@@ -314,6 +314,33 @@ touch "$t/enough"
 wait
 check "a folder the source names puts its sessions first, if it is one here (got: $got)" '[ "$got" = "newer older newer newer" ]'
 
+# Claude Code without the hook, or the flag, that hands a message on isn't offered as one to write to. And one
+# that never said that it runs, as before 0.11, is found by its program: here it says so elsewhere. (Linux: /proc)
+if [ -r /proc/self/cmdline ]; then
+    rm -rf "$t/state/lopan/sessions" "$t/enough"
+    mkdir -p "$t/state/lopan/sessions" "$t/plain" "$t/flagged" "$t/older" "$t/state2"
+    cp "$(readlink -f /proc/$$/exe)" "$t/claude"
+    started() { # FOLDER STATE [WORD]: by a program called claude, for 15 s or until $t/enough is there
+        (
+            printf '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"claude-code","version":"1"}}}\n'
+            for _ in $(seq 150); do [ -f "$t/enough" ] || sleep 0.1; done
+        ) | (cd "$t/$1" && XDG_STATE_HOME="$2" exec "$t/claude" -c '"$1" mcp; :' sh "$agent" ${3-}) > /dev/null 2>&1 &
+    }
+    started plain "$t/state"
+    started flagged "$t/state" server:lopan
+    started older "$t/state2"
+    until_there '[ "$(ls "$t/state/lopan/sessions" | grep -c "\.about$")" = 2 ]' || true
+    sleep 6 # (one that has only just begun may be about to say so)
+    "$app" "$t/shop" --with "$source" --size 1300x860 --script "older; refresh; type i; state" 2> "$t/err" > "$t/said"
+    got="$(sed -n "s|^sessions |can |p; s|^chat_pale .*/\([a-z]*\): |\1: |p" "$t/said" | grep "^can\|^plain\|^flagged\|^older" | tr "\n" ";")"
+    check "not set up Claude can't be written to, and one of an older lopan is there with its folder (got: $got)" \
+        '[ "$got" = "can 1;plain: connect it with \`lopan-agent setup claude\`;older: Started with an older lopan: start them again;" ]'
+    "$app" "$t/shop" --with "$source" --size 1300x860 --script "refresh; type i; state" 2> "$t/err" > "$t/said"
+    check "a window that a script drives doesn't look for the older by itself" '! grep -q "^chat_pale.*older" "$t/said"'
+    touch "$t/enough"
+    wait
+fi
+
 # no key says yes; and a window that a script drives has no desk by itself
 window "reader claude|0f0b||why; wait 2; key enter; key tab; key enter; type y; wait 2; state; sh ls $desks"
 check "no key says yes, and a script's window takes no questions" 'grep -q "^reader asked" "$t/said" && ! grep -q "\.lock" "$t/said"'

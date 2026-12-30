@@ -26,7 +26,7 @@ lives in `agents/` and can be left out of the build.
 | your prompts in the timeline | hooks (`lopan-agent hook`) | yes | yes (CLI) | where it has hooks |
 | every reply in the timeline | hooks | yes | no: its stop event has no text, so it narrates with `say` | where hooks include it |
 | what it reads, searches and runs, as one quiet line | hooks (after each tool) | yes | yes (CLI) | where hooks include it |
-| what you write in lopan's window reaches the session | Claude Code: MCP, as a channel (a preview), and hooks. Copilot: an extension | yes, if it is started for it | written, not tried (CLI) | with `lopan-agent mailbox` |
+| what you write in lopan's window reaches the session | Claude Code: a hook that waits. Copilot: an extension | yes, from Claude Code 2.1.287 on | written, not tried (CLI) | with `lopan-agent mailbox` |
 | asked to narrate with `say` and point with `show` | hooks (a line of context with each prompt, while lopan has the project open) | yes | no | |
 
 ## Setup
@@ -97,8 +97,9 @@ Under the search box, the log of follow mode has a line to write in. Press
 code, a running program, a cluster, a database. First come those that work in
 the folder the map is of (or one that its program names, [remote.md](remote.md)),
 then the one you last wrote to from this map, then the newest. That is only their order: lopan never chooses one for you. Those
-that can't be written to are pale, and say why. One that isn't there runs
-without lopan's MCP server, or with one of before 0.11: start it again.
+that can't be written to are pale, and say why. On Linux those that were
+started with an older lopan stand there too, with their folder: start them
+again. (On macOS and Windows lopan can't see them.)
 
 **What you ask from a map is answered there**, also if the session works in
 another folder: the prompt, what it says, and the end of its turn. What it reads
@@ -110,14 +111,25 @@ can write to one session: it gets one message at a time, and each window its
 own answers. What you write stays in that session's own record of the
 conversation, wherever it works.
 
-Claude Code calls this a channel. It is a preview, and off unless you start
-a session with it (after `lopan-agent setup claude`):
+**Claude Code** needs `lopan-agent setup claude`, once, and nothing when you
+start it. A hook of lopan's waits beside each session until you write to it;
+then it ends, and Claude Code wakes with your message. What you have half
+typed in the terminal stays. The terminal shows `Stop hook feedback` and then
+the answer, not what you asked.
 
-    claude --dangerously-load-development-channels server:lopan
-
-It asks you to confirm that each time. Without it your messages are lost on
-the way; lopan can't see why, and says after ten seconds that there is no
-sign of the session having it.
+- Sessions that are open while you run `setup` get the hook within some
+  seconds, as Claude Code reads its settings again when they change. If one
+  doesn't come up in the list, start it again. One that had no `lopan-agent`
+  before can answer you, but has no tools for the map until you do.
+- This needs Claude Code 2.1.287 or later. With an older one `setup` leaves
+  it out, and says so: update Claude Code and run `setup` again.
+- One small process waits for each session, and ends with it. After eleven
+  days without a word it ends too, until the next turn.
+- If you start Claude Code with
+  `--dangerously-load-development-channels server:lopan`, messages go that way
+  (it asks you to confirm that each time), and the hook keeps out.
+- If a message begins no turn, lopan says after ten seconds that there is no
+  sign of the session having it, and keeps it: a click brings its words back.
 
 **A message waits until the session has finished.** In our trials Claude
 almost never followed an instruction that reached it in the middle of other

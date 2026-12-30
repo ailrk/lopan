@@ -862,6 +862,113 @@ b32 OS_PidRuns(u32 pid) {
     return pid && (kill((pid_t)pid, 0) == 0 || errno != ESRCH);
 }
 
+#ifdef __linux__
+/* a file of /proc, which tells no size */
+internal String8 proc_read(Arena *arena, u32 pid, char const *what) {
+    char path[64];
+    snprintf(path, sizeof(path), "/proc/%u/%s", pid, what);
+    i32 fd = open(path, O_RDONLY | O_CLOEXEC);
+    if (fd < 0)
+        return Str8(0, 0);
+    usize cap = KB(64), size = 0;
+    u8 *buf = PushArrayNoZero(arena, u8, cap);
+    for (isize n; size < cap && ((n = read(fd, buf + size, cap - size)) > 0 || (n < 0 && errno == EINTR));)
+        size += n > 0 ? (usize)n : 0;
+    close(fd);
+    return Str8(buf, size);
+}
+
+internal String8 proc_link(Arena *arena, u32 pid, char const *what) {
+    char path[64], to[PATH_MAX];
+    snprintf(path, sizeof(path), "/proc/%u/%s", pid, what);
+    isize n = readlink(path, to, sizeof(to));
+    return n > 0 && n < (isize)sizeof(to) ? Str8Copy(arena, Str8((u8 *)to, (usize)n)) : Str8(0, 0);
+}
+
+i32 OS_StartedWith(u32 pid, String8 name, String8 word) {
+    ArenaTemp t = ScratchGet(0, 0);
+    /* (a script's program is node, which may write over its arguments: only one of its own can be believed) */
+    String8 file = proc_link(t.arena, pid, "exe"), args = proc_read(t.arena, pid, "cmdline"), base = file;
+    for (usize i = 0; i < file.size; i++)
+        if (file.str[i] == '/')
+            base = Str8Skip(file, i + 1);
+    i32 has = !args.size || Str8FindSubstr(file, name) == STR8_NOT_FOUND || Str8HasPrefix(base, Str8Lit("node")) ||
+                      Str8HasPrefix(base, Str8Lit("bun"))
+                  ? -1
+                  : 0;
+    while (has == 0 && args.size)
+        has = Str8Match(Str8Eat(&args, 0), word);
+    ScratchRelease(t);
+    return has;
+}
+
+b32 OS_RunningAs(Arena *arena, String8 name, String8 verb, OS_Program **out, u32 *count) {
+    *out = 0;
+    *count = 0;
+    DIR *all = opendir("/proc");
+    if (!all)
+        return b_false;
+    ArenaTemp t = ScratchGet(&arena, 1);
+    u64 up = Str8ToU64(proc_read(t.arena, (u32)getpid(), "../uptime"), 10), tick = (u64)Max(1, sysconf(_SC_CLK_TCK));
+    OS_Program found[256];
+    u32 n = 0;
+    for (struct dirent *e; n < ArrayCount(found) && (e = readdir(all));) {
+        u32 pid = (u32)strtoul(e->d_name, 0, 10);
+        struct stat st;
+        if (!pid || fstatat(dirfd(all), e->d_name, &st, 0) != 0 || st.st_uid != getuid())
+            continue;
+        usize before = ArenaPos(t.arena);
+        if (Str8Match(Str8Trim(proc_read(t.arena, pid, "comm")), Str8Prefix(name, 15))) { /* (the kernel keeps 15) */
+            String8 args = proc_read(t.arena, pid, "cmdline");
+            Str8Eat(&args, 0);
+            b32 is = !verb.size || Str8Match(Str8Eat(&args, 0), verb);
+            String8 folder = verb.size ? Str8Eat(&args, 0) : Str8(0, 0), at = proc_link(t.arena, pid, "cwd");
+            if (!folder.size)
+                folder = at;
+            else if (folder.str[0] != '/')
+                folder = Str8PathJoin(t.arena, at, folder);
+            /* after the name, which may have anything in it: the state, the parent, and as the 20th when it began */
+            String8 stat = proc_read(t.arena, pid, "stat");
+            for (usize k = stat.size; k-- > 0;)
+                if (stat.str[k] == ')') {
+                    stat = Str8Skip(stat, k + 2);
+                    break;
+                }
+            u32 parent = 0;
+            u64 began = 0;
+            for (u32 k = 0; k < 20; k++) {
+                String8 field = Str8Eat(&stat, ' ');
+                if (k == 1)
+                    parent = (u32)Str8ToU64(field, 10);
+                if (k == 19)
+                    began = Str8ToU64(field, 10) / tick;
+            }
+            if (is && folder.size)
+                found[n++] = (OS_Program){ pid, parent, up > began ? up - began : 0, Str8Copy(arena, folder) };
+        }
+        ArenaPopTo(t.arena, before);
+    }
+    closedir(all);
+    ScratchRelease(t);
+    *out = PushArray(arena, OS_Program, n + 1);
+    MemCopy(*out, found, sizeof(found[0]) * n);
+    *count = n;
+    return b_true;
+}
+#else
+i32 OS_StartedWith(u32 pid, String8 name, String8 word) {
+    (void)pid, (void)name, (void)word;
+    return -1;
+}
+
+b32 OS_RunningAs(Arena *arena, String8 name, String8 verb, OS_Program **out, u32 *count) {
+    (void)arena, (void)name, (void)verb;
+    *out = 0;
+    *count = 0;
+    return b_false;
+}
+#endif
+
 global void (*g_asked[2])(int); /* what SIGINT and SIGTERM did before */
 
 internal void asked_to_end(int sig) {

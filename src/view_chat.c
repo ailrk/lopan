@@ -278,6 +278,7 @@ b32 View_SetSessions(View *v, AgentSession const *all, u32 count, u32 left_out, 
                            : Str8F(t.arena, "%.*s %.*s", Str8Expand(a->from), Str8Expand(Str8Prefix(a->session, 4)));
         s.name_len = (u32)text_cut(name, sizeof(s.name));
         MemCopy(s.name, name.str, s.name_len);
+        s.older = a->can == Session_Older;
         s.does = chat_does(a->state);
         s.since = a->since;
         if (s.handed && (s.does != Chat_Rests || s.since != s.handed_at))
@@ -392,6 +393,10 @@ internal void chat_take_back(View *v, u32 k, b32 into_line) {
         return;
     }
     chat_wait_drop(v, k);
+}
+
+b32 View_ChatChooses(View *v) {
+    return v->chat.menu && !v->panels_hidden;
 }
 
 b32 View_ChatWaits(View *v) {
@@ -985,7 +990,7 @@ typedef struct {
     f32 h;
 } ChatRow;
 
-#define CHAT_ROWS (SESSIONS_MOST + 24)
+#define CHAT_ROWS (SESSIONS_MOST + 48)
 
 /* a folder in the room there is: what is at its end tells it from others, so its beginning goes first */
 internal f32 folder_fit(View *v, f32 fs, String8 folder, f32 room, String8 *cut, Arena *arena) {
@@ -1024,18 +1029,31 @@ internal u32 chat_rows(View *v, Arena *arena, f32 w, ChatRow *rows) {
         ROW(ChatRow_None, c->count, Str8(0, 0), 26);
     if (c->pale_count || c->other_count)
         ROW(ChatRow_Heading, 0, TR("Can't be written to"), 26);
+    ChatSession *pale = c->all + c->count;
     for (u32 k = 0; k < c->pale_count; k++)
-        ROW(ChatRow_Pale, c->count + k, Str8(0, 0), 40);
+        if (!pale[k].older)
+            ROW(ChatRow_Pale, c->count + k, Str8(0, 0), 40);
     for (u32 k = 0; k < c->other_count; k++)
         ROW(ChatRow_Said, 0,
             Str8F(arena, TRF("%.*s: can't be written to from here"),
                   Str8Expand(Str8(c->others[k].name, c->others[k].name_len))),
             20);
+    for (u32 k = 0, before = 0; k < c->pale_count; k++) /* (often many: a line each) */
+        if (pale[k].older) {
+            if (!before++)
+                ROW(ChatRow_Heading, 0, Str8(pale[k].why_not, pale[k].why_len), 26);
+            String8 folder;
+            folder_fit(v, U(v, 11.5f), Str8(pale[k].folder, pale[k].folder_len), w - U(v, 40), &folder, arena);
+            ROW(ChatRow_Said, 0, Str8Cat2(arena, Str8Lit("    "), folder), 18);
+        }
     if (c->left_out)
         ROW(ChatRow_Said, 0, Str8F(arena, TRF("%u more run, too many for this list"), c->left_out), 20);
-    if (!c->count) { /* what to do, then */
-        if (!c->pale_count && !c->other_count)
-            ROW(ChatRow_Heading, 0, TR("No agent's session runs that lopan knows of"), 26);
+    /* what to do, then; or where one looks for a session that isn't here */
+    ROW(ChatRow_Heading, 0,
+        c->count || c->pale_count || c->other_count ? TR("Is one missing?")
+                                                    : TR("No agent's session runs that lopan knows of"),
+        26);
+    {
         String8 how[] = { TR("Claude Code needs `lopan-agent setup claude`, once."),
                           TR("A session that was open before that, or before lopan was updated: start it again.") };
         for (u32 i = 0; i < ArrayCount(how); i++) {
@@ -1155,6 +1173,9 @@ internal void chat_state(View *v, Out *o) {
     Chat *c = &v->chat;
     char const *does[] = { "unknown", "rests", "works", "asks" };
     OutF(o, "sessions %u\nchat_others %u\n", c->count, c->other_count);
+    for (u32 k = c->count; k < c->count + c->pale_count; k++)
+        OutF(o, "chat_pale %.*s: %.*s\n", (int)c->all[k].folder_len, (char *)c->all[k].folder, (int)c->all[k].why_len,
+             (char *)c->all[k].why_not);
     if (chat_on(v))
         OutF(o, "chat_to %.*s\nchat_does %s\n", Str8Expand(chat_name(&c->to)), c->ended ? "ended" : does[c->to.does]);
     OutF(o, "chat_typing %d\nchat_menu %d\nchat_text %.*s\nchat_about %.*s\n", c->typing, c->menu, (int)c->text_len,

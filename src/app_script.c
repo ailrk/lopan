@@ -391,6 +391,11 @@ internal b32 sc_reader(ScriptArgs *s) {
     String8 rest = s->rest, name = Str8Eat(&rest, '|'), session = Str8Eat(&rest, '|'), title = Str8Eat(&rest, '|');
     return View_ReaderAsks(s->a->view, Str8Hash(s->rest) | 1, name, session, title, rest);
 }
+/* older: sessions of a lopan before 0.11 on this machine are in the list, too, from the next `refresh` on */
+internal b32 sc_older(ScriptArgs *s) {
+    s->a->older_too = b_true;
+    return b_true;
+}
 /* desk: agents' questions are taken here, as in a window nobody drives; one is waited for, a while */
 internal b32 sc_desk(ScriptArgs *s) {
     App *a = s->a;
@@ -482,6 +487,7 @@ enum {
  *   clipboard TEXT as if TEXT (\n, \t) were copied elsewhere   typed   what is in the box at the top
  *   reader NAME|SESSION|TITLE|WHY   as if an agent asked to read this map: the line stands there, and no agent hears of it
  *   desk           an agent's question for this map, taken and answered as a window does; waited for up to 4 seconds
+ *   older          this machine's sessions of a lopan before 0.11 are in the list, too, from the next `refresh` on
  *   copied         what was last copied            time           how long a frame takes (stderr)
  *   shot FILE      a picture (.png or .bmp)        close / open DIR   the project
  */
@@ -534,6 +540,7 @@ internal struct {
     { "clipboard", sc_clipboard, 0 },
     { "reader", sc_reader, Sc_OwnClock },
     { "desk", sc_desk, Sc_OwnClock },
+    { "older", sc_older },
     { "copied", sc_copied, 0 },
     { "typed", sc_typed, 0 },
     { "time", sc_time, 0 },

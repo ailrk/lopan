@@ -139,6 +139,17 @@ b32 OS_EndAsked(void);    /* such a signal came, and waits */
 /* who started this program, by its number, and whether a program of such a number runs. 0: not known */
 u32 OS_ParentPid(void);
 b32 OS_PidRuns(u32 pid);
+/* was the program of that number started with that word among its arguments? 1, or 0; -1: that can't be told, or its file isn't
+ * in a place called `name`. Nothing else of them is looked at (they may hold a secret) */
+i32 OS_StartedWith(u32 pid, String8 name, String8 word);
+/* the user's programs of that name whose first argument is `verb` (empty: whatever it is): who started each, and the folder it was
+ * started for (the argument after a verb, or else where it runs). False: that can't be told here */
+typedef struct {
+    u32 pid, parent;
+    u64 seconds; /* it has run so long */
+    String8 folder;
+} OS_Program;
+b32 OS_RunningAs(Arena *arena, String8 name, String8 verb, OS_Program **out, u32 *count);
 
 /* become it; returns only if it could not be started */
 void OS_Exec(String8 *argv, u32 argc);

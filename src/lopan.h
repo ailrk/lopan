@@ -505,12 +505,16 @@ typedef struct {
      * known, as without lopan's hooks. And since when */
     String8 state;
     u64 since;
+    b32 not_set_up; /* it could, were lopan's hooks set up for it (or its flag given): then `takes` is false */
+    b32 stays; /* its mailbox is read by one program after another, as long as the agent itself runs (Mailbox_Stay) */
     b32 takes; /* the user can write to it; and the agent's own process (0: not known) */
     u32 pid;
     enum {
         Session_Can,
-        Session_TakesNone, /* nothing was found that hands a message on to that agent */
-        Session_OtherLopan /* its lopan-agent is of another version, and reads its mail otherwise */
+        Session_TakesNone,  /* nothing was found that hands a message on to that agent */
+        Session_NotSetUp,   /* Claude Code, without the hook that hands a message on */
+        Session_OtherLopan, /* its lopan-agent is of another version, and reads its mail otherwise */
+        Session_Older /* ... of before 0.11, which knows no mailbox: only where it works is known. Its id is none (Sessions_Older) */
     } can;
     b32 belongs, last; /* for the map it is listed for: it works there; it was written to from there before */
     /* for the window: where it works, as it is shown; and why it can't be written to, in the user's language. Empty: it can */
@@ -544,12 +548,19 @@ typedef struct {
     struct MailHeld *held; /* read, and not handed on: the first one first */
     u64 done[64];          /* the numbers handed on last: none of them comes twice */
     u32 done_count;
+    String8 done_file, gone; /* one that stays: the numbers handed on, kept for who reads it next; those there were */
 } Mailbox;
 b32 Mailbox_Open(Mailbox *box, Arena *arena, AgentSession const *whose); /* what it names lives in `arena` */
+/* The same for an agent whose hook waits for one message and ends with it: the mailbox is always the same for `whose->pid`, and
+ * is left (Mailbox_Leave) for the next to go on with. False: another reads it */
+b32 Mailbox_Stay(Mailbox *box, Arena *arena, AgentSession const *whose);
+void Mailbox_Leave(Mailbox *box);
+u64 Mailbox_Last(Mailbox const *box, u64 *rested); /* the last number handed on, and what was said with it; 0: none */
 b32 Mailbox_Whose(Mailbox *box, AgentSession const *whose); /* the session has another id, name or state now */
 /* what is to be done next: hand on a message, or say that one was taken back (Mail_Drop). False: nothing, or what there
  * is waits till the session rests */
 b32 Mailbox_Next(Mailbox *box, b32 rests, UserMsg *out);
+void Mailbox_Handed(Mailbox *box, u64 number, u64 rested); /* kept, where the mailbox stays */
 void Mailbox_Close(Mailbox *box);
 
 /* a message that is, or was, in a mailbox: by its number, which only its window gave */
@@ -569,7 +580,27 @@ typedef struct {
 } SessionsOf;
 #define SESSIONS_MOST 64
 u32 Sessions_List(Arena *arena, SessionsOf const *map, AgentSession **out,
-                  u32 *left_out);         /* left_out: more than that */
+                  u32 *left_out); /* left_out: more than that */
+/* those whose lopan-agent is too old to say that they run: found among the user's programs, where that can be done. After
+ * the `count` that there is room for in `list` already; how many there are then */
+u32 Sessions_Older(Arena *arena, AgentSession *list, u32 count, u32 most);
+/* Claude Code, for who shows how it is connected. Is it there, and has setup been run (as of now: the hook that waits)? */
+typedef enum {
+    Claude_None,
+    Claude_NotSetUp,
+    Claude_SetUp
+} ClaudeThere;
+ClaudeThere Claude_There(void);
+/* Does an agent run in that folder, or under it? Those that can be written to are known on every system; that Claude Code runs and
+ * isn't connected can be seen on Linux alone, elsewhere it can't be told. For who shows it, about once a second: it goes
+ * through the user's programs, if none is connected */
+typedef enum {
+    Agent_None,
+    Agent_CantTell,
+    Agent_Runs,
+    Agent_Connected
+} AgentThere;
+AgentThere Agent_RunsIn(String8 folder);
 b32 Session_Write(String8 id, UserMsg m); /* false: it has ended, or the disk is full */
 
 /* ---- an agent's question for a map that a window shows (lopan_desk.c, lopan_ask.c) ---- */

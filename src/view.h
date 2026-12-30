@@ -171,6 +171,7 @@ b32 View_SetSessions(View *v, AgentSession const *all, u32 count, u32 left_out, 
 /* what another program says of itself, to be shown: on one line, with nothing in it that turns or hides what stands beside it */
 String8 View_Said(Arena *arena, String8 s);
 void View_NotWritten(View *v, u64 number); /* VCmd_Write: the session has ended, or the disk is full */
+b32 View_ChatChooses(View *v);             /* the list of the sessions is open */
 b32 View_ChatWaits(View *v);               /* something is on its way to a session: look at the sessions often */
 /* An agent's program wants to read this map (view_reader.c); `word`: which one, a number nobody else has. `session`:
  * its number, `title` what it is called (may be empty). The line that asks the user is shown once. False: no room for another. What it may, only the user

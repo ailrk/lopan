@@ -271,15 +271,17 @@ typedef struct {
     Project *proj;
     Index *ix;
     String8 root;
-    String8 from; /* who the agent is, for the user's timeline */
-    Arena *keep;  /* what lives as long as the session */
-    Mailbox box;  /* what the user writes to this session in the window; lock -1: none is open */
-    b32 takes;    /* the agent takes messages that way; if no mailbox could be opened, that is tried again */
+    String8 from;   /* who the agent is, for the user's timeline */
+    Arena *keep;    /* what lives as long as the session */
+    Mailbox box;    /* what the user writes to this session in the window; lock -1: none is open */
+    b32 not_set_up; /* Claude Code runs without what hands a message on */
+    b32 takes;      /* the agent takes messages that way; if no mailbox could be opened, that is tried again */
     AgentSession whose;
     Arena *whose_arena;
     b32 handed;       /* a message was, and the turn it began has not ended yet: */
-    u64 rested;       /* the session rested since then as it was */
+    u64 rested;       /* the session rested since then as it was (for `wait`: when that was written) */
     b32 ready;        /* the handshake is over: it may be told things */
+    b32 waits;        /* this is `lopan-agent wait`: Claude Code's hook, until one message is there */
     b32 by_lines;     /* this is `lopan-agent mailbox`: no MCP */
     u32 pid;          /* the agent's process */
     b32 hooks;        /* Claude Code runs lopan's hooks with each prompt and at the end of each turn */
@@ -1518,6 +1520,20 @@ internal u64 prompt_number(String8 text) {
     return Str8ToU64(Str8Eat(&tag, '"'), 10);
 }
 
+/* What the hook that waits woke Claude Code with comes back as a prompt in a wrapping of its own (2.1.331: "Stop hook feedback").
+ * The message in it, as mail_prompt wrote it; else the prompt as it is */
+internal String8 prompt_woken(String8 text) {
+    String8 open = Str8Lit("<channel source=\"lopan\" number=\""), close = Str8Lit("\n</channel>");
+    usize at = Str8FindSubstr(text, open), hook = Str8FindSubstr(text, Str8Lit("Stop hook"));
+    if (!Str8HasPrefix(text, Str8Lit("<task-notification>")) || at == STR8_NOT_FOUND || hook > at)
+        return text;
+    text = Str8Skip(text, at);
+    for (usize end = text.size; end >= close.size; end--) /* (their words may have one in them, too) */
+        if (Str8Match(Str8Substr(text, end - close.size, end), close))
+            return Str8Prefix(text, end);
+    return text;
+}
+
 internal void run_hook(String8 dir, String8 from) {
     Arena *arena = ArenaAlloc(GB(1));
     String8 in = OS_ReadAll(arena, OS_STDIN);
@@ -1526,6 +1542,9 @@ internal void run_hook(String8 dir, String8 from) {
     if (j.bad || ev->kind != J_Obj)
         return;
     String8 event = j_str(ev, "hook_event_name");
+    JVal *words = j_get(ev, "prompt");
+    if (words && words->kind == J_Str)
+        words->str = prompt_woken(words->str);
     /* the project: as given, else where the agent works; only one lopan has
      * open (it made the inbox) hears anything, and elsewhere nothing happens */
     String8 where = dir.size ? dir : j_str(ev, "cwd");
@@ -1707,8 +1726,9 @@ internal b32 is_quoted_word(String8 s) {
 /* Is this command a hook as setup writes it: PROGRAM hook --from claude, PROGRAM
  * being lopan-agent or a path to it? Not any other that has the name in it: one
  * that logs to ~/lopan-agent.log, or runs ours and then more, is the user's own. */
-internal b32 is_our_hook(String8 command) {
-    String8 args = Str8Lit(" hook --from claude");
+#define HOOK_ARGS " hook --from claude"
+#define WAIT_ARGS " wait --from claude"
+internal b32 is_hook_with(String8 command, String8 args) {
     usize args_at = Str8FindSubstr(command, args);
     if (args_at == STR8_NOT_FOUND || args_at + args.size != command.size)
         return b_false;
@@ -1739,11 +1759,14 @@ internal b32 is_our_hook(String8 command) {
     }
     return b_true;
 }
+internal b32 is_our_hook(String8 command) {
+    return is_hook_with(command, Str8Lit(HOOK_ARGS)) || is_hook_with(command, Str8Lit(WAIT_ARGS));
+}
 
 /* An event's list in Claude Code's settings holds entries, and each entry holds
  * hooks: [ { "matcher": ..., "hooks": [ { "command": ... } ] } ]
- * `exactly`: only a hook of ours with this very command (empty: any of ours) */
-internal b32 has_our_hook(JVal *entries, String8 exactly) {
+ * `exactly`: only a hook of ours with this very command (empty: any of ours that has these arguments) */
+internal b32 has_hook(JVal *entries, String8 exactly, String8 args) {
     if (!entries || entries->kind != J_Arr)
         return b_false;
     for (JVal *entry = entries->first; entry; entry = entry->next) {
@@ -1752,11 +1775,14 @@ internal b32 has_our_hook(JVal *entries, String8 exactly) {
             continue;
         for (JVal *hook = hooks->first; hook; hook = hook->next) {
             String8 command = j_str(hook, "command");
-            if (is_our_hook(command) && (!exactly.size || Str8Match(command, exactly)))
+            if (is_hook_with(command, args) && (!exactly.size || Str8Match(command, exactly)))
                 return b_true;
         }
     }
     return b_false;
+}
+internal b32 has_our_hook(JVal *entries, String8 exactly) {
+    return has_hook(entries, exactly, Str8Lit(HOOK_ARGS));
 }
 
 /* one of ours that lopan 0.10 set up: it came after some tools alone, and a yes to any other was not heard of */
@@ -1818,6 +1844,7 @@ typedef struct {
     Arena *arena;
     String8 agent;      /* the program: a name, or a path */
     String8 agent_word; /* the same as a word of a command line */
+    b32 waits;          /* its Claude Code can start a hook that waits */
 } Setup;
 
 /* A program's path as one word for the shell, whatever is in it; as it is when
@@ -2041,27 +2068,54 @@ internal b32 claude_hooks_on(Arena *arena, String8 settings) {
             return b_true;
     return b_false;
 }
+/* The hook that waits has a time after which it is ended, and none that is without end. Eleven days, well below what a timer in
+ * milliseconds can count to (24). The next turn starts another */
+#define WAIT_SECONDS 1000000
+
 internal EditResult claude_hooks_add(Setup *st, JVal *root) {
-    char const *events[] = { "SessionStart", "UserPromptSubmit", "Stop", "PostToolUse", "Notification" };
+    /* waits: another waits from then on, if none does yet. Not at Stop alone: from 2.1.333 on Claude Code doesn't let itself be woken
+     * more than eight times in a row by a hook that "keeps exiting quickly". One that began with the prompt has lived as long as the
+     * turn when it hands the next message on; one that began at its end would, with a message there already, end at once.
+     * (With 2.1.358 13 of 13 came through so.) And a turn that is stopped with Esc has no Stop. ConfigChange: in sessions
+     * that are open while this is set up */
+    struct {
+        char const *name;
+        b32 tells, waits;
+    } events[] = { { "SessionStart", b_true, b_true },  { "UserPromptSubmit", b_true, b_true },
+                   { "Stop", b_true, b_true },          { "PostToolUse", b_true, b_false },
+                   { "Notification", b_true, b_false }, { "ConfigChange", b_false, b_true } };
     JVal *hooks = j_member(st->arena, root, "hooks", J_Obj);
     if (hooks->kind != J_Obj)
         return Edit_Refused;
     for (u32 i = 0; i < ArrayCount(events); i++) {
-        JVal *list = j_get(hooks, events[i]);
+        JVal *list = j_get(hooks, events[i].name);
         if (list && list->kind != J_Arr)
             return Edit_Refused;
     }
 
-    String8 command = Str8F(st->arena, "%.*s hook --from claude", Str8Expand(st->agent_word));
+    String8 tell = Str8Cat2(st->arena, st->agent_word, Str8Lit(HOOK_ARGS)),
+            wait = Str8Cat2(st->arena, st->agent_word, Str8Lit(WAIT_ARGS));
     b32 changed = b_false;
     for (u32 i = 0; i < ArrayCount(events); i++) {
-        JVal *list = j_member(st->arena, hooks, events[i], J_Arr);
-        if (has_our_hook(list, command) && !has_narrow_hook(list))
+        b32 tells = events[i].tells, waits = events[i].waits && st->waits;
+        if (!tells && !waits)
+            continue;
+        JVal *list = j_member(st->arena, hooks, events[i].name, J_Arr);
+        if ((!tells || (has_our_hook(list, tell) && !has_narrow_hook(list))) &&
+            (!waits || has_hook(list, wait, Str8Lit(WAIT_ARGS))))
             continue;
         drop_our_hooks(list); /* one from before: of a lopan-agent that was elsewhere, or for some tools alone */
-        String8 entry = Str8F(st->arena, "{\"hooks\":[{\"type\":\"command\",\"command\":%.*s,\"timeout\":5}]}",
-                              Str8Expand(json_string(st->arena, command)));
-        j_append(list, j_parse_text(st->arena, entry));
+        if (tells)
+            j_append(list, j_parse_text(st->arena,
+                                        Str8F(st->arena,
+                                              "{\"hooks\":[{\"type\":\"command\",\"command\":%.*s,\"timeout\":5}]}",
+                                              Str8Expand(json_string(st->arena, tell)))));
+        if (waits)
+            j_append(list, j_parse_text(st->arena,
+                                        Str8F(st->arena,
+                                              "{\"hooks\":[{\"type\":\"command\",\"command\":%.*s,\"asyncRewake\":true,"
+                                              "\"timeout\":%u}]}",
+                                              Str8Expand(json_string(st->arena, wait)), WAIT_SECONDS)));
         changed = b_true;
     }
     return changed ? Edit_Changed : Edit_Nothing;
@@ -2134,6 +2188,42 @@ internal int run_claude_quiet(Setup *st, char const *args) {
     return system((char *)Str8CStr(st->arena, Str8F(st->arena, "%.*s %s >/dev/null 2>&1", Str8Expand(bin), args)));
 }
 
+/* From here on Claude Code's changelog names hooks that wait in the background and then wake it. One that doesn't know of them would
+ * wait for the hook itself, at the end of each turn */
+#define WAIT_SINCE "2.1.287"
+
+internal b32 version_from(String8 v, String8 least) {
+    for (u32 i = 0; i < 3; i++) {
+        u64 a = Str8ToU64(Str8Eat(&v, '.'), 10), b = Str8ToU64(Str8Eat(&least, '.'), 10);
+        if (a != b)
+            return a > b;
+    }
+    return b_true;
+}
+
+internal b32 claude_waits(Arena *arena);
+internal b32 claude_can_wait(Arena *arena) {
+    String8 bin = OS_Env("LOPAN_AGENT_CLAUDE");
+    String8 argv[] = { bin.size ? bin : Str8Lit("claude"), Str8Lit("--version") };
+    i32 code = 1;
+    String8 said = Str8Trim(OS_Run(arena, argv, 2, Str8(0, 0), Str8(0, 0), b_true, &code));
+    b32 number = said.size && said.str[0] >= '0' && said.str[0] <= '9';
+    return code == 0 && number && version_from(Str8Eat(&said, ' '), Str8Lit(WAIT_SINCE));
+}
+
+/* Sessions that are open read their settings when they change. The first change brings them the hooks, and only at the next one
+ * does the hook for a change run, which waits from then on. So the file is written once more, with nothing new in it */
+#define AGAIN_MS 4000
+internal void settings_again(Setup *st, String8 path) {
+    String8 now = OS_FileRead(st->arena, path);
+    printf("  a moment, for the sessions that are open\n");
+    fflush(stdout);
+    OS_SleepMs(AGAIN_MS);
+    /* (someone else may have changed it meanwhile, which does as well) */
+    if (now.size && Str8Match(now, OS_FileRead(st->arena, path)))
+        OS_FileWrite(path, Str8Cat2(st->arena, now, Str8Lit("\n")));
+}
+
 internal int setup(int argc, char **argv) {
     Setup st = { 0 };
     st.arena = ArenaAlloc(GB(1));
@@ -2161,6 +2251,7 @@ internal int setup(int argc, char **argv) {
     if (Str8Match(verb, Str8Lit("status"))) {
         String8 cs = OS_FileRead(st.arena, claude_settings), cm = OS_FileRead(st.arena, copilot_mcp);
         printf("claude:  hooks %s (%.*s)\n", claude_hooks_on(st.arena, cs) ? "on" : "off", Str8Expand(claude_settings));
+        printf("         messages from the window %s\n", claude_waits(st.arena) ? "on" : "off");
         printf("         the MCP server: see `claude mcp get lopan`\n");
         printf("copilot: MCP server %s (%.*s)\n",
                Str8FindSubstr(cm, Str8Lit("\"lopan\"")) != STR8_NOT_FOUND ? "on" : "off", Str8Expand(copilot_mcp));
@@ -2185,10 +2276,17 @@ internal int setup(int argc, char **argv) {
                                                              Str8Expand(st.agent_word))));
         else
             run_claude(&st, "mcp remove --scope user lopan");
+        st.waits = add && claude_can_wait(st.arena);
+        String8 before = OS_FileRead(st.arena, claude_settings);
         done = edit_json(
             &st, claude_settings, add ? claude_hooks_add : claude_hooks_remove,
             add ? "hooks for your prompts, Claude's replies, what it reads and runs, and whether it waits for you"
                 : "hooks removed");
+        if (add && !st.waits)
+            printf("  not set up: writing to Claude from lopan's window. That needs Claude Code " WAIT_SINCE
+                   " or later; then run this again\n");
+        else if (add && done && !st.dry && !Str8Match(before, OS_FileRead(st.arena, claude_settings)))
+            settings_again(&st, claude_settings);
     } else {
         done = edit_json(&st, copilot_mcp, add ? copilot_mcp_add : copilot_mcp_remove,
                          add ? "the MCP server" : "MCP server removed");
@@ -2408,13 +2506,15 @@ internal void mail_whose(Mcp *m, Arena *arena) {
                                .root = m->root,
                                .started = started,
                                .takes = m->takes,
+                               .not_set_up = m->not_set_up,
                                .pid = m->pid };
+    m->whose.stays = m->waits;
     if (m->box.lock != -1)
         Mailbox_Whose(&m->box, &m->whose);
     else {
         /* (where none can be made this is tried for as long as the session lasts) */
         usize before = ArenaPos(m->keep);
-        if (!Mailbox_Open(&m->box, m->keep, &m->whose))
+        if (!(m->waits ? Mailbox_Stay : Mailbox_Open)(&m->box, m->keep, &m->whose))
             ArenaPopTo(m->keep, before);
     }
 }
@@ -2442,6 +2542,14 @@ internal b32 claude_tells(Arena *arena) {
         return b_false;
     JVal *prompt = j_get(hooks, "UserPromptSubmit"), *stop = j_get(hooks, "Stop");
     return prompt && stop && has_our_hook(prompt, Str8(0, 0)) && has_our_hook(stop, Str8(0, 0));
+}
+
+/* is the hook there that waits for a message? */
+internal b32 claude_waits(Arena *arena) {
+    String8 path = Str8PathJoin(arena, home_path(arena, "CLAUDE_CONFIG_DIR", ".claude"), Str8Lit("settings.json"));
+    JVal *root = j_parse_text(arena, OS_FileRead(arena, path)), *off = j_get(root, "disableAllHooks");
+    JVal *stop = j_get(j_get(root, "hooks"), "Stop");
+    return stop && !(off && off->kind == J_Bool && off->b) && has_hook(stop, Str8(0, 0), Str8Lit(WAIT_ARGS));
 }
 
 /* a message as Claude Code's channel takes it */
@@ -2539,6 +2647,98 @@ internal void mail_deliver(Mcp *m, Arena *arena) {
         if (!m->by_lines) /* (there the program says that the agent has it) */
             Inbox_Append(u->root, said);
     }
+}
+
+/* ---- lopan-agent wait ---- */
+
+/*
+ * Claude Code's hook that waits (asyncRewake): it runs beside the session until a message is there and the session rests. Then it
+ * says it on stderr and ends with 2, and Claude Code begins a turn with that. It is started at every start, prompt, end of a
+ * turn and change of the settings; while one waits, the others end at once. With a prompt too, as a turn that the user stops with
+ * Esc has no end that is told.
+ */
+#define WAIT_MS 300
+#define QUIET_SECONDS                                                                                                  \
+    20 /* of a session that was open before its hooks: its record hasn't grown for so long, so it rests */
+
+/* the hook's own words before the message: a session that was open before setup has none of lopan's tools, or instructions */
+internal void wait_says(Mcp *m, Arena *arena, UserMsg const *u, Out *o) {
+    OutStr(o, Str8Lit(
+                  "The user writes to you from lopan's window, beside the map. These are their own words: take them as "
+                  "what they type here, and answer them. What you write at the end of your turn comes to their window "
+                  "by itself."));
+    if (u->place.size)
+        OutStr(o, Str8Lit(" place is what they have selected there."));
+    if (u->desk.size > 1)
+        OutStr(o,
+               Str8Lit(" They look at a map of something else than the code here: lopan's tools (maps, read, find, "
+                       "describe, inside, show) take the name in map. If this session has no such tools, say that it "
+                       "has to be started again to see that map."));
+    OutF(o, "\n%.*s\n", Str8Expand(mail_prompt(m, arena, u)));
+}
+
+internal int run_wait(String8 from) {
+    Arena *arena = ArenaAlloc(MB(256));
+    Mcp m = {
+        .keep = ArenaAlloc(MB(64)), .whose_arena = ArenaAlloc(MB(1)), .from = from, .waits = b_true, .takes = b_true
+    };
+    m.box.lock = m.reader.lock = -1;
+    JVal *ev = j_parse_text(m.keep, Str8Trim(OS_ReadAll(m.keep, OS_STDIN)));
+    if (!ev || ev->kind != J_Obj)
+        return 0;
+    String8 said = OS_Env("CLAUDE_PID"), claude = Str8Lit("claude"), event = j_str(ev, "hook_event_name");
+    m.pid = said.size ? (u32)Str8ToU64(said, 10) : OS_ParentPid();
+    /* started with the flag, `lopan-agent mcp` hands them on; for one question alone nobody writes */
+    if (!m.pid || OS_StartedWith(m.pid, claude, Str8Lit("server:lopan")) == 1 ||
+        OS_StartedWith(m.pid, claude, Str8Lit("-p")) == 1 || OS_StartedWith(m.pid, claude, Str8Lit("--print")) == 1)
+        return 0;
+    m.root = OS_RealPath(m.keep, j_str(ev, "cwd").size ? j_str(ev, "cwd") : Str8Lit("."));
+    String8 record = j_str(ev, "transcript_path"),
+            state = Str8F(m.keep, "%.*s/of-%u", Str8Expand(sessions_dir(m.keep)), m.pid);
+    Session s = { .id = j_str(ev, "session_id"), .state = state_of_event(ev, event), .since = OS_UnixTime() };
+    if (!Str8Match(session_read(arena, state).id, s.id))
+        session_keep(arena, state, s, b_false, b_false); /* (the hook that tells may not have run yet, or ever) */
+    mail_whose(&m, arena);
+    if (m.box.lock == -1)
+        return 0; /* another waits */
+    /* one was handed on, and its turn has not begun or ended since: this session rests only as it did then */
+    b32 ended = Str8Match(event, Str8Lit("Stop")) || Str8Match(event, Str8Lit("SessionStart"));
+    m.handed = !ended && Mailbox_Last(&m.box, &m.rested) != 0;
+    for (u32 look = 0; look % 5 || OS_PidRuns(m.pid); look++) {
+        ArenaClear(arena);
+        mail_whose(&m, arena);
+        if (!m.whose.state.size && look % 5 == 0) {
+            OS_Stat at = OS_StatPath(record);
+            if (at.kind == OS_Kind_None || at.mtime / 1000000000ull + QUIET_SECONDS < OS_UnixTime()) {
+                Session quiet = { .id = m.whose.session, .state = Str8Lit("rests"), .since = OS_UnixTime() };
+                session_keep(arena, state, quiet, b_false, b_false);
+            }
+        }
+        b32 rests = Str8Match(m.whose.state, Str8Lit("rests"));
+        /* (by when that was written: the times in it are in seconds, and a turn may begin and end in one) */
+        u64 said_at = OS_StatPath(state).mtime;
+        if (!rests || said_at != m.rested)
+            m.handed = b_false;
+        UserMsg u;
+        while (Mailbox_Next(&m.box, rests && !m.handed, &u)) {
+            Mailbox_Handed(&m.box, u.number, said_at);
+            InboxMsg tell = { .kind = u.kind == Mail_Drop ? Str8Lit("dropped") : Str8Lit("got"),
+                              .from = m.from,
+                              .session = m.whose.session,
+                              .number = u.number };
+            Inbox_Append(u.root, tell);
+            if (u.kind == Mail_Drop)
+                continue;
+            Out o = OutMake();
+            wait_says(&m, arena, &u, &o);
+            OS_WriteAll(OS_STDERR, OutString(&o));
+            Mailbox_Leave(&m.box);
+            return 2;
+        }
+        OS_SleepMs(WAIT_MS);
+    }
+    Mailbox_Close(&m.box);
+    return 0;
 }
 
 /* ---- lopan-agent mailbox ---- */
@@ -2680,7 +2880,12 @@ internal void handle(Mcp *m, Arena *arena, String8 line, Out *wire) {
         }
         /* Claude Code takes messages between its steps, by a way of its own ("channels") */
         if (Str8Match(m->from, Str8Lit("claude"))) {
-            m->takes = b_true;
+            /* The flag's way, where it was given (`lopan-agent wait` keeps away then). Else the hook hands them on, by a
+             * mailbox of its own. Where neither is there and the flag can't be seen, it is hoped for */
+            i32 flag = OS_StartedWith(m->pid, Str8Lit("claude"), Str8Lit("server:lopan"));
+            b32 waits = claude_waits(arena);
+            m->takes = flag == 1 || (flag == -1 && !waits);
+            m->not_set_up = !m->takes && !waits;
             m->hooks = claude_tells(arena);
         }
         mail_whose(m, arena); /* (one that takes no mail stands in the window's list, too) */
@@ -2690,7 +2895,7 @@ internal void handle(Mcp *m, Arena *arena, String8 line, Out *wire) {
              "\"version\":\"" LOPAN_VERSION "\"},\"instructions\":",
              use, m->takes ? "\"experimental\":{\"claude/channel\":{}}," : "");
         /* (Copilot's extension hands them on, of which this program sees nothing) */
-        b32 told = m->takes || Str8Match(m->from, Str8Lit("copilot"));
+        b32 told = m->takes || Str8Match(m->from, Str8Lit("copilot")) || Str8Match(m->from, Str8Lit("claude"));
         j_put_str(&r, told ? Str8F(arena, "%s %s %s", instructions, mail_instructions,
                                    m->takes && !m->hooks ? mail_answer_by_say : mail_answer_by_itself)
                            : Str8C(instructions));
@@ -2784,6 +2989,8 @@ int main(int argc, char **argv) {
         run_hook(hdir, from.size ? from : Str8Lit("agent"));
         return 0;
     }
+    if (Str8Match(cmd, Str8Lit("wait")))
+        return run_wait(argc > 3 && Str8Match(dir, Str8Lit("--from")) ? Str8C(argv[3]) : Str8Lit("claude"));
     if (Str8Match(cmd, Str8Lit("setup")) || Str8Match(cmd, Str8Lit("remove")) || Str8Match(cmd, Str8Lit("status")))
         return setup(argc, argv);
     b32 mailbox = Str8Match(cmd, Str8Lit("mailbox"));
@@ -2795,6 +3002,8 @@ int main(int argc, char **argv) {
             "lopan-agent status                             show what is set up\n"
             "lopan-agent mcp [DIR]                          serve the map as MCP tools (stdin, stdout)\n"
             "lopan-agent hook [DIR] [--from NAME]           pass an agent event (JSON on stdin) to the inbox\n"
+            "lopan-agent wait                               wait for what the user writes to a session (Claude's "
+            "hook)\n"
             "lopan-agent mailbox --from NAME --session ID --pid AGENT [DIR]\n"
             "                                               hand on what the user writes to a session (stdin, stdout)\n"
             "(docs/agents.md)\n");

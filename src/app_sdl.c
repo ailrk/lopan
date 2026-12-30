@@ -83,6 +83,7 @@ typedef struct {
     u64 next_refresh;
     u64 window_number;    /* its own, for what is written to a session */
     u64 next_sessions;    /* when to look which agents' sessions there are */
+    b32 older_too;        /* those of an older lopan as well: the list of them is open */
     String8 last_session; /* the one last written to from this map, by the agent's number */
     /* agents' questions for this map (app_reader.c) */
     Desk desk;
@@ -540,14 +541,26 @@ internal String8 folder_said(Arena *arena, String8 folder) {
 
 /* the agents' sessions that run, as they are now: looked at more often while something waits for one */
 internal void read_sessions(App *a, b32 look) {
-    if (!a->proj || !a->inbox_path.size || (!look && OS_NowMs() < a->next_sessions))
+    if (!a->proj || !a->inbox_path.size)
         return;
+    /* (a window that a script drives doesn't look for them by itself: they are this machine's, and none of the test's) */
+    b32 older = View_ChatChooses(a->view) && !a->scripted;
+    if (!look && older == a->older_too && OS_NowMs() < a->next_sessions)
+        return;
+    if (!a->scripted)
+        a->older_too = older;
     a->next_sessions = OS_NowMs() + (View_ChatWaits(a->view) ? 200 : 1000);
     ArenaTemp t = ScratchGet(0, 0);
     /* (not its root: elsewhere that is lopan's own folder, or one on another machine, which may be called as one here) */
     SessionsOf map = { .folders = Proj_Folders(a->proj), .last = a->last_session };
     AgentSession *all;
     u32 left_out, n = Sessions_List(t.arena, &map, &all, &left_out);
+    if (a->older_too) { /* (all the user's programs are gone through: only while someone looks) */
+        AgentSession *more = PushArray(t.arena, AgentSession, SESSIONS_MOST);
+        MemCopy(more, all, sizeof(*all) * n);
+        all = more;
+        n = Sessions_Older(t.arena, all, n, SESSIONS_MOST);
+    }
     for (u32 i = 0; i < n; i++) {
         AgentSession *s = &all[i];
         s->folder = folder_said(t.arena, s->root);
@@ -557,6 +570,10 @@ internal void read_sessions(App *a, b32 look) {
             s->why_not = TR("can't be written to from lopan yet");
         else if (s->can == Session_OtherLopan)
             s->why_not = TR("runs with another version of lopan: start it again");
+        else if (s->can == Session_NotSetUp)
+            s->why_not = TR("connect it with `lopan-agent setup claude`");
+        else if (s->can == Session_Older)
+            s->why_not = TR("Started with an older lopan: start them again");
     }
     /* two windows on one project hear the same inbox: what each writes has a number of its own. (Where this is in memory
      * differs from one window to the next, also where two are opened at the same moment) */
