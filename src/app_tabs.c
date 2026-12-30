@@ -81,6 +81,8 @@ internal void tab_free(MapTab *tab) {
     if (tab->pins_was.arena)
         ArenaRelease(tab->pins_was.arena);
     ArenaRelease(tab->groups.arena);
+    if (tab->says.arena)
+        ArenaRelease(tab->says.arena);
     ArenaRelease(tab->arena);
     *tab = (MapTab){ 0 };
 }

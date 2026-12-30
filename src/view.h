@@ -77,6 +77,7 @@ typedef enum {
                  * be held till the session rests; 2: taken back, if it is still held */
     VCmd_Connect, /* the user wants their Claude Code connected: `lopan-agent setup claude` */
     VCmd_LinkFolder, /* the user says which folder it is: the row `line` of View_SetLinkAsk; or, with 9, that it isn't so any more */
+    VCmd_Offer,   /* row `line` of View_SetMenuOffers was clicked, in the menu of that `number` (View_MenuTurn) */
     VCmd_ShowIn,  /* the box `path` is to be shown on the map `number`: what stands for it there */
     VCmd_ShowMap, /* the map `number` is to come in front: something was clicked that is on it */
     VCmd_NoRead, /* the user said No to the session `number` (its id, hashed), or took the leave out: what was written to it
@@ -123,6 +124,7 @@ void View_SetElsewhere(View *v, b32 elsewhere);
 void View_SetIndex(View *v, Project *p, Index *ix, f64 now);
 void View_Clear(View *v); /* no project: the index goes; draw nothing of it until the next */
 Index *View_Index(View *v);
+u64 View_IndexTurn(View *v); /* another with every index it is given: what points into one goes with it */
 /* the boxes of the index it has were laid out again: move to them */
 void View_Relaid(View *v, f64 now);
 /* select without moving the camera; false if there is no such node */
@@ -402,6 +404,13 @@ typedef struct {
     MapNo no;
     String8 name;
 } ViewOther;
+/* What programs offer to do at the box whose menu is open (app_links.c): rows in it, each with the program's name */
+#define VIEW_OFFERS 8
+typedef struct {
+    String8 text, program;
+} ViewOffer;
+u64 View_MenuTurn(View *v, u32 *node); /* the box's menu that is open, another number each time; 0: none is */
+void View_SetMenuOffers(View *v, ViewOffer const *offers, u32 count);
 /* the other maps that may have what this one shows: a row for each in a box's menu (VCmd_ShowIn) */
 void View_SetOtherMaps(View *v, ViewOther const *all, u32 count);
 void View_SetChosen(View *v, String8 id);

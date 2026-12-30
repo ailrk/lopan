@@ -68,6 +68,7 @@ b32 Proj_Print(String8 dir, String8 grain, u32 what, Out *o, Arena *arena, Strin
 b32 Proj_PlaceIsRemote(String8 place, String8 *with, String8 *host, String8 *dir);
 /* the same place as people read it: `./program (mapper)`; whole: its path as given, else the last part */
 String8 Proj_PlaceSaid(Arena *arena, String8 place, b32 whole);
+String8 Proj_With(Arena *arena, String8 place); /* the program that draws it; empty: lopan itself */
 String8 Proj_RemoteSetting(Arena *arena, String8 name, char const *what); /* remote.NAME[.WHAT] */
 /* the command that leads there, for the shell: remote.NAME, else ssh, which with never_asks asks for no password. Empty: that is no
  * name for a machine */

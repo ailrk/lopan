@@ -98,6 +98,14 @@ typedef struct {
     f32 from_x, from_y, from_scroll;
 } StartPage;
 
+/* what a source says about places of other maps, by the index of that turn (app_links.c) */
+typedef struct {
+    Arena *arena;
+    u64 of;
+    Offers offers;
+    Marks marks;
+} SourceSays;
+
 /* One map and all that belongs to it. (The editor has tabs of its own: hence the name.) The worker reads what the job under way
  * was given, and of this only what is said to be its */
 typedef struct {
@@ -114,6 +122,7 @@ typedef struct {
     u32 link_late;   /* so often in a row its source answered too late when it was asked for a link (LinkEnd) */
     Index *files_of; /* its files, of that index, as a number (links_files_hash) */
     u64 files_hash;
+    SourceSays says;
     /* a look for what was just selected, before the regular one (selection_look) */
     u64 regular_refresh, early_refresh; /* next_refresh without it; and what it was set to for it, 0: it was not */
     u64 looked_at, look_cost;           /* when the last look was done, and what it cost */
@@ -205,7 +214,22 @@ typedef struct {
     u64 used;          /* the one not used for longest gives its place to another */
     Arena *arena;
     FolderFound found;
+    LinkPaths paths; /* the program's files, as it spells them */
 } LinkFolder;
+
+/* the rows that programs have in the menu that is open, or was last (app_links.c) */
+typedef struct {
+    MapNo from; /* that program's map */
+    Offer offer;
+    Address there; /* the box's lines, as the program spells them */
+} Offered;
+typedef struct {
+    MapNo on; /* the map with the menu, and which one it is there */
+    u64 turn;
+    Arena *arena;
+    Offered rows[VIEW_OFFERS];
+    u32 count;
+} Offering;
 
 /* what is chosen on one map, and lit on another (app_links.c) */
 typedef struct {
@@ -282,6 +306,7 @@ struct App {
     b32 gap_held;
     MapTab *hand; /* the map the pointer talks to */
     Links links;
+    Offering offering;
     /* touch: one finger is the mouse (SDL makes it so); two pinch and pan */
     struct {
         SDL_FingerID id;
@@ -642,6 +667,7 @@ internal f32 row_h(App *a); /* app_row.c */
 internal void draw_row(App *a);
 internal void panes_say(App *a);                                                   /* app_panes.c */
 internal void links_begin(App *a, MapTab *from, MapTab *to, String8 id, b32 show); /* app_links.c */
+internal void offer_picked(MapTab *on, u32 k, u64 turn);
 internal void links_folder_picked(App *a, u32 k);
 internal void links_folder_forget(App *a);
 internal Pane *pane_of(App *a, MapTab *tab);
@@ -1284,6 +1310,9 @@ internal void run_commands(MapTab *tab) {
                 links_folder_forget(tab->app);
             else
                 links_folder_picked(tab->app, c.line);
+            break;
+        case VCmd_Offer:
+            offer_picked(tab, c.line, c.number);
             break;
         case VCmd_ShowIn: {
             MapTab *other = tab_of(tab->app, (MapNo)c.number);
@@ -1974,6 +2003,7 @@ internal void app_work(App *a) {
             tab_work(tabs[i]);
     links_step(a);
     links_others(a);
+    offers_step(a);
 }
 
 /* an input method (Chinese, Japanese) opens at the cursor of what is typed into */

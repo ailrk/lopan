@@ -60,6 +60,9 @@ struct Job {
     LinkIs link_is;
     LinkWhere link_where;
     LinkPaths link_paths;
+    MapNo link_on; /* what was clicked there (offer_picked), and what came of it */
+    Offer link_offer;
+    LinkDone link_done;
     FindAnswer found; /* what the source has (find_ask) */
     MapAsk map_ask;   /* an agent's question (ask_start) */
     Seen *seen;       /* what who asks has seen of the map */

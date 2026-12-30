@@ -124,7 +124,7 @@ internal void folder_done(MapTab *tab, Job *j) {
         return;
     /* (kept here: what is found points into both lists) */
     if (!f->arena)
-        f->arena = ArenaAlloc(MB(1));
+        f->arena = ArenaAlloc(MB(32));
     ArenaClear(f->arena);
     f->found = (FolderFound){ 0 };
     f->known = b_true;
@@ -147,6 +147,10 @@ internal void folder_done(MapTab *tab, Job *j) {
                 *own[i] = Str8Copy(f->arena, *own[i]);
         }
     }
+    f->paths = j->link_paths;
+    f->paths.paths = PushArray(f->arena, PathThere, f->paths.count + 1);
+    for (u32 i = 0; i < f->paths.count; i++)
+        f->paths.paths[i].s = Str8Copy(f->arena, j->link_paths.paths[i].s);
     ScratchRelease(t);
     folders_say(a);
     if (l->waits && ((l->from == f->there && l->to == f->here) || (l->from == f->here && l->to == f->there)))
@@ -548,4 +552,184 @@ internal void links_others(App *a) {
             all[n++] = (ViewOther){ a->tabs[i]->no, tab_name(t.arena, a->tabs[i]) };
     View_SetOtherMaps(a->tab->view, all, n);
     ScratchRelease(t);
+}
+
+/* ---- what a program offers to do at a place of another map ----
+ *
+ * A debugger can halt at a line, whichever map shows it. The offer is a row in the menu of the box, with the program's name.
+ *
+ * Only the user's own click on that row sends anything (offer_picked, the one place that does). A window that a script drives shows
+ * the row and sends nothing, and says so; no agent is told what is offered, nor has a word for it.
+ *
+ * A row keeps what it was made of when the menu opened: the program's map, its word, the address as that program spells it. If the
+ * program doesn't offer just that any more, nothing is sent.
+ *
+ * Offered so far on maps of files: what their boxes stand for is known at once. Any other map would have to be asked first, and a
+ * menu doesn't wait. */
+
+/* what its source offers and marks, as the index it has now says */
+internal SourceSays *source_says(MapTab *tab) {
+    SourceSays *s = &tab->says;
+    u64 turn = View_IndexTurn(tab->view);
+    if (s->arena && s->of == turn)
+        return s;
+    if (!s->arena)
+        s->arena = ArenaAlloc(MB(16));
+    ArenaClear(s->arena);
+    s->of = turn;
+    s->offers = Offers_Of(View_Index(tab->view), s->arena);
+    s->marks = Marks_Of(View_Index(tab->view), s->arena);
+    return s;
+}
+
+/* may what this one says be shown on a map of files? */
+internal b32 says_something(MapTab *tab) {
+    if (!tab->proj || !View_Index(tab->view) || Proj_RemoteHost(tab->proj).size || Proj_Gone(tab->proj) ||
+        links_files(tab))
+        return b_false;
+    SourceSays *s = source_says(tab);
+    return s->offers.count || s->marks.count;
+}
+
+/* A menu can't wait for a program to name its files: they are asked for as soon as it has something to say about a map that is seen */
+internal void offers_ready(App *a) {
+    if (!links_on())
+        return;
+    for (u32 p = 0; p < a->pane_count; p++) {
+        MapTab *files = a->panes[p].tab;
+        if (!files->proj || !View_Index(files->view) || !links_may(files, b_true) || !links_files(files))
+            continue;
+        for (u32 i = 0; i < a->tab_count; i++)
+            if (a->tabs[i] != files && says_something(a->tabs[i]))
+                links_folder(a, a->tabs[i], files);
+    }
+}
+
+/* the rows of one program for a box, whose lines are `here` */
+internal void offers_of(App *a, MapTab *from, MapTab *files, FileHere const *here, Arena *arena) {
+    Offering *o = &a->offering;
+    SourceSays *says = source_says(from);
+    LinkFolder *f = says->offers.count ? links_folder(a, from, files) : 0;
+    if (!f || f->found.state != Folder_Found)
+        return;
+    Folder const *folder = &f->found.folder;
+    Address at = Address_OfPlace(here, arena), *marked = PushArray(arena, Address, says->marks.count + 1);
+    for (u32 i = 0; i < says->marks.count; i++) {
+        MarkPlace place = Mark_Place(&says->marks.v[i], View_Index(files->view), folder, arena);
+        if (place.node != NODE_NONE)
+            marked[i] = Address_OfPlace(&place.at, arena);
+    }
+    FileThere there = { .part = here->part };
+    if (!Folder_There(folder, here->path, arena, &there.path) || !Link_MayHave(&f->paths, there.path))
+        return;
+    OfferRow rows[OFFERS_MOST];
+    u32 count = Offers_At(&says->offers, &at, 1, &says->marks, marked, rows);
+    for (u32 i = 0; i < count && o->count < ArrayCount(o->rows); i++) {
+        Offer const *offer = &says->offers.v[rows[i].offer];
+        o->rows[o->count++] = (Offered){
+            .from = from->no,
+            .offer = { .word = Str8Copy(o->arena, offer->word),
+                       .kind = Str8Copy(o->arena, offer->kind),
+                       .text = Str8Copy(o->arena, offer->text) },
+            .there = Address_OfFile(&there, o->arena),
+        };
+    }
+}
+
+internal String8 program_name(Arena *arena, MapTab *tab) {
+    String8 name = Proj_With(arena, tab->place);
+    return name.size ? name : tab_name(arena, tab);
+}
+
+/* a box's menu was opened: what is offered there */
+internal void offers_step(App *a) {
+    offers_ready(a);
+    MapTab *files = a->tab;
+    Offering *o = &a->offering;
+    u32 node;
+    u64 turn = files->proj ? View_MenuTurn(files->view, &node) : 0;
+    if (!turn || (o->on == files->no && o->turn == turn))
+        return;
+    o->on = files->no;
+    o->turn = turn;
+    o->count = 0;
+    if (!o->arena)
+        o->arena = ArenaAlloc(MB(16));
+    ArenaClear(o->arena);
+    FileHere here;
+    if (!links_on() || !links_may(files, b_true) || !links_files(files) ||
+        !Files_Is(View_Index(files->view), node, &here))
+        return;
+    ArenaTemp t = ScratchGet(0, 0);
+    for (u32 i = 0; i < a->tab_count; i++)
+        if (a->tabs[i] != files && says_something(a->tabs[i]))
+            offers_of(a, a->tabs[i], files, &here, t.arena);
+    ViewOffer said[ArrayCount(o->rows)];
+    for (u32 i = 0; i < o->count; i++)
+        said[i] = (ViewOffer){ o->rows[i].offer.text, program_name(t.arena, tab_of(a, o->rows[i].from)) };
+    View_SetMenuOffers(files->view, said, o->count);
+    ScratchRelease(t);
+}
+
+internal void do_work(MapTab *tab, Job *j) {
+    Unused(tab);
+    LinkEnd end = { .project = j->proj };
+    j->link_done = Link_Do(&end, &j->link_offer, j->link_at, j->arena);
+}
+
+/* what came of it, on the map where it was clicked */
+internal void do_done(MapTab *tab, Job *j) {
+    App *a = tab->app;
+    MapTab *on = tab_of(a, j->link_on);
+    View *v = on ? on->view : a->tab->view;
+    LinkDone *d = &j->link_done;
+    ArenaTemp t = ScratchGet(0, 0);
+    String8 says = d->says.size             ? d->says
+                   : d->state == Do_Done    ? TR("done")
+                   : d->state == Do_Unknown ? TR("no answer came: it isn't known whether it was done")
+                                            : TR("it was not done");
+    says = Str8F(t.arena, "%.*s: %.*s", Str8Expand(program_name(t.arena, tab)), Str8Expand(says));
+    if (d->state == Do_Done)
+        View_Toast(v, says, app_now(a));
+    else
+        View_ToastBad(v, says, app_now(a));
+    ScratchRelease(t);
+    tab->next_refresh = 0; /* (what it marks now) */
+    a->dirty = b_true;
+}
+
+/* does that program offer just this now? */
+internal b32 still_offered(MapTab *from, Offer const *offer) {
+    if (!from || !says_something(from))
+        return b_false;
+    Offers const *now = &source_says(from)->offers;
+    for (u32 i = 0; i < now->count; i++)
+        if (Str8Match(now->v[i].word, offer->word))
+            return Str8Match(now->v[i].kind, offer->kind) && Str8Match(now->v[i].text, offer->text);
+    return b_false;
+}
+
+/* The user clicked on row `k` of the menu opened as `turn`: from nowhere else is anything done */
+internal void offer_picked(MapTab *on, u32 k, u64 turn) {
+    App *a = on->app;
+    Offering *o = &a->offering;
+    if (o->on != on->no || o->turn != turn || k >= o->count)
+        return;
+    Offered *row = &o->rows[k];
+    MapTab *from = tab_of(a, row->from);
+    if (a->scripted) {
+        View_ToastBad(on->view, TR("only a person's click does this: a script sent nothing"), app_now(a));
+        return;
+    }
+    if (!still_offered(from, &row->offer)) {
+        View_ToastBad(on->view, TR("this isn't offered any more"), app_now(a));
+        return;
+    }
+    Job *j = job_new(do_work, do_done, Str8(0, 0));
+    j->quiet = b_true;
+    j->link_on = on->no;
+    j->link_offer = (Offer){ .word = Str8Copy(j->arena, row->offer.word) };
+    j->link_at = PushArray(j->arena, Address, 1);
+    *j->link_at = (Address){ Str8Copy(j->arena, row->there.kind), Str8Copy(j->arena, row->there.fields) };
+    job_start(from, j);
 }

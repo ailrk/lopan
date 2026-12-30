@@ -15,6 +15,7 @@ enum {
     Act_CopyName,
     Act_CopyWhat,
     Act_ShowIn,
+    Act_Offer,
     Act_LinkForget,
     Act_Edit,
     Act_GoTo,
@@ -122,12 +123,36 @@ internal void menu_add_others(View *v) {
         menu_rule(v);
 }
 
+u64 View_MenuTurn(View *v, u32 *node) {
+    if (!v->menu_open || !v->menu_of_box || v->menu_node.at == NONE)
+        return 0;
+    *node = v->menu_node.at;
+    return v->menu_turn;
+}
+
+void View_SetMenuOffers(View *v, ViewOffer const *offers, u32 count) {
+    u32 at = v->menu_offers, behind = v->menu_count - at;
+    count = Min(count, (u32)ArrayCount(v->menu) - v->menu_count);
+    if (!count)
+        return;
+    MemMove(&v->menu[at + count], &v->menu[at], sizeof(v->menu[0]) * behind);
+    v->menu_count = at;
+    for (u32 k = 0; k < count; k++) {
+        menu_add(v, Act_Offer, "%.*s  \xc2\xb7  %.*s", (int)text_cut(offers[k].text, 160), (char *)offers[k].text.str,
+                 (int)text_cut(offers[k].program, 60), (char *)offers[k].program.str);
+        v->menu[v->menu_count - 1].what_len = k;
+    }
+    menu_rule(v);
+    v->menu_count += behind;
+}
+
 /* What is offered goes by what is under the pointer: a line of the
  * selection, a place (with what the layers that are on say of it, to
  * read), or the map itself. */
 internal void menu_open_at(View *v, f32 x, f32 y) {
     v->menu_count = 0;
     v->menu_open = b_true;
+    v->menu_of_box = b_false;
     v->menu_x = x;
     v->menu_y = y;
     hold(v, &v->menu_node, NONE);
@@ -166,6 +191,9 @@ internal void menu_open_at(View *v, f32 x, f32 y) {
         menu_add(v, Act_Reach, "Everything it reaches, and what reaches it");
         menu_rule(v);
         menu_add_others(v);
+        v->menu_offers = v->menu_count;
+        v->menu_of_box = b_true;
+        v->menu_turn++;
         if (of_files(v))
             menu_add(v, Act_CopyPos, in_file && v->file_of[at] != at ? "Copy location  (file:line)" : "Copy path");
         if (!menu_add_copies(v, at) && n->name.size)
@@ -366,6 +394,7 @@ internal void menu_path(View *v, u32 from, f32 x, f32 y) {
         return;
     v->menu_count = 0;
     v->menu_open = b_true;
+    v->menu_of_box = b_false;
     v->menu_x = x;
     v->menu_y = y;
     hold(v, &v->menu_node, path_up(v, from)); /* the others are found from it */
@@ -433,6 +462,10 @@ internal void menu_do(View *v, u32 k) {
     u32 act = v->menu[k].act;
     v->menu_other = v->menu[k].other;
     String8 what = Str8(v->menu[k].what, act == Act_CopyWhat ? v->menu[k].what_len : 0);
+    if (act == Act_Offer) {
+        command(v, VCmd_Offer, Str8(0, 0), v->menu[k].what_len, Str8(0, 0))->number = v->menu_turn;
+        return;
+    }
     if (act == Act_GoOutMore) {
         menu_path(v, v->menu[k].what_len, v->menu_x, v->menu_y);
         return;

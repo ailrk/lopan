@@ -532,6 +532,11 @@ Click to be asked again.	Klicken, um wieder gefragt zu werden.
 %.*s may not read the map on the left	%.*s darf die linke Karte nicht lesen
 Show in %.*s	In %.*s zeigen
 nothing there stands for this	dort steht nichts dafür
+done	erledigt
+no answer came: it isn't known whether it was done	keine Antwort: ob es getan wurde, ist nicht bekannt
+it was not done	es wurde nicht getan
+only a person's click does this: a script sent nothing	das geht nur mit dem Klick eines Menschen: ein Skript hat nichts gesendet
+this isn't offered any more	das wird nicht mehr angeboten
 Not found in %.*s: the code has changed	In %.*s nicht gefunden: der Code hat sich geändert
 The line has moved: it is %.*s, now at %u	Die Zeile ist gewandert: es ist %.*s, jetzt in %u
 what you choose is lit on the map beside it	was du wählst, leuchtet auf der Karte daneben

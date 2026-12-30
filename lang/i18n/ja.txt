@@ -532,6 +532,11 @@ Click to be asked again.	クリックすると、もう一度確認します。
 %.*s may not read the map on the left	%.*s は左のマップを読めません
 Show in %.*s	%.*s で表示
 nothing there stands for this	これに対応するものはそこにありません
+done	完了しました
+no answer came: it isn't known whether it was done	応答がありませんでした：実行されたかどうかは不明です
+it was not done	実行されませんでした
+only a person's click does this: a script sent nothing	これは人のクリックでのみ行われます：スクリプトは何も送信しませんでした
+this isn't offered any more	これはもう提供されていません
 Not found in %.*s: the code has changed	%.*s に見つかりません：コードが変更されています
 The line has moved: it is %.*s, now at %u	行が移動しました：%.*s、現在は %u 行目です
 what you choose is lit on the map beside it	選んだものを隣のマップで光らせます

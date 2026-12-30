@@ -532,6 +532,11 @@ Click to be asked again.	单击可重新询问。
 %.*s may not read the map on the left	%.*s 不能读取左边的地图
 Show in %.*s	在 %.*s 中显示
 nothing there stands for this	那里没有与此对应的内容
+done	已完成
+no answer came: it isn't known whether it was done	没有收到回答：不知道是否已执行
+it was not done	没有执行
+only a person's click does this: a script sent nothing	只有人的点击才会执行：脚本没有发送任何内容
+this isn't offered any more	此项已不再提供
 Not found in %.*s: the code has changed	在 %.*s 中找不到：代码已更改
 The line has moved: it is %.*s, now at %u	该行已移动：它是 %.*s，现在位于第 %u 行
 what you choose is lit on the map beside it	选中的内容会在旁边的地图上亮起

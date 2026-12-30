@@ -1069,6 +1069,7 @@ struct View {
     Arena *arena;    /* what outlives an index */
     Arena *ix_arena; /* what is derived from the current one */
     Project *proj;
+    u64 index_turn;
     Index *ix;
     Palette pal;
     b32 dark;
@@ -1258,15 +1259,18 @@ struct View {
     b32 settings_open;
     /* the menu a right click opens: what can be done with what is under the pointer */
     struct {
-        u8 label[72];
+        u8 label[240];
         u32 label_len;
         u8 act;
         b32 rule;
         MapNo other; /* Act_ShowIn */
         u8 what[24]; /* Act_CopyWhat: what of the node, as the source names it (copy:WHAT) */
         u32 what_len;
-    } menu[24];
+    } menu[32];
     u32 menu_count;
+    u64 menu_turn;   /* counted up with each box's menu */
+    u32 menu_offers; /* what programs offer stands from that row on (View_SetMenuOffers) */
+    b32 menu_of_box;
     MapNo menu_other; /* the row picked was about that map */
     NodeRef menu_node;
     f32 menu_x, menu_y;
@@ -2901,6 +2905,9 @@ void View_SetDark(View *v, b32 dark) {
 Color View_Background(View *v) {
     return v->pal.bg;
 }
+u64 View_IndexTurn(View *v) {
+    return v->index_turn;
+}
 Index *View_Index(View *v) {
     return v->ix;
 }
@@ -3354,6 +3361,7 @@ internal u32 texts_carried(View *v, Index *old, Index *ix, u32 *was_at, Arena *n
 
 void View_SetIndex(View *v, Project *p, Index *ix, f64 now) {
     Index *old = v->ix;
+    v->index_turn++;
     v->wanted_count = 0; /* nodes of the index before */
     if (v->proj != p) {
         View_SetStats(v, Str8(0, 0), Str8(0, 0)); /* another project: none of the last one's stats */

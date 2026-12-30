@@ -841,6 +841,12 @@ String8 Proj_RemoteSetting(Arena *arena, String8 name, char const *what) {
  * program of its own: "./program (mapper)", "box:/src". Not how it is
  * kept, with an option and tabs between its arguments. `whole`: the path as it
  * was given; else its last part */
+String8 Proj_With(Arena *arena, String8 place) {
+    String8 option = Str8Lit("--with=");
+    return Str8HasPrefix(place, option) ? Str8Copy(arena, Str8PathBase(Str8Skip(Str8Eat(&place, '\t'), option.size)))
+                                        : Str8(0, 0);
+}
+
 String8 Proj_PlaceSaid(Arena *arena, String8 place, b32 whole) {
     String8 option = Str8Lit("--with="), with = Str8(0, 0), rest = place;
     if (Str8HasPrefix(rest, option))
