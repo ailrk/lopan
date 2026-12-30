@@ -359,7 +359,8 @@ internal void draw_tip_asked(View *v) {
     Hot *on = hot_at(v, v->mx, v->my);
     b32 row = on && (on->kind == Hot_Stat || on->kind == Hot_Kind || on->kind == Hot_Layer || on->kind == Hot_VLayer ||
                      on->kind == Hot_FindOnly || on->kind == Hot_FindAll || on->kind == Hot_EditorPlace ||
-                     on->kind == Hot_ReaderSign);
+                     on->kind == Hot_ReaderSign || on->kind == Hot_Tilt || on->kind == Hot_Ring ||
+                     on->kind == Hot_Panels || on->kind == Hot_MiniSize);
     if (!text.size || !row || v->down)
         return; /* (something else is over the row) */
     Gfx *g = v->g;
@@ -582,16 +583,19 @@ internal void draw_layers(View *v) {
         b32 whole = i == v->type_count + 1;
         if (whole) {
             f32 ry = y + U(v, 6) + row++ * rh, bs = U(v, 12);
+            f32 there = v->ring.asked ? 0.45f : 1; /* pale: there is nothing to choose */
             if (mouse_in(v, x, ry, w, rh)) {
-                g->rect(g->ctx, x, ry, w, rh, v->pal.hover);
-                tip = TR("Every link of the map, not only the selection's (L).");
+                if (!v->ring.asked)
+                    g->rect(g->ctx, x, ry, w, rh, v->pal.hover);
+                tip = v->ring.asked ? TR(RING_ALL_LINKS) : TR("Every link of the map, not only the selection's (L).");
                 tip_y = ry;
             }
             f32 bx = x + U(v, 12), by = ry + (rh - bs) / 2;
-            Gfx_Round(g, bx, by, bs, bs, U(v, CORNER), v->all_links ? v->pal.ink : v->pal.panel_line);
+            Gfx_Round(g, bx, by, bs, bs, U(v, CORNER), Fade(v->all_links ? v->pal.ink : v->pal.panel_line, there));
             if (!v->all_links)
                 Gfx_Round(g, bx + 1.5f, by + 1.5f, bs - 3, bs - 3, 0, v->pal.panel);
-            g->text(g->ctx, Font_Sans, U(v, 13), bx + bs + U(v, 8), ry + rh * 0.68f, TR("all at once"), v->pal.dim, 0);
+            g->text(g->ctx, Font_Sans, U(v, 13), bx + bs + U(v, 8), ry + rh * 0.68f, TR("all at once"),
+                    Fade(v->pal.dim, there), 0);
             hot_add(v, x, ry, w, rh, Hot_Layer, i);
             continue;
         }
@@ -715,7 +719,8 @@ internal f32 use_row(View *v, f32 x, f32 y, f32 w, u32 k, Color c) {
 /* How the panel of the selection (or of what is under the pointer) is
  * made up, and how tall it would be with room for all of it. 0: none. */
 #define INFO_LABEL_H(v)  U(v, 40)
-#define INFO_COUNTS_H(v) U(v, 28) /* the line that stands for the lists, folded */
+#define INFO_COUNTS_H(v) U(v, 28)   /* the line that stands for the lists, folded */
+#define INFO_TURN_H(v)   U((v), 34) /* the button that leads to the ring and back */
 typedef struct {
     u32 node, lists, code_rows, rows[2], shown_uses[2][MAX_SHOWN][ROW_USES], shown_n[2][MAX_SHOWN];
     b32 sel, foldable, folded;
@@ -782,7 +787,7 @@ internal void info_shape(View *v, InfoShape *f) {
     f->foldable = f->sel && f->lists;
     f->folded = f->foldable && v->info_folded;
     f32 body = f->folded ? INFO_COUNTS_H(v) : f->lists * rh + f->code_rows * U(v, 19) + (f->lists ? U(v, 8) : 0);
-    f->h = U(v, 74) + (n->label.size ? INFO_LABEL_H(v) : 0) + body;
+    f->h = U(v, 74) + (n->label.size ? INFO_LABEL_H(v) : 0) + (f->sel ? INFO_TURN_H(v) : 0) + body;
 }
 
 /* The left side of the window, from under the search box to the bottom,
@@ -805,7 +810,7 @@ internal f32 left_room(View *v) {
  * pointer goes over the map, and nearly so when a place is selected. */
 internal f32 info_folded_h(View *v) {
     if (v->sel.at == NONE)
-        return U(v, 74) + INFO_LABEL_H(v) + INFO_COUNTS_H(v);
+        return U(v, 74) + INFO_LABEL_H(v) + INFO_TURN_H(v) + INFO_COUNTS_H(v);
     InfoShape f;
     info_shape(v, &f);
     return f.h;
@@ -1095,6 +1100,16 @@ internal void info_scroll_bar(View *v, ListRoom *room) {
 /* The panel of the selection (or of what is under the pointer), at the
  * bottom left: what it is, its name and id, its label, then what it depends
  * on and what uses it, folded to one line or as lists that scroll. */
+/* from the map to the ring, and from the ring to the place on the map */
+internal void info_turn_button(View *v, f32 x, f32 y) {
+    Gfx *g = v->g;
+    String8 text = v->ring.asked ? TR("Show it on the map") : TR("Show it in the ring");
+    f32 fs = U(v, 12.5f), h = U(v, 26), w = g->text_width(g->ctx, Font_Sans, fs, text) + U(v, 20);
+    g->rect(g->ctx, x, y, w, h, mouse_in(v, x, y, w, h) ? Fade(v->pal.turn, 0.85f) : v->pal.turn);
+    g->text(g->ctx, Font_Sans, fs, x + U(v, 10), y + h * 0.66f, text, v->pal.panel, 0);
+    hot_add(v, x, y, w, h, Hot_InfoTurn, 0);
+}
+
 internal void draw_info(View *v) {
     Gfx *g = v->g;
     InfoShape f;
@@ -1154,6 +1169,10 @@ internal void draw_info(View *v) {
     ty += U(v, 10);
     if (n->label.size) {
         ty = info_label(v, n->label, x + pad, ty, w - pad * 2);
+    }
+    if (f.sel) {
+        info_turn_button(v, x + pad, ty + U(v, 2));
+        ty += INFO_TURN_H(v);
     }
 
     if (f.folded) {

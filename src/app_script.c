@@ -725,16 +725,28 @@ internal b32 sc_open(ScriptArgs *s) {
 internal b32 sc_shot(ScriptArgs *s) {
     return screenshot(s->a, s->rest) || sc_fail("cannot write", s->rest);
 }
-/* film SECONDS NAME: what is seen from here on, 25 pictures a second: NAME000.bmp, NAME001.bmp, ... */
+/* film SECONDS [NAME]: what is seen from here on, 25 pictures a second: NAME000.bmp, NAME001.bmp, ...; and how long the
+ * frames took, without the writing (stderr) */
 internal b32 sc_film(ScriptArgs *s) {
     String8 name = s->rest;
     Str8Eat(&name, ' ');
     ArenaTemp t = ScratchGet(0, 0);
     b32 ok = b_true;
-    for (u32 k = 0; k < (u32)(s->n[0] * 25) && ok; k++) {
-        ok = screenshot(s->a, Str8F(t.arena, "%.*s%03u.bmp", Str8Expand(name), k));
+    u64 slowest = 0, all = 0;
+    u32 frames = (u32)(s->n[0] * 25);
+    for (u32 k = 0; k < frames && ok; k++) {
+        u64 t0 = SDL_GetTicksNS();
+        draw(s->a);
+        SDL_Rect one = { 0, 0, 1, 1 };
+        SDL_DestroySurface(SDL_RenderReadPixels(s->a->renderer, &one));
+        u64 took = SDL_GetTicksNS() - t0;
+        slowest = Max(slowest, took);
+        all += took;
+        ok = !name.size || screenshot(s->a, Str8F(t.arena, "%.*s%03u.bmp", Str8Expand(name), k));
         s->a->clock += 0.04;
     }
+    fprintf(stderr, "film_us slowest %llu, on average %llu\n", (unsigned long long)slowest / 1000,
+            (unsigned long long)all / 1000 / Max(1u, frames));
     ScratchRelease(t);
     return ok || sc_fail("cannot write", name);
 }
@@ -782,7 +794,7 @@ enum {
  *   older          this machine's sessions of a lopan before 0.11 are in the list, too, from the next `refresh` on
  *   copied         what was last copied            time           how long a frame takes (stderr)
  *   shot FILE      a picture (.png or .bmp)        close / open DIR   the project
- *   film SECONDS NAME   25 pictures a second of what moves: NAME000.bmp and on
+ *   film SECONDS [NAME]   25 pictures a second of what moves: NAME000.bmp and on; how long they took (stderr)
  *   picked [DIR]   as if the folder dialog had ended with that; none: it could not be shown; -, --: the user left it
  *   start          the start page: each thing on it, where, and what a click there opens
  *   recent keep    from here on what is opened is kept among the recent places, which a script's window else doesn't do

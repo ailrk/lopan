@@ -180,9 +180,17 @@ run) with one line in `.lopan/layers`. See [docs/layers.md](docs/layers.md).
 
 ![level: foundations in blue, entry points in red](web/img/level.webp)
 
+### The ring
+
+The first button by the minimap shows the same map as a ring: directories
+innermost, their files around them, and outside, as bars, what is in each
+file. Every link crosses the middle, and what you select has its links in
+colour. It shows no code, only what holds what: a whole project at one look.
+Double-click something to go to it on the map; `[` goes back to the ring.
+
 ### 3D view
 
-The cube button in the bottom-right corner tilts the map. Each place that
+The cube button by the minimap tilts the map. Each place that
 isn't opened stands up as a block, as tall as the active layer says: with
 `level` on, entry points are tall and foundations low; with `churn`, the
 files that change most. Open a file and its definitions stand up too.

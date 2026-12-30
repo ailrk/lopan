@@ -621,3 +621,12 @@ The command that leads there said: \"%.*s\"	接続コマンドの出力：\"%.*s
 attaches to it	アタッチして開く
 starts it	起動して開く
 from %.*s	%.*s から
+Show it on the map	地図で表示
+Show it in the ring	リングで表示
+Map or ring	地図またはリング
+The map in 3D	地図を 3D で表示
+Show or hide the panels	パネルの表示と非表示
+The minimap's size	ミニマップの大きさ
+3D is for the map: the ring lies flat	3D は地図用です。リングは平面で表示されます
+The ring shows every link, always.	リングには常にすべてのリンクが表示されます。
+boxes are moved on the map	箱は地図の上で移動します

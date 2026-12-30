@@ -2557,7 +2557,7 @@ static void test_surfaces(void) {
             break;
         case 7:
             v->editor.place = Place_Float;
-            v->editor.x = 20;
+            v->editor.x = 400; /* over the minimap */
             v->editor.y = 80;
             editor_open(v, v->sel.at, Str8(0, 0));
             break;
@@ -5139,6 +5139,201 @@ static void test_change_signs(void) {
     v->g = 0;
 }
 
+/* ---- the map as a ring (src/lopan_ring.c, src/view_ring.c) ---- */
+
+static u64 g_ring_seed;
+static u32 ring_roll(u32 n) {
+    g_ring_seed = g_ring_seed * 6364136223846793005ull + 1442695040888963407ull;
+    return (u32)((g_ring_seed >> 33) % n);
+}
+
+/* a node's children side by side in its box, now across and now down, as large as chance has it */
+static void ring_boxes(Index *ix, u32 at, b32 across) {
+    Node *n = &ix->nodes[at];
+    f64 done = 0;
+    for (u32 c = n->first_child, k = 0; c != NODE_NONE; c = ix->nodes[c].next_sibling, k++) {
+        f64 left = 1 - done, part = k + 1 == n->child_count ? left : left * (0.05 + ring_roll(80) / 100.0);
+        Node *child = &ix->nodes[c];
+        child->x = n->x + (across ? n->w * done : 0);
+        child->y = n->y + (across ? 0 : n->h * done);
+        child->w = across ? n->w * part : n->w;
+        child->h = across ? n->h : n->h * part;
+        done += part;
+        ring_boxes(ix, c, !across);
+    }
+}
+
+/* any tree: of directories and files, or of things that are neither */
+static Index *ring_tree(u32 nodes, b32 of_files, u32 deep) {
+    static char const *const others[] = { "thing", "table", "text", "group", "pod" };
+    Index *ix = Idx_Make();
+    ArenaTemp t = ScratchGet(0, 0);
+    Idx_AddNode(ix, Str8Lit("."), Str8(0, 0), Str8Lit("dir"), Str8Lit("all"), Str8(0, 0), 0, 0);
+    char const **kinds = PushArray(t.arena, char const *, nodes + 1);
+    kinds[0] = "dir";
+    for (u32 i = 1; i <= nodes; i++) {
+        /* `deep` of 100 hang on the one before: a long chain */
+        u32 up = ring_roll(100) < deep ? i - 1 : ring_roll(i);
+        b32 in_dir = !strcmp(kinds[up], "dir");
+        kinds[i] = !of_files ? others[ring_roll(5)] : !in_dir ? "fn" : ring_roll(3) ? "file" : "dir";
+        String8 parent = up ? Str8F(t.arena, "n%u", up) : Str8Lit(".");
+        String8 name = ring_roll(9) ? Str8F(t.arena, "name%u", i) : Str8(0, 0);
+        Idx_AddNode(ix, Str8F(t.arena, "n%u", i), parent, Str8C(kinds[i]), name, Str8(0, 0), 0, 0);
+    }
+    for (u32 i = 0; i < nodes; i++)
+        Idx_AddEdge(ix, Str8Lit("call"), Str8F(t.arena, "n%u", 1 + ring_roll(nodes)),
+                    Str8F(t.arena, "n%u", 1 + ring_roll(nodes)), 1 + ring_roll(5), Str8Lit("name"));
+    Idx_Link(ix);
+    ScratchRelease(t);
+    Node *root = &ix->nodes[ix->root];
+    root->w = 1000;
+    root->h = 700;
+    ring_boxes(ix, ix->root, b_true);
+    return ix;
+}
+
+/* each piece in the turn of what it is in, none over the next, in the band that is its own */
+static void test_ring_laid(Arena *arena) {
+    g_ring_seed = 11;
+    for (u32 round = 0; round < 200; round++) {
+        ArenaTemp t = ArenaTempBegin(arena);
+        Index *ix = ring_tree(round % 50 ? 1 + ring_roll(150) : round / 50, round & 1, round % 7 == 0 ? 95 : 20);
+        Ring ring = Ring_Lay(arena, ix);
+        u32 bad = 0;
+        CHECK(ring.count == ix->node_count);
+        for (u32 i = 0; i < ix->node_count; i++) {
+            RingPiece *p = &ring.pieces[i];
+            Node *n = &ix->nodes[i];
+            if (n->parent == NODE_NONE)
+                continue;
+            RingPiece *up = &ring.pieces[n->parent];
+            f64 hair = 1e-9;
+            bad += !(p->a0 >= up->a0 - hair && p->a1 <= up->a1 + hair && p->a1 >= p->a0); /* (not a number: bad, too) */
+            bad += !(p->r1 > p->r0 || p->blank || n->w * n->h <= 0) || p->tall < p->r1;
+            if (p->part == Ring_Band)
+                bad += up->part > Ring_Band || p->r0 < RING_BANDS || p->r1 > RING_FILES + 0.01f || p->a1 <= p->a0;
+            else if (p->part == Ring_File)
+                bad += up->part > Ring_Band || p->r0 != RING_FILES || p->a1 <= p->a0;
+            else
+                bad += p->part != Ring_Bar || up->part < Ring_File || p->r0 != RING_BARS || p->r1 > RING_TIPS;
+            bad += p->part == Ring_Bar && up->part == Ring_Bar && p->r1 > up->r1; /* no longer than what it is in */
+            for (u32 o = ix->nodes[n->parent].first_child; o != NODE_NONE; o = ix->nodes[o].next_sibling)
+                bad += o != i && p->a0 < ring.pieces[o].a1 - hair && ring.pieces[o].a0 < p->a1 - hair;
+        }
+        CHECK(bad == 0);
+        Idx_Release(ix);
+        ArenaTempEnd(t);
+    }
+}
+
+static u32 g_held, g_shown;
+static b32 ring_hold(void *ctx, u32 w, u32 h) {
+    (void)ctx;
+    CHECK(w && h && w <= RING_HELD_MOST && h <= RING_HELD_MOST);
+    g_held++;
+    return b_true;
+}
+static void ring_let_go(void *ctx) {
+    (void)ctx;
+}
+static void ring_put(void *ctx, f32 x, f32 y, f32 w, f32 h, f32 alpha) {
+    (void)ctx, (void)x, (void)y, (void)w, (void)h, (void)alpha;
+    g_shown++;
+}
+
+/* draws until nothing moves any more; how many of these drew the ring anew */
+static u32 ring_rests(View *v, Gfx *g, f64 *now) {
+    u32 held = g_held;
+    for (u32 k = 0; k < 400; k++) {
+        View_Draw(v, g, *now += 0.02);
+        if (k > 2 && !View_Animating(v))
+            break;
+    }
+    CHECK(!View_Animating(v));
+    return g_held - held;
+}
+
+static void ring_press(View *v, f32 x, f32 y, u32 clicks) {
+    View_MouseMove(v, x, y);
+    View_MouseDown(v, VButton_Left, x, y, clicks, 0);
+    View_MouseUp(v, VButton_Left, x, y);
+}
+
+/* seen as a ring, what is under the pointer is the piece that is drawn there; into it and back; and at rest it isn't
+ * drawn anew */
+static void test_ring_seen(void) {
+    Gfx g = { .w = 1400,
+              .h = 900,
+              .rect = kept_rect,
+              .quad = kept_quad,
+              .text = kept_text,
+              .text_width = even_width,
+              .mono_advance = one_wide,
+              .clip = no_clip,
+              .unclip = no_unclip,
+              .hold = ring_hold,
+              .held = ring_let_go,
+              .show = ring_put };
+    g.ctx = &g;
+    g_ring_seed = 5;
+    for (u32 round = 0; round < 24; round++) {
+        View *v = View_Make();
+        f64 now = 1;
+        Index *ix = ring_tree(round < 2 ? round : 5 + ring_roll(120), round & 1, round % 5 == 0 ? 90 : 20);
+        View_SetIndex(v, 0, ix, now);
+        ring_rests(v, &g, &now);
+        Camera map = camera_goal(v);
+        f32 bx, by;
+        corner_at(v, Corner_Ring, &bx, &by);
+        ring_press(v, bx, by, 1);
+        ring_rests(v, &g, &now);
+        CHECK(v->ring.on && v->ring.shape == 1);
+
+        /* the middle of each piece picks it: a bar, or one that stands in it */
+        u32 wrong = 0, last = NONE;
+        for (u32 i = 0; i < ix->node_count; i++) {
+            RingPiece *p = ring_piece(v, i);
+            f32 x, y;
+            if (p->part == Ring_Whole || p->blank || (p->a1 - p->a0) * RING_FILES * ring_sight(v).k < 1)
+                continue;
+            ring_middle_at(v, i, &x, &y);
+            u32 at = node_at(v, x, y);
+            wrong += at == NONE || (p->part == Ring_Bar ? !inside(v, at, i) : at != i);
+            last = i;
+        }
+        CHECK(wrong == 0);
+        CHECK(node_at(v, (f32)ring_sight(v).cx, (f32)ring_sight(v).cy) == NONE); /* the disc is of nothing */
+
+        /* at rest, and moved by a little, it is the picture there is; another selection makes a new one */
+        CHECK(ring_rests(v, &g, &now) == 0);
+        View_PanBy(v, 30, -20);
+        CHECK(ring_rests(v, &g, &now) == 0);
+        if (last != NONE) {
+            select_node(v, last);
+            CHECK(ring_rests(v, &g, &now) == 1);
+            /* the wheel: while it glides the picture grows, and is drawn anew where it stops */
+            View_Wheel(v, 700, 450, 1, 0, now);
+            CHECK(ring_rests(v, &g, &now) <= 3);
+            Camera ring = camera_goal(v);
+            /* Enter: on the map, and on to it; [ : the ring, as it was */
+            View_Key(v, VKey_Enter, 0);
+            ring_rests(v, &g, &now);
+            CHECK(!v->ring.on && v->ring.shape == 0 && v->sel.at == last);
+            View_Text(v, Str8Lit("["));
+            ring_rests(v, &g, &now);
+            CHECK(v->ring.on && v->sel.at == last && camera_same(camera_goal(v), ring));
+        }
+        /* the button again: the map, where it was left, if nobody moved it */
+        if (last == NONE) {
+            corner_at(v, Corner_Ring, &bx, &by);
+            ring_press(v, bx, by, 1);
+            ring_rests(v, &g, &now);
+            CHECK(!v->ring.on && v->ring.shape == 0 && camera_same(camera_goal(v), map));
+        }
+        View_Clear(v);
+    }
+}
+
 /* only the matching lines are shown, and none matches: no key goes round for ever for a line to stand on. On a page
  * without cells a step can stay where it is, at a line's end */
 static void test_none_left(void) {
@@ -5930,6 +6125,8 @@ int main(void) {
     test_page_letters(arena);
     test_page_wrap(arena);
     test_tilt_order();
+    test_ring_laid(arena);
+    test_ring_seen();
     test_page_parts(arena);
     test_page_aside(arena);
     test_reader_after();

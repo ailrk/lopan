@@ -2363,7 +2363,7 @@ X
     forget; echo "editor-place right" >> "$t/config/lopan/settings"
     long 960x540 "wait 1" > /dev/null
     out="$(sed -n 's/^info_right //p' "$t/tab-said" | tail -1) $(sed -n 's/^minimap //p' "$t/tab-said" | tail -1)"
-    check "small: at the right, the small map is beside the panel of the selection (that ends, then the map: $out)" '(set -- $out; [ $# = 5 ] && [ "$1" -lt "$2" ] && [ "$4" -gt 100 ])'
+    check "small: at the right, the small map is beside the panel of the selection (that ends, then the map: $out)" '(set -- $out; [ $# = 5 ] && [ "$1" -lt "$2" ] && [ "$4" -gt 50 ])'
     # the panel's cross is beside its bar: held where the bar can be held, at its very top, that moves the text
     at_foot; was=$(long 1300x860 "wait 1" | cut -d'|' -f1); y=$(($(sed -n 's/^bar panel \([0-9]*\) .*/\1/p' "$t/tab-said") + 6))
     out=$(for x in 1284 1290 1295; do at_foot; long 1300x860 "drag $x $y $x $((y + 60)); wait 1" | cut -d'|' -f1; done | tr '\n' '|')
@@ -3366,6 +3366,21 @@ X
     out=$(on "$views" --size 1200x800 --script "goto mid; $glide state" 2>/dev/null) || true
     check "app: 3D: up close, the map lies flat to read (got: $(st "$out" tilt))" '[ "$(st "$out" tilt)" = "0.00" ]'
     rm -f "$t/config/lopan/settings"
+    # the ring: the button by the minimap turns the map into it. Picked there, gone into and come back from
+    out=$(on "$views" --size 1200x800 --script "fit; state" 2>/dev/null) || true
+    rb=$(st "$out" ring_button)
+    out=$(on "$views" --size 1200x800 --script "fit; click $rb; wait 1; goto mid; wait 1; state" 2>/dev/null) || true
+    check "app: ring: the button turns the map into a ring (got: $(st "$out" ring))" '[ "$(st "$out" ring)" = "1.00" ] && [ "$(st "$out" ring_pieces)" -gt 2 ]'
+    at=$(st "$out" sel_at)
+    out=$(on "$views" --size 1200x800 --script "fit; click $rb; wait 1; click $at; print; dclick $at; wait 1; wait 1; state; type [; wait 1; state" 2>/dev/null) || true
+    check "app: ring: a click picks what is drawn there (got: $(echo "$out" | head -1))" '[ "$(echo "$out" | head -1)" = mid ]'
+    check "app: ring: two clicks go to it on the map, and [ back to the ring (got: $(echo "$out" | sed -n "s/^ring //p" | tr "\n" " "))" '[ "$(echo "$out" | sed -n "s/^ring //p" | tr "\n" " ")" = "0.00 1.00 " ]'
+    out=$(on "$views" --size 1200x800 --script "fit; click $rb; wait 1; click $tb; wait 1; state; click $rb; wait 1; state" 2>/dev/null) || true
+    check "app: ring: 3D is not for it, and says so (got: $(st "$out" toast))" '[ "$(st "$out" tilt | head -1)" = "0.00" ] && echo "$out" | grep -q "^toast 3D is for the map"'
+    # a map without a size, as a source may send it, breaks neither
+    printf 'n|.||dir||0|0|nothing\nb|.|0|0|0|0|0|0|0\n' | map "$t/nosize.map"
+    out=$(on "$t/nosize.map" --size 1200x800 --script "wait 1; wheel 500 400 2; wait 1; state; click $rb; wait 1; state" 2>/dev/null) || true
+    check "app: a map of no size has a middle (got: $(echo "$out" | sed -n "s/^camera //p" | tr "\n" ","))" '[ "$(echo "$out" | sed -n "s/^camera //p" | tr "\n" ",")" = "0 0,0 0," ]'
     # ---- what the reader does, and what it does to the map ----
     vw=$t/long.map
     in_view() { on "$vw" --size 1000x700 --script "$1" 2>/dev/null || true; }

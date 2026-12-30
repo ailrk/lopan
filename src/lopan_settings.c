@@ -8,7 +8,7 @@
  *
  *   theme   light | dark | system
  *   grain   file | interface | def | block   how fine a project is cut when opened
- *   view    3d                        the map at a slant (the button beside the corner one)
+ *   view    3d                        the map at a slant (the cube by the minimap)
  *   left    select                    a left drag on code picks text (else it pans, like everywhere)
  *   scale   1.0                       size of the interface, times the display's
  *   follow  on | off                  go to each change as it is written

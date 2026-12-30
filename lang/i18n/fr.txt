@@ -621,3 +621,12 @@ The command that leads there said: \"%.*s\"	La commande qui y mène a dit : \"%.
 attaches to it	s'y attache
 starts it	le lance
 from %.*s	de %.*s
+Show it on the map	Montrer sur la carte
+Show it in the ring	Montrer dans l'anneau
+Map or ring	Carte ou anneau
+The map in 3D	La carte en 3D
+Show or hide the panels	Afficher ou masquer les panneaux
+The minimap's size	Taille de la mini-carte
+3D is for the map: the ring lies flat	la 3D est pour la carte : l'anneau est à plat
+The ring shows every link, always.	L'anneau montre toujours tous les liens.
+boxes are moved on the map	les boîtes se déplacent sur la carte

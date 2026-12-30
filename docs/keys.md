@@ -6,7 +6,8 @@
 |---|---|
 | drag, wheel | pan, zoom. The middle button pans from anywhere, over panels too, without picking anything |
 | drag on code | pans, like anywhere on the map. To pick text out of the code instead (and copy it with `Ctrl+C`, Cmd+C on a Mac), set `left` to `select` in the settings (`,`) |
-| the cube button (bottom right) | the map at a slant, in 3D: places stand up as blocks, as tall as the active tint layer says (level, steps, churn, age…), and the selection's lines arch from block to block. Zoomed in to read, the map lies flat again. Remembered |
+| the ring button (by the minimap) | the same map as a ring: directories innermost, their files around them, and in each file's place what is in it, as bars, the longer the more there is of it. All links run across the middle, those of the selection in their colours. Selecting, searching, layers, the detail level and the trail work as on the map. Double-click, `Enter` or "Show it on the map" goes back to the map and on to the place; `[` brings the ring back. Boxes are moved on the map only, and 3D is the map's |
+| the cube button (by the minimap) | the map at a slant, in 3D: places stand up as blocks, as tall as the active tint layer says (level, steps, churn, age…), and the selection's lines arch from block to block. Zoomed in to read, the map lies flat again. Remembered |
 | click | select: lines go to what it depends on (warm colours) and to what uses it (cool colours). Once you're zoomed in far enough to read code, the exact names are marked too: inside the selection, each name it depends on; in the code that uses it, the line that uses it, which is where the blue line ends. Places off screen get an arrow at the edge of the window, which you can click. The panel lists the lines of code under each place it names; click one to go to it |
 | click a line | follow it: the other end is selected, and the step stays on the map, numbered, with the line you took (a trail). A blue one lands on the line that uses what you came from. Keep clicking to trace a long chain; the steps are listed at the top, each a click away |
 | `Backspace` | one step back on the trail; without a trail, back in the history (Shift+Backspace: forward). `w` shows all of the trail, `Esc` ends it |
@@ -33,8 +34,8 @@
 | `u` | undo |
 | `a` | show everything the selection reaches and everything that reaches it, following lines as far as they go. Useful for asking what a change could break. Press again for direct links only |
 | right click | a context menu: go to, open in editor, path from the selection, everything it reaches, copy location (`file:line`), name, text or id, rename, move, new file, remove. It also shows what the active layers say about the place. On empty map: search, detail level, redo the layout, export, settings |
-| the button on the minimap | its size: small, big, hidden (remembered) |
-| the button in the bottom-right corner, or `\` | hide every panel and show the map alone; again to bring them back (remembered) |
+| the minimap (bottom right) | the whole map, small, with a frame around what the window shows: click or drag there to go there. The five arcs over it say how far in you are: the whole map, a directory, a file, something in it, inside that. The button with two corners changes its size: small, big, hidden (remembered) |
+| the panels button (by the minimap), or `\` | hide every panel but the minimap; again to bring them back (remembered) |
 | `,` then `lines` | long lines: shown whole (the default: the box as wide as the longest line, up to 300 columns; longer lines, like minified JSON, wrap at 300), cut at 100 (a `›` at the edge; hover there for the whole line), or wrapped at 100 |
 | on a touch screen | drag to pan, and flick to let it glide; pinch to zoom; tap to select; tap with two fingers to zoom out; hold a finger still for the menu |
 | the ▾ on the selection's panel | fold its lists down to one line of counts (remembered). When the lists don't fit, the wheel scrolls them, or drag the bar on the right (or click its track to jump). "… N more" unfolds the rest of a list |

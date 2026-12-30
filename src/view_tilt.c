@@ -396,6 +396,10 @@ internal void tilt_arc(View *v, f32 ax, f32 ay, f32 za, f32 cx, f32 cy, f32 bx, 
 }
 
 internal void tilt_toggle(View *v) {
+    if (v->ring.asked) {
+        View_Toast(v, TR(RING_FLAT), v->now);
+        return;
+    }
     v->tilt_on = !v->tilt_on;
     if (v->tilt_on && tilt_reading(v))
         View_Toast(v, TR("zoom out to see 3D"), v->now);

@@ -146,6 +146,15 @@ typedef struct {
     u64 of;   /* all that it was drawn from, as a number */
     u32 lost; /* Gfx.held_lost */
 } RingHeld;
+/* the links of the map being gathered, a part in each frame */
+typedef struct {
+    u32 doing;      /* Gather_* */
+    u32 of;         /* RingView.laid_no */
+    u64 types;      /* of these types of line */
+    u32 next;       /* the edge to go on with */
+    RingTie *table; /* by both ends */
+    u32 cap, used;
+} RingGather;
 typedef struct {
     b32 asked; /* the button is down */
     b32 on;    /* and so it is: the camera is the ring's, and the pointer on it. (Tilted, the map lies flat first) */
@@ -161,11 +170,13 @@ typedef struct {
     u32 seen;    /* how many pieces the last frame drew */
     /* the links behind the selection's, and what they were gathered for */
     Arena *arena;
-    RingTie *haze;
+    RingTie *haze, *haze_buf[2];
+    usize haze_end; /* of these, in the arena: behind it is what gather needs */
+    u32 haze_no;    /* counts how often they were others */
+    RingGather gather;
     u32 haze_count, haze_all;
     RingHeld held;
     u32 haze_of; /* laid_no */
-    i32 haze_size;
     u64 haze_types;
 } RingView;
 
@@ -232,6 +243,7 @@ enum {
     Hot_Turn,
     Hot_Tilt,
     Hot_Ring,
+    Hot_InfoTurn,
     Hot_StatFold,
     Hot_Stat,
     Hot_Kind,
@@ -1309,7 +1321,7 @@ struct View {
     b32 halt_leaves;        /* it was let go, and hasn't said yet that it goes on */
     b32 halt_ends;          /* the pause that space ended last held it, or was to */
     CaretPlace caret;       /* of the box that has the keys, as drawn last */
-    b32 panels_hidden;      /* every panel put away, the map alone (the button in the corner, \\) */
+    b32 panels_hidden;      /* every panel put away, the map alone, and the minimap (a button by it, \\) */
     b32 touch;              /* the last input was a finger: a tap may wander further before it is a drag */
     LongLines lines;        /* lines longer than a piece is wide: cut, wrapped, or whole (the setting `lines`) */
     NodeRef hover_cut;      /* a cut line under the pointer: its piece; the rest of the line is on a card */
@@ -1385,7 +1397,7 @@ struct View {
     u32 tsel_a_line, tsel_a_byte, tsel_b_line, tsel_b_byte; /* where the drag began, and where it is */
     b32 tsel_drag;                                          /* being dragged out now */
     /* the 3D view (view_tilt.c) */
-    b32 tilt_on;            /* asked for: the button beside the corner one */
+    b32 tilt_on;            /* asked for: the cube by the minimap */
     f32 tilt;               /* how far the map is tilted now: 0 flat, 1 all the way */
     f32 tilt_z;             /* how high what is being drawn stands, in pixels */
     f32 vx0, vy0, vx1, vy1; /* the part of the flat screen in sight (tilted, more than the window) */
@@ -1410,6 +1422,9 @@ internal b32 mouse_in(View *v, f32 x, f32 y, f32 w, f32 h);
 internal Link *link_at(View *v, f32 x, f32 y);
 internal void trail_selected(View *v, u32 node); /* view_trail.c */
 /* view_ring.c */
+#define RING_FLAT      "3D is for the map: the ring lies flat"
+#define RING_ALL_LINKS "The ring shows every link, always."
+#define RING_NO_MOVES  "boxes are moved on the map"
 internal Box64 whole_box(View *v);
 internal b32 ring_shows_inside(View *v, u32 i);
 internal u32 ring_at(View *v, f32 px, f32 py);
@@ -3634,7 +3649,7 @@ b32 View_Animating(View *v) {
         return b_true;
     if (v->tilt != (tilt_wanted(v) ? 1.0f : 0.0f))
         return b_true; /* tilting or flattening */
-    if (v->ring.turning || v->ring.asked != v->ring.on)
+    if (v->ring.turning || v->ring.asked != v->ring.on || (v->ring.on && v->ring.gather.doing))
         return b_true;
     if (v->fling_vx != 0 || v->fling_vy != 0)
         return b_true;

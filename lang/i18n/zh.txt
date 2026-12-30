@@ -621,3 +621,12 @@ The command that leads there said: \"%.*s\"	通往那里的命令说：\"%.*s\"
 attaches to it	附加到它
 starts it	启动它
 from %.*s	来自 %.*s
+Show it on the map	在地图上显示
+Show it in the ring	在环形图中显示
+Map or ring	地图或环形图
+The map in 3D	以 3D 显示地图
+Show or hide the panels	显示或隐藏面板
+The minimap's size	小地图的大小
+3D is for the map: the ring lies flat	3D 用于地图：环形图是平面的
+The ring shows every link, always.	环形图始终显示所有连线。
+boxes are moved on the map	请在地图上移动方框

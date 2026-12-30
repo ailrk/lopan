@@ -39,7 +39,9 @@ internal f32 mini_radius(View *v) {
         return 0;
     f32 top = v->panels_hidden ? 0 : v->layers_bottom;
     f32 room = v->H - top - U(v, MINI_FOOT + MINI_AROUND * 2 + 10);
-    f32 r = Min(U(v, v->mini_size == 1 ? MINI_BIG : MINI_SMALL), Min(room / 2, v->W * 0.2f));
+    /* beside the panel of the selection, with the buttons at its left */
+    f32 beside = v->W - left_w(v) - U(v, MINI_RIGHT + MINI_AROUND + MINI_BUTTON * 2 + 32);
+    f32 r = Min(U(v, v->mini_size == 1 ? MINI_BIG : MINI_SMALL), Min(room, beside) / 2);
     return r >= U(v, MINI_LEAST) ? r : 0;
 }
 
@@ -150,14 +152,21 @@ internal void icon_line(View *v, f32 cx, f32 cy, f32 const *at, u32 points, Colo
 
 internal void draw_corner_button(View *v, CornerButton which) {
     static u32 const kinds[Corner_COUNT] = { Hot_Ring, Hot_Tilt, Hot_Panels, Hot_MiniSize };
+    String8 tips[Corner_COUNT] = { TR("Map or ring"), v->ring.asked ? TR(RING_FLAT) : TR("The map in 3D"),
+                                   TR("Show or hide the panels"), TR("The minimap's size") };
     Gfx *g = v->g;
     f32 x, y, r = U(v, MINI_BUTTON);
     corner_at(v, which, &x, &y);
+    hot_add(v, x - r, y - r, r * 2, r * 2, Hot_Panel, 0); /* what is under it isn't pointed at */
     b32 over = mouse_in(v, x - r, y - r, r * 2, r * 2);
-    b32 on = (which == Corner_Ring && v->ring.asked) || (which == Corner_Tilt && v->tilt_on);
+    b32 on = (which == Corner_Ring && v->ring.asked) || (which == Corner_Tilt && v->tilt_on && !v->ring.asked);
     draw_round(g, x, y, r, on ? v->pal.turn : v->pal.panel);
     draw_arc(g, x, y, r - 0.5f, 0, 6.2831853f, 1, on ? v->pal.turn : v->pal.panel_line);
     Color c = on ? v->pal.panel : over ? v->pal.ink : v->pal.dim;
+    if (which == Corner_Tilt && v->ring.asked)
+        c = Fade(v->pal.dim, 0.4f); /* not here */
+    if (over)
+        tip_ask(v, x - r, r * 2, y - r, r * 2, tips[which]);
     f32 line = U(v, 1.5f);
     switch (which) {
     case Corner_Ring: {
@@ -193,6 +202,14 @@ internal void draw_corner_button(View *v, CornerButton which) {
 
 /* ---- the disc ---- */
 
+/* is it in a file? Too small for the minimap. (A map without files has all its boxes there, as deep as they are drawn) */
+internal b32 mini_in_file(View *v, u32 i) {
+    for (u32 up = N(v, i)->parent; up != NONE; up = N(v, up)->parent)
+        if (v->cls[up] == 1)
+            return b_true;
+    return b_false;
+}
+
 /* Directories and files, a few levels deep, enough to recognise the shape;
  * the layers that are on, as on the map (a directory deeper than the
  * minimap goes shows what is inside it). What changed is drawn last: it wins. */
@@ -201,7 +218,7 @@ internal void draw_mini_places(View *v, MiniMap *m) {
     Index *ix = v->ix;
     for (u32 i = 0; i < ix->node_count; i++) {
         Node *n = &ix->nodes[i];
-        if (n->depth == 0 || n->depth > 3 || v->cls[i] == 2) {
+        if (n->depth == 0 || n->depth > 3 || (v->cls[i] == 2 && mini_in_file(v, i))) {
             continue;
         }
         Box64 b = v->box[i];
@@ -209,7 +226,7 @@ internal void draw_mini_places(View *v, MiniMap *m) {
         if (bw < 1.5f || bh < 1.5f) {
             continue;
         }
-        b32 is_dir = v->cls[i] == 0, is_file = v->cls[i] == 1;
+        b32 is_file = v->cls[i] == 1, is_dir = !is_file && (v->cls[i] == 0 || n->first_child != NONE);
         g->rect(g->ctx, bx, by, bw, bh, Fade(v->pal.mini, is_dir ? 0.28f : 0.8f));
 
         b32 open = is_dir && n->depth < 3;
@@ -310,6 +327,7 @@ internal void draw_mini(View *v) {
     if (mini_shown(v)) {
         MiniMap m = mini_geo(v);
         draw_round(g, m.cx, m.cy, m.r, v->pal.disc);
+        hot_add(v, m.cx - m.r, m.cy - m.r, m.r * 2, m.r * 2, Hot_Panel, 0);
         hot_add(v, m.cx - m.r, m.cy - m.r, m.r * 2, m.r * 2, Hot_Mini, 0);
         draw_mini_places(v, &m);
         draw_mini_marks(v, &m);

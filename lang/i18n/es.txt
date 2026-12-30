@@ -621,3 +621,12 @@ The command that leads there said: \"%.*s\"	El comando que lleva allí dijo: \"%
 attaches to it	se conecta a él
 starts it	lo inicia
 from %.*s	de %.*s
+Show it on the map	Mostrar en el mapa
+Show it in the ring	Mostrar en el anillo
+Map or ring	Mapa o anillo
+The map in 3D	El mapa en 3D
+Show or hide the panels	Mostrar u ocultar los paneles
+The minimap's size	Tamaño del minimapa
+3D is for the map: the ring lies flat	el 3D es para el mapa: el anillo es plano
+The ring shows every link, always.	El anillo muestra siempre todos los enlaces.
+boxes are moved on the map	las cajas se mueven en el mapa

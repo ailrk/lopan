@@ -9,6 +9,13 @@ The version is in `VERSION`; `lopan --version` prints it, between releases with 
 - Two maps side by side: drag a tab down over the map, to the half where you want it.
 - What you choose on one of two maps side by side is lit on the other: a function in the code, and what it allocated in the running program's
   heap (this needs heappopotamus 0.7).
+- The map as a ring: a button by the minimap turns one into the other. Directories are innermost, their files around them, what is in the
+  files outside, as bars; all links cross in the middle. Nothing of what is in the boxes is shown, so a whole project is seen at once.
+  Selection, search, layers, detail level, trail and the way back work as on the map ([docs/keys.md](docs/keys.md)).
+- The panel of the selection has a button that shows it in the ring, or on the map.
+- The minimap is round. Arcs over it say how far in you are, and the buttons stand around it: ring, 3D, panels, its size. It stays when the
+  panels are hidden (`\`).
+- A map that a program gave no size can be moved and zoomed.
 - While a project is opened, or its detail level changed, the window goes on: messages from agents still come in.
 - On the map of a running program or another live source, the lines of what you select come at once, where they took up to a second.
 - Space can hold the program, too, where a map shows one that can be held (`pause` in the settings: `view`, as before, or `program`). The map is

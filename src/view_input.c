@@ -246,7 +246,8 @@ internal void click_hot(View *v, Hot *h, f32 x, f32 y) {
             break;
         }
         if (h->arg == v->type_count + 1) {
-            all_links_toggle(v);
+            if (!v->ring.asked)
+                all_links_toggle(v);
             break;
         }
         v->type_on[h->arg] = !v->type_on[h->arg];
@@ -276,6 +277,9 @@ internal void click_hot(View *v, Hot *h, f32 x, f32 y) {
         break;
     case Hot_Ring:
         ring_turn(v, !v->ring.asked, b_false);
+        break;
+    case Hot_InfoTurn:
+        ring_turn(v, !v->ring.asked, b_true);
         break;
     case Hot_Log:
         log_click(v, h->arg);
@@ -947,7 +951,9 @@ internal void map_key(View *v, u32 key, u32 mods) {
         start_rename(v);
         break;
     case VKey_Tab:
-        if (can_here(v, Source_Move))
+        if (v->ring.asked)
+            View_Toast(v, TR(RING_NO_MOVES), v->now);
+        else if (can_here(v, Source_Move))
             v->edit_mode = !v->edit_mode;
         break;
     case VKey_Backspace: {
@@ -1091,7 +1097,9 @@ internal void map_char(View *v, u8 c) {
         search_open(v);
         break;
     case 'm':
-        if (can_here(v, Source_Move))
+        if (v->ring.asked)
+            View_Toast(v, TR(RING_NO_MOVES), v->now);
+        else if (can_here(v, Source_Move))
             v->edit_mode = !v->edit_mode;
         break;
     case 'r':
@@ -1181,7 +1189,10 @@ internal void map_char(View *v, u8 c) {
         trail_only_toggle(v);
         break;
     case 'L':
-        all_links_toggle(v);
+        if (v->ring.asked)
+            View_Toast(v, TR(RING_ALL_LINKS), v->now);
+        else
+            all_links_toggle(v);
         break;
     case ' ':
         pause_turned(v);

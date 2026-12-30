@@ -3,11 +3,12 @@
 
 #include <math.h>
 
-#define RING_GAP      0.012 /* between two of the outermost boxes */
-#define RING_GAPS     0.15  /* ... and all of these together take no more of the turn */
-#define RING_LEAST    0.15  /* a file has at least so much of what one has on average: the smallest are still seen */
-#define RING_BAR_FILL 0.86  /* of its place a bar takes so much: the next stands apart */
-#define RING_BAND_W   19.0f /* how thick a band is from the second on, if there is room for all */
+#define RING_GAP       0.012 /* between two of the outermost boxes */
+#define RING_GAPS      0.15  /* ... and all of these together take no more of the turn */
+#define RING_LEAST     0.15  /* a file has at least so much of what one has on average: the smallest are still seen */
+#define RING_BAR_FILL  0.86  /* of its place a bar takes so much: the next stands apart */
+#define RING_LOOKED_AT 20000 /* so many nodes, to find how large a bar can be */
+#define RING_BAND_W    19.0f /* how thick a band is from the second on, if there is room for all */
 
 typedef f64 Weight; /* how much of the turn a piece asks for, against the others */
 
@@ -33,11 +34,12 @@ internal RingPart part_of(Node const *n, u32 height, RingPart around) {
     return height >= 2 ? Ring_Band : Ring_File;
 }
 
-/* the size that makes a bar as long as they get: all but the largest are smaller, so that one giant doesn't press the rest flat */
+/* The size that makes a bar as long as they get: all but the largest are smaller, so that one giant doesn't press the rest
+ * flat. Of very many some are looked at, evenly over all */
 internal f64 longest_bar(Arena *arena, Index *ix, RingPiece const *pieces) {
-    f64 *areas = PushArrayNoZero(arena, f64, ix->node_count + 1);
-    u32 n = 0;
-    for (u32 i = 0; i < ix->node_count; i++)
+    u32 every = ix->node_count / RING_LOOKED_AT + 1, n = 0;
+    f64 *areas = PushArrayNoZero(arena, f64, ix->node_count / every + 2);
+    for (u32 i = 0; i < ix->node_count; i += every)
         if (pieces[i].part == Ring_Bar && !pieces[i].blank)
             areas[n++] = area_of(&ix->nodes[i]);
     if (!n)
@@ -70,11 +72,10 @@ internal void lay_in_file(Index *ix, RingPiece *pieces, u32 around, f64 longest)
     f64 all = 0;
     for (u32 c = ix->nodes[around].first_child; c != NODE_NONE; c = ix->nodes[c].next_sibling)
         all += area_of(&ix->nodes[c]);
-    if (all <= 0)
-        return;
     Angle at = pieces[around].a0, room = pieces[around].a1 - at;
     for (u32 c = ix->nodes[around].first_child; c != NODE_NONE; c = ix->nodes[c].next_sibling) {
-        f64 size = area_of(&ix->nodes[c]), span = room * size / all;
+        f64 size = area_of(&ix->nodes[c]),
+            span = all > 0 ? room * size / all : 0; /* (without a size it is there, and nothing of it seen) */
         pieces[c].a0 = at;
         pieces[c].a1 = at + span * RING_BAR_FILL;
         pieces[c].r0 = RING_BARS;
@@ -111,7 +112,7 @@ Ring Ring_Lay(Arena *arena, Index *ix) {
             continue;
         Node *n = &ix->nodes[i];
         RingPiece *p = &pieces[i];
-        p->blank = n->kind_id == Kind_Text && !n->name.size;
+        p->blank = n->kind_id == Kind_Text && !n->name.size && n->first_child == NODE_NONE;
         if (n->parent == NODE_NONE)
             continue; /* the root */
         p->part = (u8)part_of(n, heights[i], pieces[n->parent].part);
