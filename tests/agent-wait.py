@@ -47,7 +47,7 @@ class Claude:
                               stdout=subprocess.PIPE).stdout.decode()
 
     def waiter(self, name, **more):
-        w = subprocess.Popen([agent, "wait", "--from", "claude"], stdin=subprocess.PIPE, stderr=subprocess.PIPE, env=self.env)
+        w = subprocess.Popen([agent, "hook", "--wait", "--from", "claude"], stdin=subprocess.PIPE, stderr=subprocess.PIPE, env=self.env)
         w.stdin.write(self.event(name, **more))
         w.stdin.close()
         self.waits.append(w)

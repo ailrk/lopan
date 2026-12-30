@@ -506,10 +506,10 @@ b32 Agent_KnowsWait(String8 program) {
     return knows;
 }
 
-/* The program of the hook that waits, as Claude Code's settings name it: "command": "PROGRAM wait --from claude", as setup
+/* The program of the hook that waits, as Claude Code's settings name it: "command": "PROGRAM hook --wait --from claude", as setup
  * writes it, in quotes where the shell needs them. Empty: there is no such hook */
 internal String8 waiting_program(Arena *arena, String8 settings) {
-    usize end = Str8FindSubstr(settings, Str8Lit(" wait --from claude\""));
+    usize end = Str8FindSubstr(settings, Str8Lit(" hook --wait --from claude\""));
     if (end == STR8_NOT_FOUND)
         return Str8(0, 0);
     usize from = end;

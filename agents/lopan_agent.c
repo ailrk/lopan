@@ -279,9 +279,9 @@ typedef struct {
     AgentSession whose;
     Arena *whose_arena;
     b32 handed;       /* a message was, and the turn it began has not ended yet: */
-    u64 rested;       /* the session rested since then as it was (for `wait`: when that was written) */
+    u64 rested;       /* the session rested since then as it was (for `hook --wait`: when that was written) */
     b32 ready;        /* the handshake is over: it may be told things */
-    b32 waits;        /* this is `lopan-agent wait`: Claude Code's hook, until one message is there */
+    b32 waits;        /* this is `lopan-agent hook --wait`: Claude Code's hook, until one message is there */
     b32 by_lines;     /* this is `lopan-agent mailbox`: no MCP */
     u32 pid;          /* the agent's process */
     b32 hooks;        /* Claude Code runs lopan's hooks with each prompt and at the end of each turn */
@@ -1752,7 +1752,9 @@ internal b32 is_quoted_word(String8 s) {
  * being lopan-agent or a path to it? Not any other that has the name in it: one
  * that logs to ~/lopan-agent.log, or runs ours and then more, is the user's own. */
 #define HOOK_ARGS " hook --from claude"
-#define WAIT_ARGS " wait --from claude"
+/* The one that waits. Not a command of its own: a lopan-agent of before 0.11, found on the PATH in place of this one, ends with 2 on a
+ * command that it doesn't know, which wakes Claude Code, again and again. `hook` always ends with 0 there, and says nothing */
+#define WAIT_ARGS " hook --wait --from claude"
 internal b32 is_hook_with(String8 command, String8 args) {
     usize args_at = Str8FindSubstr(command, args);
     if (args_at == STR8_NOT_FOUND || args_at + args.size != command.size)
@@ -1785,7 +1787,9 @@ internal b32 is_hook_with(String8 command, String8 args) {
     return b_true;
 }
 internal b32 is_our_hook(String8 command) {
-    return is_hook_with(command, Str8Lit(HOOK_ARGS)) || is_hook_with(command, Str8Lit(WAIT_ARGS));
+    /* (the last was the waiting one's for some hours before 0.11: whoever tried it then is rid of it by setup, or remove) */
+    return is_hook_with(command, Str8Lit(HOOK_ARGS)) || is_hook_with(command, Str8Lit(WAIT_ARGS)) ||
+           is_hook_with(command, Str8Lit(" wait --from claude"));
 }
 
 /* An event's list in Claude Code's settings holds entries, and each entry holds
@@ -1821,6 +1825,17 @@ internal b32 has_narrow_hook(JVal *entries) {
                 return b_true;
     }
     return b_false;
+}
+
+/* how many hooks of ours an event has, whatever program they name: two would tell each thing twice */
+internal u32 our_hooks(JVal *entries) {
+    u32 n = 0;
+    for (JVal *entry = entries && entries->kind == J_Arr ? entries->first : 0; entry; entry = entry->next) {
+        JVal *hooks = j_get(entry, "hooks");
+        for (JVal *hook = hooks && hooks->kind == J_Arr ? hooks->first : 0; hook; hook = hook->next)
+            n += is_our_hook(j_str(hook, "command"));
+    }
+    return n;
 }
 
 /* our hooks taken out of an event's list, and an entry with them when nothing
@@ -2127,7 +2142,7 @@ internal EditResult claude_hooks_add(Setup *st, JVal *root) {
             continue;
         JVal *list = j_member(st->arena, hooks, events[i].name, J_Arr);
         if ((!tells || (has_our_hook(list, tell) && !has_narrow_hook(list))) &&
-            (!waits || has_hook(list, wait, Str8Lit(WAIT_ARGS))))
+            (!waits || has_hook(list, wait, Str8Lit(WAIT_ARGS))) && our_hooks(list) == (u32)(tells + waits))
             continue;
         drop_our_hooks(list); /* one from before: of a lopan-agent that was elsewhere, or for some tools alone */
         if (tells)
@@ -2206,11 +2221,20 @@ internal int run_claude(Setup *st, char const *args) {
     return r;
 }
 
-internal int run_claude_quiet(Setup *st, char const *args) {
+/* the program of the server that Claude Code has by the name lopan; empty: it has none */
+internal String8 claude_server(Setup *st) {
     String8 bin = OS_Env("LOPAN_AGENT_CLAUDE");
-    if (!bin.size)
-        bin = Str8Lit("claude");
-    return system((char *)Str8CStr(st->arena, Str8F(st->arena, "%.*s %s >/dev/null 2>&1", Str8Expand(bin), args)));
+    String8 argv[] = { bin.size ? bin : Str8Lit("claude"), Str8Lit("mcp"), Str8Lit("get"), Str8Lit("lopan") };
+    i32 code = 1;
+    String8 said = OS_Run(st->arena, argv, ArrayCount(argv), Str8(0, 0), Str8(0, 0), b_true, &code),
+            key = Str8Lit("Command: ");
+    while (code == 0 && said.size) {
+        String8 line = Str8Trim(Str8Eat(&said, '\n'));
+        if (Str8HasPrefix(line, key))
+            return Str8Trim(Str8Skip(line, key.size));
+    }
+    /* (there, and it doesn't say what: left as it is) */
+    return code == 0 ? st->agent : Str8(0, 0);
 }
 
 /* From here on Claude Code's changelog names hooks that wait in the background and then wake it. One that doesn't know of them would
@@ -2261,9 +2285,10 @@ internal int setup(int argc, char **argv) {
             who = a;
     }
     /* the command the agents run: lopan-agent when that is what PATH finds, else this very file */
+    /* (one on the PATH may be of an older lopan, that knows less than what is set up here) */
     String8 self = OS_ExePath(st.arena);
     st.agent = Str8Lit("lopan-agent");
-    if (!OS_FindProgram(st.arena, Str8Lit("lopan-agent")).size)
+    if (!Agent_KnowsWait(st.agent))
         st.agent = self;
     st.agent_word = shell_word(st.arena, st.agent);
     b32 add = Str8Match(verb, Str8Lit("setup"));
@@ -2275,7 +2300,10 @@ internal int setup(int argc, char **argv) {
     String8 copilot_mail = Str8PathJoin(st.arena, copilot_home, Str8Lit("extensions/lopan/extension.mjs"));
     if (Str8Match(verb, Str8Lit("status"))) {
         String8 cs = OS_FileRead(st.arena, claude_settings), cm = OS_FileRead(st.arena, copilot_mcp);
-        printf("claude:  hooks %s (%.*s)\n", claude_hooks_on(st.arena, cs) ? "on" : "off", Str8Expand(claude_settings));
+        char const *on = claude_hooks_on(st.arena, cs) ? "on" : "off";
+        if (Claude_There() == Claude_Stale)
+            on = "name a lopan-agent that is gone, or of an older lopan: run `lopan-agent setup claude`";
+        printf("claude:  hooks %s (%.*s)\n", on, Str8Expand(claude_settings));
         printf("         messages from the window %s\n", claude_waits(st.arena) ? "on" : "off");
         printf("         the MCP server: see `claude mcp get lopan`\n");
         printf("copilot: MCP server %s (%.*s)\n",
@@ -2294,7 +2322,14 @@ internal int setup(int argc, char **argv) {
            Str8Expand(who));
     b32 done = b_true;
     if (Str8Match(who, Str8Lit("claude"))) {
-        if (add && !st.dry && run_claude_quiet(&st, "mcp get lopan") == 0)
+        String8 server = add && !st.dry ? claude_server(&st) : Str8(0, 0);
+        b32 stale = server.size && !Agent_KnowsWait(server);
+        if (stale) {
+            printf("  the MCP server names a lopan-agent that is gone, or of an older lopan: %.*s\n",
+                   Str8Expand(server));
+            run_claude(&st, "mcp remove --scope user lopan");
+        }
+        if (server.size && !stale)
             printf("  the MCP server: there already\n");
         else if (add)
             run_claude(&st, (char *)Str8CStr(st.arena, Str8F(st.arena, "mcp add --scope user lopan -- %.*s mcp",
@@ -2569,12 +2604,11 @@ internal b32 claude_tells(Arena *arena) {
     return prompt && stop && has_our_hook(prompt, Str8(0, 0)) && has_our_hook(stop, Str8(0, 0));
 }
 
-/* is the hook there that waits for a message? */
+/* is the hook there that waits for a message, and does its program know how to? */
 internal b32 claude_waits(Arena *arena) {
     String8 path = Str8PathJoin(arena, home_path(arena, "CLAUDE_CONFIG_DIR", ".claude"), Str8Lit("settings.json"));
-    JVal *root = j_parse_text(arena, OS_FileRead(arena, path)), *off = j_get(root, "disableAllHooks");
-    JVal *stop = j_get(j_get(root, "hooks"), "Stop");
-    return stop && !(off && off->kind == J_Bool && off->b) && has_hook(stop, Str8(0, 0), Str8Lit(WAIT_ARGS));
+    JVal *off = j_get(j_parse_text(arena, OS_FileRead(arena, path)), "disableAllHooks");
+    return !(off && off->kind == J_Bool && off->b) && Claude_There() == Claude_SetUp;
 }
 
 /* a message as Claude Code's channel takes it */
@@ -2674,7 +2708,7 @@ internal void mail_deliver(Mcp *m, Arena *arena) {
     }
 }
 
-/* ---- lopan-agent wait ---- */
+/* ---- lopan-agent hook --wait ---- */
 
 /*
  * Claude Code's hook that waits (asyncRewake): it runs beside the session until a message is there and the session rests. Then it
@@ -2915,7 +2949,7 @@ internal void handle(Mcp *m, Arena *arena, String8 line, Out *wire) {
         }
         /* Claude Code takes messages between its steps, by a way of its own ("channels") */
         if (Str8Match(m->from, Str8Lit("claude"))) {
-            /* The flag's way, where it was given (`lopan-agent wait` keeps away then). Else the hook hands them on, by a
+            /* The flag's way, where it was given (`lopan-agent hook --wait` keeps away then). Else the hook hands them on, by a
              * mailbox of its own. Where neither is there and the flag can't be seen, it is hoped for */
             i32 flag = OS_StartedWith(m->pid, Str8Lit("claude"), Str8Lit("server:lopan"));
             b32 waits = claude_waits(arena);
@@ -3015,17 +3049,20 @@ int main(int argc, char **argv) {
     if (Str8Match(cmd, Str8Lit("hook"))) {
         /* --from NAME: who the agent is; else claude, copilot... as the harness that runs it says, else "agent" */
         String8 from = OS_Env("LOPAN_FROM"), hdir = { 0 };
+        b32 waits = b_false;
         for (int i = 2; i < argc; i++) {
             if (Str8Match(Str8C(argv[i]), Str8Lit("--from")) && i + 1 < argc)
                 from = Str8C(argv[++i]);
+            else if (Str8Match(Str8C(argv[i]), Str8Lit("--wait")))
+                waits = b_true;
             else
                 hdir = Str8C(argv[i]);
         }
+        if (waits)
+            return run_wait(from.size ? from : Str8Lit("claude"));
         run_hook(hdir, from.size ? from : Str8Lit("agent"));
         return 0;
     }
-    if (Str8Match(cmd, Str8Lit("wait")))
-        return run_wait(argc > 3 && Str8Match(dir, Str8Lit("--from")) ? Str8C(argv[3]) : Str8Lit("claude"));
     if (Str8Match(cmd, Str8Lit("setup")) || Str8Match(cmd, Str8Lit("remove")) || Str8Match(cmd, Str8Lit("status")))
         return setup(argc, argv);
     b32 mailbox = Str8Match(cmd, Str8Lit("mailbox"));
@@ -3037,7 +3074,8 @@ int main(int argc, char **argv) {
             "lopan-agent status                             show what is set up\n"
             "lopan-agent mcp [DIR]                          serve the map as MCP tools (stdin, stdout)\n"
             "lopan-agent hook [DIR] [--from NAME]           pass an agent event (JSON on stdin) to the inbox\n"
-            "lopan-agent wait                               wait for what the user writes to a session (Claude's "
+            "lopan-agent hook --wait [--from NAME]          the same, until the user writes to the session (Claude "
+            "Code)\n"
             "hook)\n"
             "lopan-agent mailbox --from NAME --session ID --pid AGENT [DIR]\n"
             "                                               hand on what the user writes to a session (stdin, stdout)\n"

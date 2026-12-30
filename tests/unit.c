@@ -571,9 +571,10 @@ static void test_claude_there(Arena *arena) {
                 Str8F(arena, "%.*s%s%.*s", Str8Expand(Str8Prefix(word, at)), dir, Str8Expand(Str8Skip(word, at + 2)));
         OS_FileWrite(
             settings,
-            Str8F(arena,
-                  "{\"a\":\"b\",\"hooks\":{\"Stop\":[{\"hooks\":[{\"command\": \"%.*s wait --from claude\"}]}]}}",
-                  Str8Expand(word)));
+            Str8F(
+                arena,
+                "{\"a\":\"b\",\"hooks\":{\"Stop\":[{\"hooks\":[{\"command\": \"%.*s hook --wait --from claude\"}]}]}}",
+                Str8Expand(word)));
         CHECK(Claude_There() == Claude_Stale); /* gone */
         agent_that_says(arena, file, "0.9.0");
         CHECK(Claude_There() == Claude_Stale); /* too old */

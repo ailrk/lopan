@@ -955,7 +955,7 @@ KINDS
         HOME="$fh" LOPAN_AGENT_CLAUDE="$t/fake-claude" COPILOT_HOME= CLAUDE_CONFIG_DIR= "$agent" setup claude >/dev/null
         check "agent: setup adds its hooks once, keeping yours" '[ "$(grep -c "lopan-agent hook" "$fh/.claude/settings.json")" = 5 ] && grep -q "\"mine\"" "$fh/.claude/settings.json" && grep -q "\"theme\": \"dark\"" "$fh/.claude/settings.json"'
         # the hook that waits for messages: only for a Claude Code that knows such hooks, any other would stand still for it
-        waits_of() { grep -c "lopan-agent wait --from claude" "$1/.claude/settings.json"; }
+        waits_of() { grep -c "lopan-agent hook --wait --from claude" "$1/.claude/settings.json"; }
         check "agent: a claude that doesn't say its version gets no hook that waits" '[ "$(waits_of "$fh")" = 0 ]'
         fv="$t/agent-waits"; mkdir -p "$fv/.claude"
         for v in "2.1.286 (Claude Code)" "1.0.999 (Claude Code)" "2.1.287 (Claude Code)"; do
@@ -965,13 +965,45 @@ KINDS
         done > "$t/waits"
         check "agent: nor one of before 2.1.287, and that is said (got: $(tr "\n" "," < "$t/waits"))" '[ "$(tr "\n" "," < "$t/waits")" = "0 1,0 1,4 0," ]'
         HOME="$fv" LOPAN_AGENT_CLAUDE="$t/claude-$$" COPILOT_HOME= CLAUDE_CONFIG_DIR= "$agent" setup claude > "$t/setup-said"
-        check "agent: once, in the background, and with a change of the settings, too" '[ "$(waits_of "$fv")" = 4 ] && [ "$(grep -c "lopan-agent hook" "$fv/.claude/settings.json")" = 5 ] && [ "$(grep -c "\"asyncRewake\": true" "$fv/.claude/settings.json")" = 4 ] && grep -q ConfigChange "$fv/.claude/settings.json" && grep -q "already" "$t/setup-said"'
+        check "agent: once, in the background, and with a change of the settings, too" '[ "$(waits_of "$fv")" = 4 ] && [ "$(grep -c "lopan-agent hook --from" "$fv/.claude/settings.json")" = 5 ] && [ "$(grep -c "\"asyncRewake\": true" "$fv/.claude/settings.json")" = 4 ] && grep -q ConfigChange "$fv/.claude/settings.json" && grep -q "already" "$t/setup-said"'
         # begun with the prompt, the hook lives as long as the turn: one that ends at once Claude Code stops hearing after eight
         python3 -c 'import json, sys
-print(*[e for e, l in json.load(open(sys.argv[1]))["hooks"].items() if any(h["command"].endswith(" wait --from claude") and h["timeout"] > 86400 for g in l for h in g["hooks"])])' "$fv/.claude/settings.json" > "$t/waits"
+print(*[e for e, l in json.load(open(sys.argv[1]))["hooks"].items() if any(h["command"].endswith(" hook --wait --from claude") and h["timeout"] > 86400 for g in l for h in g["hooks"])])' "$fv/.claude/settings.json" > "$t/waits"
         check "agent: a hook waits from the start, from each prompt, from the end of a turn and from a change (got: $(cat "$t/waits"))" '[ "$(cat "$t/waits")" = "SessionStart UserPromptSubmit Stop ConfigChange" ]'
         HOME="$fv" LOPAN_AGENT_CLAUDE="$t/claude-$$" COPILOT_HOME= CLAUDE_CONFIG_DIR= "$agent" remove claude > /dev/null
         check "agent: remove takes those back, too" '! grep -q lopan "$fv/.claude/settings.json"'
+        # a lopan-agent on the PATH that is of an older lopan: setup names this one. The hook of one that is gone, or too old, is
+        # replaced, the server too; and run by such a one what setup writes does no harm: with 2 it would wake Claude again and again
+        fs="$t/agent-stale"; mkdir -p "$fs/.claude" "$fs/bin" "$fs/new"
+        printf '#!/bin/sh\ncase $1 in\n--version) echo "lopan-agent 0.9.0 (protocol 3)" ;;\nhook) cat > /dev/null; exit 0 ;;\n*) echo usage >&2; exit 2 ;;\nesac\n' > "$fs/bin/lopan-agent"
+        printf '#!/bin/sh\ncase "$1 $2" in\n--version*) echo "2.1.331 (Claude Code)" ;;\n"mcp get") echo "lopan:"; echo "  Command: $(cat "%s/server")" ;;\n*) echo "$@" >> "%s/asked" ;;\nesac\n' "$fs" "$fs" > "$fs/claude"
+        chmod +x "$fs/bin/lopan-agent" "$fs/claude"
+        ln -s "$(realpath "$agent")" "$fs/new/lopan-agent"
+        stale() { HOME="$fs" PATH="$1:$PATH" LOPAN_AGENT_CLAUDE="$fs/claude" COPILOT_HOME= CLAUDE_CONFIG_DIR= "$agent" "$2" claude; }
+        named() { sed -n 's/.*"command": "\(.*\) hook --wait --from claude".*/\1/p' "$fs/.claude/settings.json" | sort -u; }
+        for old in "$fs/bin/lopan-agent" "$fs/gone/lopan-agent"; do
+            echo "$old" > "$fs/server"; : > "$fs/asked"
+            python3 - "$old" > "$fs/.claude/settings.json" <<'X'
+import json, sys
+def h(c): return {"hooks": [{"type": "command", "command": sys.argv[1] + c}]}
+print(json.dumps({"hooks": {"Stop": [h(" hook --from claude"), h(" hook --wait --from claude"), h(" wait --from claude")], "ConfigChange": [h(" wait --from claude")]}}))
+X
+            stale "$fs/bin" status > "$fs/status"
+            check "agent: status tells of hooks whose lopan-agent is gone or too old (${old#"$fs"/})" 'grep -q "gone, or of an older lopan" "$fs/status" && grep -q "from the window off" "$fs/status"'
+            stale "$fs/bin" setup > "$fs/said"
+            check "agent: setup names itself then, and replaces them (got: $(named))" '[ "$(named)" = "$(realpath "$agent")" ] && ! grep -qF "$old" "$fs/.claude/settings.json" && [ "$(grep -c "hook --wait --from claude" "$fs/.claude/settings.json")" = 4 ] && [ "$(grep -c "hook --from claude" "$fs/.claude/settings.json")" = 5 ]'
+            check "agent: and the server, too (got: $(tr "\n" ";" < "$fs/asked"))" 'grep -q "^mcp remove --scope user lopan" "$fs/asked" && grep -q "^mcp add --scope user lopan -- .*lopan-agent mcp" "$fs/asked"'
+        done
+        : > "$fs/asked"; echo lopan-agent > "$fs/server"
+        stale "$fs/new" setup > /dev/null
+        check "agent: one on the PATH that knows how to is named by its word (got: $(named))" '[ "$(named)" = lopan-agent ] && [ ! -s "$fs/asked" ]'
+        rcs=""
+        for dir in "$fs/bin" "$fs/nowhere"; do
+            sed -n 's/.*"command": "\(.*hook --wait --from claude\)".*/\1/p' "$fs/.claude/settings.json" | head -1 > "$fs/command"
+            echo '{"hook_event_name":"Stop"}' | PATH="$dir:/usr/bin:/bin" sh -c "$(cat "$fs/command")" > "$fs/out" 2>/dev/null && rc=0 || rc=$?
+            rcs="$rcs $rc"
+        done
+        check "agent: run by an older one, or by none, the hook that waits doesn't wake Claude (exit:$rcs)" '[ "$rcs" = " 0 127" ]'
         # what lopan 0.10 set up came after some tools alone: setup, run again, widens it
         fn="$t/agent-narrow"; mkdir -p "$fn/.claude"
         echo "{\"hooks\":{\"PostToolUse\":[{\"matcher\":\"Read|Grep|Glob|Bash|Task|Agent|WebFetch|WebSearch\",\"hooks\":[{\"type\":\"command\",\"command\":\"$agent hook --from claude\"}]},{\"matcher\":\"Read\",\"hooks\":[{\"type\":\"command\",\"command\":\"mine\"}]}]}}" > "$fn/.claude/settings.json"

@@ -133,6 +133,9 @@ the answer, not what you asked.
   before can answer you, but has no tools for the map until you do.
 - This needs Claude Code 2.1.287 or later. With an older one `setup` leaves
   it out, and says so: update Claude Code and run `setup` again.
+- `setup` writes `lopan-agent` if the one on your `PATH` can wait, and else the
+  whole path of the one you run. When that is gone later, or an older one
+  stands in its place, `lopan-agent status` says so: run `setup` again.
 - One small process waits for each session, and ends with it. After eleven
   days without a word it ends too, until the next turn.
 - If you start Claude Code with
