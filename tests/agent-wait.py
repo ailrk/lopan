@@ -133,6 +133,20 @@ write(at, "", kind="now", n=n)
 got = woke(w)
 check("but for one that the user sends all the same", got and got[0] == 2 and "the third" in got[1])
 
+# two at the end of one turn, and the waiter that this end starts comes late: the second is not for it before the first has its turn
+c.tells("UserPromptSubmit", prompt="x")
+w = c.waiter("UserPromptSubmit", prompt="x")
+n, m = write(at, "the fourth"), write(at, "the fifth")
+c.tells("Stop", last_assistant_message="y")
+got = woke(w)
+w = c.waiter("Stop")
+time.sleep(1)
+check("of two that wait for a turn's end one is handed on", got and "the fourth" in got[1] and w.poll() is None)
+c.tells("UserPromptSubmit", prompt="x")
+c.tells("Stop", last_assistant_message="y")
+got = woke(w)
+check("and the other at the end of that one's", got and got[0] == 2 and "the fifth" in got[1])
+
 # taken back while it is held
 c.tells("UserPromptSubmit", prompt="typed in the terminal")
 w = c.waiter("UserPromptSubmit", prompt="typed in the terminal")

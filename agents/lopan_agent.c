@@ -2835,6 +2835,7 @@ internal void mail_deliver(Mcp *m, Arena *arena) {
  * Esc has no end that is told.
  */
 #define WAIT_MS 300
+#define TURN_MS 5000 /* one handed on begins its turn within that */
 #define QUIET_SECONDS                                                                                                  \
     20 /* of a session that was open before its hooks: its record hasn't grown for so long, so it rests */
 
@@ -2888,9 +2889,12 @@ internal int run_wait(String8 from) {
     mail_whose(&m, arena);
     if (m.box.lock == -1)
         return 0; /* another waits */
-    /* one was handed on, and its turn has not begun or ended since: this session rests only as it did then */
-    b32 ended = Str8Match(event, Str8Lit("Stop")) || Str8Match(event, Str8Lit("SessionStart"));
-    m.handed = !ended && Mailbox_Last(&m.box, &m.rested) != 0;
+    /* One was handed on, and its turn has not begun or ended since: this session rests only as it did then. At the end of a turn
+     * that can be so, too: the waiter before may have handed one on just now, at this same end. If no turn is told of, it was
+     * the end of that one's */
+    b32 ended = Str8Match(event, Str8Lit("Stop"));
+    u64 until = OS_NowMs() + TURN_MS;
+    m.handed = !Str8Match(event, Str8Lit("SessionStart")) && Mailbox_Last(&m.box, &m.rested) != 0;
     for (u32 look = 0; look % 5 || OS_PidRuns(m.pid); look++) {
         ArenaClear(arena);
         mail_whose(&m, arena);
@@ -2904,7 +2908,7 @@ internal int run_wait(String8 from) {
         b32 rests = Str8Match(m.whose.state, Str8Lit("rests"));
         /* (by when that was written: the times in it are in seconds, and a turn may begin and end in one) */
         u64 said_at = OS_StatPath(state).mtime;
-        if (!rests || said_at != m.rested)
+        if (!rests || said_at != m.rested || (ended && OS_NowMs() > until))
             m.handed = b_false;
         UserMsg u;
         while (Mailbox_Next(&m.box, rests && !m.handed, &u)) {
