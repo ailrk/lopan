@@ -24,6 +24,13 @@ typedef struct {
 } Glyph;
 
 typedef struct {
+    SDL_Texture *texture;
+    u32 w, h; /* so much of it is in use */
+    PictureNo no;
+    u32 used; /* GfxSdl.kept_turn */
+} Kept;
+
+typedef struct {
     Gfx gfx;
     SDL_Renderer *renderer;
     SDL_Texture *texture;
@@ -50,9 +57,10 @@ typedef struct {
     int vert_count;
     int *indices;
     int index_count;
-    b32 smooth;        /* the texture is read between its pixels, for text that is turned (Gfx.turned) */
-    SDL_Texture *kept; /* the picture that is held (Gfx.hold), kept_w by kept_h of it in use */
-    u32 kept_w, kept_h;
+    b32 smooth;         /* the texture is read between its pixels, for text that is turned (Gfx.turned) */
+    Kept kept[2];       /* the pictures that are held (Gfx.hold): as many as maps are seen side by side */
+    PictureNo kept_no;  /* the last one's */
+    u32 kept_turn;      /* counted up whenever one is used */
     f32 full_w, full_h; /* the surface, while that is drawn into */
 } GfxSdl;
 
@@ -438,34 +446,53 @@ internal void sdl_unclip(void *ctx) {
     SDL_SetRenderClipRect(s->renderer, 0);
 }
 
-internal b32 sdl_hold(void *ctx, u32 w, u32 h) {
+internal Kept *kept_find(GfxSdl *s, PictureNo no) {
+    for (u32 k = 0; no && k < ArrayCount(s->kept); k++)
+        if (s->kept[k].no == no)
+            return &s->kept[k];
+    return 0;
+}
+
+internal b32 sdl_has(void *ctx, PictureNo no) {
+    return kept_find(ctx, no) != 0;
+}
+
+internal PictureNo sdl_hold(void *ctx, PictureNo instead, u32 w, u32 h) {
     GfxSdl *s = ctx;
     flush(s);
-    f32 tw = 0, th = 0;
-    if (s->kept)
-        SDL_GetTextureSize(s->kept, &tw, &th);
-    if (!s->kept || w > tw || h > th) { /* (one that was larger does for a smaller: a zoom makes a new one each time) */
-        if (s->kept)
-            SDL_DestroyTexture(s->kept);
-        s->kept = SDL_CreateTexture(s->renderer, SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_TARGET, (int)w, (int)h);
-        if (!s->kept)
-            return b_false;
-        /* what is blended onto nothing has its colour times its alpha */
-        SDL_SetTextureBlendMode(s->kept, SDL_BLENDMODE_BLEND_PREMULTIPLIED);
-        SDL_SetTextureScaleMode(s->kept, SDL_SCALEMODE_LINEAR);
+    Kept *to = kept_find(s, instead);
+    if (!to) { /* the one that was not used for longest: another map's, that isn't seen any more */
+        to = &s->kept[0];
+        for (u32 k = 1; k < ArrayCount(s->kept); k++)
+            if (s->kept[k].used < to->used)
+                to = &s->kept[k];
     }
-    if (!SDL_SetRenderTarget(s->renderer, s->kept))
-        return b_false;
+    to->no = 0;
+    f32 tw = 0, th = 0;
+    if (to->texture)
+        SDL_GetTextureSize(to->texture, &tw, &th);
+    if (!to->texture || w > tw ||
+        h > th) { /* (one that was larger does for a smaller: a zoom makes a new one each time) */
+        if (to->texture)
+            SDL_DestroyTexture(to->texture);
+        to->texture = SDL_CreateTexture(s->renderer, SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_TARGET, (int)w, (int)h);
+        if (!to->texture)
+            return 0;
+        /* what is blended onto nothing has its colour times its alpha */
+        SDL_SetTextureBlendMode(to->texture, SDL_BLENDMODE_BLEND_PREMULTIPLIED);
+        SDL_SetTextureScaleMode(to->texture, SDL_SCALEMODE_LINEAR);
+    }
+    if (!SDL_SetRenderTarget(s->renderer, to->texture))
+        return 0;
     SDL_SetRenderClipRect(s->renderer, 0);
     SDL_SetRenderDrawColor(s->renderer, 0, 0, 0, 0);
     SDL_RenderClear(s->renderer);
-    s->kept_w = w;
-    s->kept_h = h;
+    *to = (Kept){ to->texture, w, h, ++s->kept_no, ++s->kept_turn };
     s->full_w = s->gfx.w;
     s->full_h = s->gfx.h;
     s->gfx.w = (f32)w;
     s->gfx.h = (f32)h;
-    return b_true;
+    return to->no;
 }
 
 internal void sdl_held(void *ctx) {
@@ -476,15 +503,17 @@ internal void sdl_held(void *ctx) {
     s->gfx.h = s->full_h;
 }
 
-internal void sdl_show(void *ctx, f32 x, f32 y, f32 w, f32 h, f32 alpha) {
+internal void sdl_show(void *ctx, PictureNo no, f32 x, f32 y, f32 w, f32 h, f32 alpha) {
     GfxSdl *s = ctx;
-    if (!s->kept)
+    Kept *it = kept_find(s, no);
+    if (!it)
         return;
+    it->used = ++s->kept_turn;
     flush(s);
-    SDL_FRect from = { 0, 0, (f32)s->kept_w, (f32)s->kept_h }, to = { x, y, w, h };
-    SDL_SetTextureColorModFloat(s->kept, alpha, alpha, alpha);
-    SDL_SetTextureAlphaModFloat(s->kept, alpha);
-    SDL_RenderTexture(s->renderer, s->kept, &from, &to);
+    SDL_FRect from = { 0, 0, (f32)it->w, (f32)it->h }, to = { x, y, w, h };
+    SDL_SetTextureColorModFloat(it->texture, alpha, alpha, alpha);
+    SDL_SetTextureAlphaModFloat(it->texture, alpha);
+    SDL_RenderTexture(s->renderer, it->texture, &from, &to);
 }
 
 Gfx *GfxSdl_Make(SDL_Renderer *renderer, String8 const *font_paths) {
@@ -544,6 +573,7 @@ Gfx *GfxSdl_Make(SDL_Renderer *renderer, String8 const *font_paths) {
     s->gfx.unclip = sdl_unclip;
     s->gfx.hold = sdl_hold;
     s->gfx.held = sdl_held;
+    s->gfx.has = sdl_has;
     s->gfx.show = sdl_show;
     return &s->gfx;
 }

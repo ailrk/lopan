@@ -5227,17 +5227,23 @@ static void test_ring_laid(Arena *arena) {
 }
 
 static u32 g_held, g_shown;
-static b32 ring_hold(void *ctx, u32 w, u32 h) {
-    (void)ctx;
+static PictureNo g_held_no; /* there is room for one */
+static PictureNo ring_hold(void *ctx, PictureNo instead, u32 w, u32 h) {
+    (void)ctx, (void)instead;
     CHECK(w && h && w <= RING_HELD_MOST && h <= RING_HELD_MOST);
     g_held++;
-    return b_true;
+    return ++g_held_no;
+}
+static b32 ring_has(void *ctx, PictureNo no) {
+    (void)ctx;
+    return no && no == g_held_no;
 }
 static void ring_let_go(void *ctx) {
     (void)ctx;
 }
-static void ring_put(void *ctx, f32 x, f32 y, f32 w, f32 h, f32 alpha) {
+static void ring_put(void *ctx, PictureNo no, f32 x, f32 y, f32 w, f32 h, f32 alpha) {
     (void)ctx, (void)x, (void)y, (void)w, (void)h, (void)alpha;
+    CHECK(no == g_held_no); /* no picture that is gone, or another map's */
     g_shown++;
 }
 
@@ -5273,6 +5279,7 @@ static void test_ring_seen(void) {
               .unclip = no_unclip,
               .hold = ring_hold,
               .held = ring_let_go,
+              .has = ring_has,
               .show = ring_put };
     g.ctx = &g;
     g_ring_seed = 5;
@@ -5413,6 +5420,7 @@ static void test_ring_window(void) {
               .unclip = no_unclip,
               .hold = ring_hold,
               .held = ring_let_go,
+              .has = ring_has,
               .show = ring_put };
     g.ctx = &g;
     f64 now = 1;
@@ -5456,6 +5464,91 @@ static void test_ring_window(void) {
     View_Clear(v);
 }
 
+/* Two maps of a window, both as a ring: each draws its own picture again when the other's took its place. And what is chosen on
+ * one is framed on the other, which goes to where all of it is seen if that isn't in sight */
+static u32 g_linked_quads;
+static Color g_linked_ink;
+static void linked_quad(void *ctx, f32 const *xy, Color c) {
+    (void)ctx, (void)xy;
+    g_linked_quads += c.r == g_linked_ink.r && c.g == g_linked_ink.g && c.b == g_linked_ink.b && c.a;
+}
+static void test_ring_beside(void) {
+    Gfx g = { .w = 900,
+              .h = 800,
+              .rect = kept_rect,
+              .quad = linked_quad,
+              .text = kept_text,
+              .text_width = even_width,
+              .mono_advance = one_wide,
+              .clip = no_clip,
+              .unclip = no_unclip,
+              .hold = ring_hold,
+              .held = ring_let_go,
+              .has = ring_has,
+              .show = ring_put };
+    g.ctx = &g;
+    f64 now = 1;
+    View *v[2];
+    for (u32 k = 0; k < 2; k++) {
+        v[k] = View_Make();
+        g_ring_seed = 8; /* the same: nothing but the number tells their pictures apart */
+        View_SetIndex(v[k], 0, ring_tree(60, 1, 20), now);
+        ring_rests(v[k], &g, &now);
+        f32 bx, by;
+        corner_at(v[k], Corner_Ring, &bx, &by);
+        ring_press(v[k], bx, by, 1);
+        ring_rests(v[k], &g, &now);
+        CHECK(v[k]->ring.on);
+    }
+    CHECK(ring_rests(v[1], &g, &now) == 0);
+    CHECK(ring_rests(v[0], &g, &now) == 1);
+    CHECK(ring_rests(v[1], &g, &now) == 1);
+
+    View *a = v[0];
+    u32 file = NONE;
+    for (u32 i = 0; i < a->ix->node_count && file == NONE; i++)
+        if (ring_piece(a, i)->part == Ring_File && !ring_piece(a, i)->blank)
+            file = i;
+    CHECK(file != NONE);
+    g_linked_ink = a->pal.linked;
+    g_linked_quads = 0;
+    View_Draw(a, &g, now += 0.02);
+    CHECK(!g_linked_quads);
+    ViewLinked hit = { .id = N(a, file)->id, .share = 1 };
+    Camera all = camera_goal(a);
+    View_SetLinked(a, &hit, 1, Str8(0, 0), b_false);
+    CHECK(camera_same(camera_goal(a), all)); /* all of the ring is in sight */
+    View_Draw(a, &g, now += 0.02);
+    CHECK(g_linked_quads);
+    f32 x, y;
+    ring_middle_at(a, file, &x, &y);
+    View_ZoomBy(a, a->W - x, a->H - y, 12); /* far in, on the other side of it */
+    ring_rests(a, &g, &now);
+    View_SetLinked(a, &hit, 1, Str8(0, 0), b_false);
+    ring_rests(a, &g, &now);
+    CHECK(a->s < all.s * 2 && ring_middle_seen(a, file));
+    /* close to a piece it stays, wherever the box of that is on the map */
+    u32 went = 0, tried = 0;
+    for (u32 i = 0; i < a->ix->node_count; i++) {
+        if (ring_piece(a, i)->part == Ring_Whole || ring_piece(a, i)->blank)
+            continue;
+        hit.id = N(a, i)->id;
+        View_SetLinked(a, &hit, 1, Str8(0, 0), b_true);
+        ring_rests(a, &g, &now);
+        ring_middle_at(a, i, &x, &y);
+        View_ZoomBy(a, x, y, 6);
+        ring_rests(a, &g, &now);
+        Camera close = camera_goal(a);
+        View_SetLinked(a, &hit, 1, Str8(0, 0), b_false);
+        went += !camera_same(camera_goal(a), close);
+        tried++;
+    }
+    CHECK(tried > 10);
+    CHECK(went == 0);
+    for (u32 k = 0; k < 2; k++)
+        View_Clear(v[k]);
+}
+
 /* the arcs say how far in one is: zooming in, over whatever it is, they never go back, leave none out, and end at the last */
 static void test_mini_level(void) {
     Gfx g = { .w = 1400,
@@ -5469,6 +5562,7 @@ static void test_mini_level(void) {
               .unclip = no_unclip,
               .hold = ring_hold,
               .held = ring_let_go,
+              .has = ring_has,
               .show = ring_put };
     g.ctx = &g;
     f64 now = 1;
@@ -6350,6 +6444,7 @@ int main(void) {
     test_ring_seen();
     test_ring_names();
     test_ring_window();
+    test_ring_beside();
     test_mini_level();
     test_corner_buttons();
     test_page_parts(arena);

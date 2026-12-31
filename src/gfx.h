@@ -24,6 +24,7 @@ typedef enum {
     Font_Count
 } FontId;
 
+typedef u32 PictureNo; /* of a held picture (Gfx.hold): counted up, never given twice; 0: none */
 typedef struct Gfx Gfx;
 struct Gfx {
     void *ctx;
@@ -49,11 +50,14 @@ struct Gfx {
     void (*project)(void *user, f32 *x, f32 *y);
     void *project_user;
     /* A picture kept from one frame to the next, for what is much to draw and seldom another. Between hold and held all
-     * goes into it, a surface of w by h that begins with nothing on it; hold is false if there can be none. show draws
-     * it. May be absent. held_lost counts how often it was lost (the screen's driver may drop it) */
-    b32 (*hold)(void *ctx, u32 w, u32 h);
+     * goes into it, a surface of w by h that begins with nothing on it. hold gives its number, 0 if there can be none, and
+     * takes that of the one it is instead of (0: of none). There are few of them, for all maps of the window together: has
+     * says whether one is still there, and show draws it. May be absent. held_lost counts how often all were lost (the
+     * screen's driver may drop them) */
+    PictureNo (*hold)(void *ctx, PictureNo instead, u32 w, u32 h);
     void (*held)(void *ctx);
-    void (*show)(void *ctx, f32 x, f32 y, f32 w, f32 h, f32 alpha);
+    b32 (*has)(void *ctx, PictureNo no);
+    void (*show)(void *ctx, PictureNo no, f32 x, f32 y, f32 w, f32 h, f32 alpha);
     u32 held_lost;
     b32 turned; /* text stands at an angle: its letters are put between the pixels, not on them */
 };

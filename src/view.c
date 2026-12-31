@@ -146,6 +146,7 @@ typedef struct {
     f64 x0, y0, x1, y1;
     u64 of;   /* all that it was drawn from, as a number */
     u32 lost; /* Gfx.held_lost */
+    PictureNo no;
 } RingHeld;
 /* the links of the map being gathered, a part in each frame */
 typedef struct {
@@ -1438,6 +1439,7 @@ internal void ring_step(View *v);
 internal void ring_anew(View *v, b32 same_project);
 internal void ring_mark_at(View *v, u32 i, f32 *x, f32 *y);
 internal void ring_mini_click(View *v, f32 x, f32 y);
+internal b32 ring_middle_seen(View *v, u32 i);
 internal void draw_ring(View *v);
 internal b32 tilt_wanted(View *v);
 /* view_history.c: what the rest tells it, and asks of it */

@@ -581,7 +581,7 @@ internal void ring_show(View *v, RingFrame const *frame, RingDist edge, u64 of, 
         return;
     RingHeld *h = &v->ring.held;
     f64 hair = 0.01 / k;
-    b32 same = h->k > 0 && h->of == of && h->lost == g->held_lost;
+    b32 same = h->k > 0 && h->of == of && h->lost == g->held_lost && g->has(g->ctx, h->no);
     b32 covers = h->x0 <= x0 + hair && h->y0 <= y0 + hair && h->x1 >= x1 - hair && h->y1 >= y1 - hair;
     b32 on_its_way = v->zoom_to > 0 || v->flying || v->ring.scaling;
     b32 good = same && covers && (h->k == k || (on_its_way && h->k < k * 2 && h->k > k / 2));
@@ -598,14 +598,18 @@ internal void ring_show(View *v, RingFrame const *frame, RingDist edge, u64 of, 
         y0 = (floor(f.at.cy + y0 * k) - f.at.cy) / k;
         u32 w = (u32)ceil((x1 - x0) * k), high = (u32)ceil((y1 - y0) * k);
         h->k = 0;
-        if (w <= RING_HELD_MOST && high <= RING_HELD_MOST && g->hold(g->ctx, w, high)) {
+        if (w <= RING_HELD_MOST && high <= RING_HELD_MOST)
+            h->no = g->hold(g->ctx, h->no, w, high);
+        else
+            h->no = 0;
+        if (h->no) {
             RingFrame into = f;
             into.at.cx = -x0 * k;
             into.at.cy = -y0 * k;
             ring_look_through(&into.at, w, high);
             draw(v, &into);
             g->held(g->ctx);
-            *h = (RingHeld){ k, x0, y0, x0 + w / k, y0 + high / k, of, g->held_lost };
+            *h = (RingHeld){ k, x0, y0, x0 + w / k, y0 + high / k, of, g->held_lost, h->no };
             good = b_true;
         }
     }
@@ -618,7 +622,7 @@ internal void ring_show(View *v, RingFrame const *frame, RingDist edge, u64 of, 
         x = floor(x + 0.5);
         y = floor(y + 0.5);
     }
-    g->show(g->ctx, (f32)x, (f32)y, (f32)((h->x1 - h->x0) * k), (f32)((h->y1 - h->y0) * k), alpha);
+    g->show(g->ctx, h->no, (f32)x, (f32)y, (f32)((h->x1 - h->x0) * k), (f32)((h->y1 - h->y0) * k), alpha);
 }
 
 /* all that the ring at rest is drawn from, but for the pointer: another, and it is drawn anew */
@@ -802,6 +806,23 @@ internal void ring_file_name(View *v, RingFrame *f, RingSeen const *seen, Color 
 internal RingSeen ring_seen_of(View *v, u32 i) {
     u32 r = rep(v, i);
     return (RingSeen){ r, r, *ring_piece(v, r), b_true, b_false };
+}
+
+/* what another map of the window lights here (view_linked.c) */
+internal void ring_frame_linked(View *v, void *frame, u32 seen, b32 paler, b32 within) {
+    RingSeen at = { seen, seen, *ring_piece(v, seen), b_true, b_false };
+    ring_outline(v, frame, &at, at.p.r0, at.p.r1, within ? 1 : U(v, paler ? 1.5f : 3),
+                 Fade(v->pal.linked, paler ? 0.4f : 1));
+}
+
+/* is a node's piece in the window, by its middle? */
+internal b32 ring_middle_seen(View *v, u32 i) {
+    RingSight r = ring_sight(v);
+    RingPiece *p = ring_piece(v, i);
+    r.shape = 1;
+    f32 x, y;
+    ring_point(&r, &(Box64){ 0 }, (p->a0 + p->a1) / 2, 0.5, (p->r0 + p->r1) / 2, b_false, &x, &y);
+    return x >= 0 && y >= 0 && x < v->W && y < v->H;
 }
 
 /* the outer end of a node's piece, on the screen: marks stand there */
@@ -1136,6 +1157,7 @@ internal void draw_ring(View *v) {
         RingSeen seen = ring_seen_of(v, v->lit[k].node);
         ring_outline(v, &f, &seen, seen.p.r0, seen.p.r1, U(v, 2), Fade(v->pal.sel, 0.35f + 0.65f * v->lit[k].share));
     }
+    linked_each(v, ring_frame_linked, &f);
     if (v->way_count > 1)
         ring_draw_way(v, &f);
     ring_trail(v, &f);

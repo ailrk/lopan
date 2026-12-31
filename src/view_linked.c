@@ -9,6 +9,9 @@
 
 #define LINKED_MOST 500
 
+/* draws one box that is lit (linked_each) */
+typedef void LinkedFrame(View *v, void *to, u32 seen, b32 paler, b32 within);
+
 internal void linked_clear(View *v) {
     v->linked_count = v->linked_note_len = v->link_ask_count = 0;
 }
@@ -33,6 +36,10 @@ internal b32 linked_box(View *v, u32 k, f32 *x, f32 *y, f32 *w, f32 *h, u32 *see
 /* Is enough of it in sight to be recognised? Half of it; or, of one that is larger than the map's part of the window, so much that
  * it fills a good part of that. A sliver at the edge is not */
 internal b32 linked_recognised(View *v, u32 k) {
+    if (v->ring.on) {
+        u32 node = linked_at(v, k), at = node == NONE ? NONE : rep(v, node);
+        return at != NONE && at != v->ix->root && ring_middle_seen(v, at);
+    }
     f32 x, y, w, h;
     u32 seen;
     if (!linked_box(v, k, &x, &y, &w, &h, &seen))
@@ -97,40 +104,51 @@ void View_SetLinked(View *v, ViewLinked const *hits, u32 count, String8 note, b3
         linked_go(v);
 }
 
-internal void draw_linked(View *v) {
+/* Each box that stands for something that is lit, once, as the strongest of what is in it; `within`: it lies in another of them */
+internal void linked_each(View *v, LinkedFrame *frame, void *to) {
     enum {
         Paler = 1,
         Strong,
         Drawn
     };
     ArenaTemp t = ScratchGet(0, 0);
-    /* One box may stand for many that are in it: it is drawn once, as the strongest of them */
     Str8HashMap how = { .arena = t.arena };
     for (u32 k = 0; k < v->linked_count; k++) {
-        f32 x, y, w, h;
-        u32 seen;
-        if (!linked_box(v, k, &x, &y, &w, &h, &seen))
+        u32 node = linked_at(v, k), seen = node == NONE ? NONE : rep(v, node);
+        if (seen == NONE || seen == v->ix->root)
             continue;
         u64 *is = Str8HashMapAdd(&how, N(v, seen)->id, 0);
         *is = Max(*is, v->linked[k].through ? Paler : Strong);
     }
-    /* Only framed, so that each keeps its own colours; and what lies in one that is framed already has a thin line */
     for (u32 k = 0; k < v->linked_count; k++) {
-        f32 x, y, w, h;
-        u32 seen;
-        if (!linked_box(v, k, &x, &y, &w, &h, &seen))
+        u32 node = linked_at(v, k), seen = node == NONE ? NONE : rep(v, node);
+        if (seen == NONE || seen == v->ix->root)
             continue;
         u64 *is = Str8HashMapFind(&how, N(v, seen)->id);
         if (*is == Drawn)
             continue;
-        b32 paler = *is == Paler, within = linked_within(v, seen, &how);
+        b32 paler = *is == Paler;
         *is = Drawn;
-        f32 thick = within ? 1 : U(v, paler ? 1.5f : 3), out = within ? 0 : 2;
-        v->tilt_z = stand_z(v, seen);
-        Gfx_Frame(v->g, x - out, y - out, w + 2 * out, h + 2 * out, thick, Fade(v->pal.linked, paler ? 0.4f : 1));
-        v->tilt_z = 0;
+        frame(v, to, seen, paler, linked_within(v, seen, &how));
     }
     ScratchRelease(t);
+}
+
+/* Only framed, so that each keeps its own colours; and what lies in one that is framed already has a thin line */
+internal void linked_frame(View *v, void *to, u32 seen, b32 paler, b32 within) {
+    (void)to;
+    Box64 b = cur_box(v, seen);
+    f32 x = (f32)(b.x * v->s + v->ox), y = (f32)(b.y * v->s + v->oy), w = (f32)(b.w * v->s), h = (f32)(b.h * v->s);
+    if (x + w <= 0 || y + h <= 0 || x >= v->W || y >= v->H)
+        return;
+    f32 thick = within ? 1 : U(v, paler ? 1.5f : 3), out = within ? 0 : 2;
+    v->tilt_z = stand_z(v, seen);
+    Gfx_Frame(v->g, x - out, y - out, w + 2 * out, h + 2 * out, thick, Fade(v->pal.linked, paler ? 0.4f : 1));
+    v->tilt_z = 0;
+}
+
+internal void draw_linked(View *v) {
+    linked_each(v, linked_frame, 0);
 }
 
 void View_SetLinkAsk(View *v, String8 const *rows, u32 count) {
