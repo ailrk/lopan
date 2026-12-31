@@ -135,7 +135,7 @@ light, dark or system	浅色、深色或跟随系统
 detail level a project opens at	打开项目时的显示粒度
 off	关
 agents: move, follow or show	智能体：移动、跟随或显示
-minimap: small, big, off	小地图：小、大、关
+minimap: small, big, off; this and new maps	小地图：小、大、关（此地图和新地图）
 interface scale (0.5 to 4)	界面缩放（0.5 到 4）
 editor command for e ({file}, {line})	按 e 时使用的编辑器命令（{file}、{line}）
 data that can be rebuilt	可重新生成的数据
@@ -203,7 +203,7 @@ whole map	查看全图
 open in editor	在编辑器中打开
 path between two places	两处之间的路径
 next changed place	下一处改动
-following mode	跟随模式
+following mode, for this map and new ones	跟随模式：此地图和新地图
 detail level	显示粒度
 group big files and folders	为较大的文件和文件夹分组
 moving mode	移动模式

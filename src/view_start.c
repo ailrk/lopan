@@ -132,7 +132,7 @@ internal StartCard start_card(View *v, f64 now) {
         return s->asked && (s->name_len || s->line != Way_Starting) ? Start_Line : Start_Nothing;
     if (s->here == Agent_Connected)
         return Start_Nothing;
-    if (!s->asked && !(v->follow && !s->away && runs))
+    if (!s->asked && !(v->look.follow && !s->away && runs))
         return Start_Nothing;
     if (s->connect == Connect_Runs)
         return Start_Connecting;
@@ -151,12 +151,13 @@ internal StartCard start_card(View *v, f64 now) {
 /* seconds until it says something else by itself; < 0: it doesn't */
 internal f64 start_next(View *v, f64 now) {
     f64 left = START_WAIT - (now - v->talk->start.since);
-    return left > 0 && (v->follow || v->talk->start.asked) ? left : -1;
+    return left > 0 && (v->look.follow || v->talk->start.asked) ? left : -1;
 }
 
 /* could the card be shown, if an agent ran here? */
 b32 View_StartAsks(View *v) {
-    return v->ix && !chat_on(v) && !v->panels_hidden && (v->talk->start.asked || (v->follow && !v->talk->start.away));
+    return v->ix && !chat_on(v) && !v->look.panels_hidden &&
+           (v->talk->start.asked || (v->look.follow && !v->talk->start.away));
 }
 
 void View_SetStartAway(View *v, b32 away) {
@@ -229,7 +230,7 @@ internal void start_choose(View *v) {
     Chat *c = &v->talk->chat;
     u32 at = 0;
     b32 free = !chat_on(v) || (c->ended && !c->wait_count && !c->text_len);
-    if (!free || s->chose || c->menu || !(v->follow || s->asked))
+    if (!free || s->chose || c->menu || !(v->look.follow || s->asked))
         return;
     if (start_sessions(v, b_false, &at) != 1 || at >= c->count)
         return;
@@ -258,7 +259,7 @@ internal void start_put_away(View *v) {
     s->asked = b_false;
     if (s->connect == Connect_Failed)
         s->connect = Connect_No;
-    if (unasked || (v->follow && s->here == Agent_Runs)) {
+    if (unasked || (v->look.follow && s->here == Agent_Runs)) {
         s->away = b_true;
         command(v, VCmd_Setting, Str8Lit("agent-card"), 1, Str8Lit("away"));
     }

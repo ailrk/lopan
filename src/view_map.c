@@ -638,7 +638,8 @@ internal void turn_rect(View *v, u32 k, f32 *lx, f32 *ly, f32 *w, f32 *h, char *
     f32 fs = U(v, 11.5f);
     *w = g->text_width(g->ctx, Font_Bold, fs, Str8(text, *len)) + fs * 0.9f + U(v, 12);
     *h = fs * 1.6f;
-    f32 clear = !v->panels_hidden && v->W > 900 * v->ui ? (LEFT_W + 24) * v->ui : U(v, 4); /* the panel on the left */
+    f32 clear = !v->look.panels_hidden && v->W > 900 * v->window.ui ? (LEFT_W + 24) * v->window.ui
+                                                                    : U(v, 4); /* the panel on the left */
     f32 x = Max(v->turn[k].x, clear);
     if (x + *w > v->turn[k].x1)
         x = Max(v->turn[k].x, v->turn[k].x1 - *w);
@@ -709,17 +710,17 @@ internal void look_at(View *v, u32 node, f64 const *spot, b32 animate) {
     Node *n = N(v, node);
     f64 s, cx, cy;
     fit_box(v, focus_box(v, node), reading_scale(v), &s, &cx, &cy);
-    v->read.on = n->first_child == NONE && n->ncol && v->W > 1 && 2 * s < READ_PX * v->ui;
+    v->read.on = n->first_child == NONE && n->ncol && v->W > 1 && 2 * s < READ_PX * v->window.ui;
     if (v->read.on) {
         /* as large as lets a column be seen whole, if that can be read */
         f64 left, right, foot;
         free_span(v, b_true, v->W, &left, &right);
-        s = Clamp(READ_PX / 2 * v->ui, (v->W - left - right - 2 * U(v, 24)) / (n->colw + 4.0), reading_scale(v));
+        s = Clamp(READ_PX / 2 * v->window.ui, (v->W - left - right - 2 * U(v, 24)) / (n->colw + 4.0), reading_scale(v));
         v->read.col = 0;
         v->read.told = b_false;
         Box64 b = v->box[node];
         TextGeo t = text_geo(v, node, b);
-        b32 aimed = spot && t.ncol > 0 && spot[1] >= b.y && (t.colw + 4.0) * v->s >= AIM_PX * v->ui;
+        b32 aimed = spot && t.ncol > 0 && spot[1] >= b.y && (t.colw + 4.0) * v->s >= AIM_PX * v->window.ui;
         if (aimed) /* (between two columns: the nearer) */
             v->read.col = (u32)Clamp(0.0, floor((spot[0] - b.x) / (t.colw + 4.0)), t.ncol - 1.0);
         read_span(v, node, s, &cx, &cy, &foot);
@@ -839,7 +840,8 @@ internal void turn_take(View *v, u32 k) {
     /* where that column is, not where the view is now plus a column: the
      * view may be off to one side, or still on its way from the last click */
     f64 s = v->s, top = b.y + 1, end = top + t.rows * 2.0, margin = (v->H / 2 - U(v, 70)) / s;
-    f64 inset = !v->panels_hidden && v->W > 900 * v->ui ? (LEFT_W + 24) * v->ui : 0; /* the panel on the left */
+    f64 inset = !v->look.panels_hidden && v->W > 900 * v->window.ui ? (LEFT_W + 24) * v->window.ui
+                                                                    : 0; /* the panel on the left */
     f64 left = b.x + 2 + to * (t.colw + 4.0);
     f64 cx = left + t.colw / 2.0 - inset / (2 * s);
     /* wider than the room: its left, where the lines start, just clear of the panel */
@@ -996,7 +998,7 @@ internal void draw_text(View *v, u32 i, Box64 b) {
         return;
     }
     TextGeo t = text_geo(v, i, b);
-    b32 real = t.lh >= TEXT_PX * v->ui; /* big enough to read */
+    b32 real = t.lh >= TEXT_PX * v->window.ui; /* big enough to read */
     f32 size = t.cell / g->mono_advance(g->ctx);
     u32 file = v->file_of[i];
 

@@ -2522,7 +2522,7 @@ static void test_surfaces(void) {
         View_SetGrains(v, Str8Lit("file function"));
         ViewSetting rows[4] = { { .key = Str8Lit("a") }, { .key = Str8Lit("b") }, { .key = Str8Lit("c") } };
         View_Settings(v, rows, 3);
-        v->follow = b_true;
+        v->look.follow = b_true;
         View_MouseMove(v, -50, -50);
         for (u32 i = 0; i < 12; i++)
             View_Message(v, Str8Lit("say"), Str8Lit("claude"), Str8Lit("one"), 0, Str8Lit("m.c"), Str8Lit("a word"), 2);
@@ -2553,7 +2553,7 @@ static void test_surfaces(void) {
             break;
         case 6:
             v->talk->chat.menu = b_true;
-            v->split = 0.9f; /* (all of it has room: a row cut at its end is clipped, which nothing here does) */
+            v->look.split = 0.9f; /* (all of it has room: a row cut at its end is clipped, which nothing here does) */
             break;
         case 7:
             v->editor.place = Place_Float;
@@ -3923,7 +3923,7 @@ static void test_mode_signs(void) {
         View_Draw(v, &g, 1);
         g_sign_count = 0;
         View_Draw(v, &g, 2);
-        CHECK(g_sign_count == (u32)v->follow + (u32)v->edit_mode);
+        CHECK(g_sign_count == (u32)v->look.follow + (u32)v->edit_mode);
         CHECK(layers_below(v) || v->cards_left < v->W);
         CHECK(layers_below(v) || U(v, 12) + search_w(v) <= v->cards_left);
         for (u32 k = 0; k < g_sign_count; k++) {
@@ -4419,14 +4419,14 @@ static void test_chat_blinks(void) {
                   .clip = no_clip,
                   .unclip = no_unclip };
         g.ctx = &g;
-        View_SetDark(v, at / 3 % 2);
+        View_SetWindow(v, &(ViewWindow){ .dark = at / 3 % 2, .ui = v->window.ui, .left_pans = v->window.left_pans });
         AgentSession s = { .id = Str8Lit("0123456789ab"),
                            .session = Str8Lit("one"),
                            .name = Str8Lit("called one"),
                            .state = Str8C(does[at % 3]) };
         View_SetSessions(v, &s, 1, 0, 1000, 1);
         if (list)
-            v->talk->chat.menu = v->follow = b_true;
+            v->talk->chat.menu = v->look.follow = b_true;
         else
             chat_attach(v, 0);
         v->talk->chat.typing = b_false;
@@ -4464,7 +4464,7 @@ static void test_chat_foot_room(void) {
                   .clip = no_clip,
                   .unclip = no_unclip };
         g.ctx = &g;
-        v->ui = uis[at / 2 / ArrayCount(windows)];
+        v->window.ui = uis[at / 2 / ArrayCount(windows)];
         AgentSession s = { .id = Str8Lit("0123456789ab"),
                            .session = Str8Lit("one"),
                            .name = Str8Lit("called one"),
@@ -4534,7 +4534,7 @@ static void test_help_fits(void) {
         Gfx g = measured(windows[at].w, windows[at].h);
         g.ctx = &g;
         g.text = read_text;
-        v->ui = windows[at].ui;
+        v->window.ui = windows[at].ui;
         View_Draw(v, &g, 10);
         View_Text(v, Str8Lit("?"));
         v->g = &g;
@@ -4793,7 +4793,7 @@ static void test_chat_reads_drawn(void) {
     Chat *c = &v->talk->chat;
     View_SetSessions(v, &s, 1, 0, 1000, 1);
     View_SetAsked(v, b_true);
-    v->follow = b_true;
+    v->look.follow = b_true;
     View_Draw(v, &g, 10);
     CHECK(!c->reads_h && !c->reads_of); /* nobody is written to */
     chat_attach(v, 0);
@@ -4812,7 +4812,7 @@ static void test_chat_reads_drawn(void) {
 
     /* something over it, the log folded, the panels away: and it has to stand anew afterwards */
     for (u32 k = 0; k < 4; k++) {
-        b32 *what[] = { &v->talk->log.folded, &v->panels_hidden, &v->settings_open, &c->menu };
+        b32 *what[] = { &v->talk->log.folded, &v->look.panels_hidden, &v->settings_open, &c->menu };
         f64 now = 80 + 10 * k;
         *what[k] = b_true;
         View_Draw(v, &g, now);
@@ -5634,8 +5634,8 @@ static void test_corner_buttons(void) {
                   .clip = no_clip,
                   .unclip = no_unclip };
         g.ctx = &g;
-        View_SetMiniSize(v, k % 3);
-        View_SetPanelsHidden(v, k % 6 >= 3);
+        View_ChangeLook(v, Str8Lit("minimap"), b_true, Str8C(mini_words[k % 3]));
+        View_ChangeLook(v, Str8Lit("panels"), b_true, k % 6 >= 3 ? Str8Lit("hidden") : Str8(0, 0));
         View_Draw(v, &g, 60);
         for (u32 b = 0; b < Corner_COUNT; b++) {
             f32 x, y, r = U(v, MINI_BUTTON) * 0.7f;

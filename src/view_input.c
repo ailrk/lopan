@@ -136,7 +136,7 @@ void View_MouseMove(View *v, f32 x, f32 y) {
         if (v->split_drag) {
             f32 avail = left_room(v);
             if (avail > 1)
-                v->split = Clamp(0.15f, (y - left_top(v)) / avail, 0.85f);
+                v->look.split = Clamp(0.15f, (y - left_top(v)) / avail, 0.85f);
             return;
         }
         /* a finger is not as steady as a mouse: a tap may wander further */
@@ -310,12 +310,12 @@ internal void click_hot(View *v, Hot *h, f32 x, f32 y) {
         command(v, VCmd_Setting, Str8Lit("log"), 1, v->talk->log.folded ? Str8Lit("folded") : Str8(0, 0));
         break;
     case Hot_InfoFold:
-        v->info_folded = !v->info_folded;
-        command(v, VCmd_Setting, Str8Lit("info"), 1, v->info_folded ? Str8(0, 0) : Str8Lit("open"));
+        v->look.info_folded = !v->look.info_folded;
+        look_keep(v, "info");
         break;
     case Hot_StatFold:
-        v->stats_folded = !v->stats_folded;
-        command(v, VCmd_Setting, Str8Lit("stats"), 1, v->stats_folded ? Str8(0, 0) : Str8Lit("open"));
+        v->look.stats_folded = !v->look.stats_folded;
+        look_keep(v, "stats");
         break;
     case Hot_Kind:
         kind_step(v, h->arg);
@@ -356,8 +356,8 @@ internal void click_hot(View *v, Hot *h, f32 x, f32 y) {
             go_to(v, at, b_true);
     } break;
     case Hot_Fold:
-        v->panel_folded = !v->panel_folded;
-        command(v, VCmd_Setting, Str8Lit("panel"), 1, v->panel_folded ? Str8Lit("folded") : Str8(0, 0));
+        v->look.panel_folded = !v->look.panel_folded;
+        look_keep(v, "panel");
         break;
     case Hot_Grain:
         pick_grain(v, h->arg);
@@ -396,11 +396,9 @@ internal void click_hot(View *v, Hot *h, f32 x, f32 y) {
     case Hot_InfoBar:
         grab_info_bar(v, y);
         break;
-    case Hot_MiniSize: {
-        v->mini_size = (v->mini_size + 1) % 3;
-        char const *names[] = { "", "big", "off" };
-        command(v, VCmd_Setting, Str8Lit("minimap"), 1, Str8C(names[v->mini_size]));
-    } break;
+    case Hot_MiniSize:
+        View_ChangeLook(v, Str8Lit("minimap"), b_false, Str8(0, 0));
+        break;
     default:
         break;
     }
@@ -420,7 +418,7 @@ internal void press_map(View *v, f32 x, f32 y, u32 clicks, u32 mods) {
     hold(v, &v->down_node, node_at(v, x, y));
     /* on code that can be read, a drag picks out text (unless left drags pan, or it is a finger, or a move) */
     v->tsel_drag = b_false;
-    if (!v->left_pans && !v->touch && clicks < 2 && !v->edit_mode && !(mods & VMod_Alt)) {
+    if (!v->window.left_pans && !v->touch && clicks < 2 && !v->edit_mode && !(mods & VMod_Alt)) {
         u32 l, b;
         if (v->down_node.at != NONE && text_point(v, v->down_node.at, x, y, b_false, &l, &b)) {
             v->tsel_drag = b_true;
@@ -570,9 +568,7 @@ internal void take_mouseup(View *v, u32 button, f32 x, f32 y) {
     }
     if (v->split_drag) {
         v->split_drag = b_false;
-        char t[16];
-        int n = snprintf(t, sizeof(t), "%.2f", v->split);
-        command(v, VCmd_Setting, Str8Lit("split"), 1, Str8(t, n));
+        look_keep(v, "split");
         return;
     }
     if (v->moving.at != NONE) {
@@ -1000,6 +996,24 @@ internal void map_key(View *v, u32 key, u32 mods) {
     }
 }
 
+b32 View_Button(View *v, u32 k, u32 *kind, u32 *nth, f32 *x, f32 *y) {
+    u32 seen = 0, of_kind[Hot_COUNT] = { 0 };
+    for (u32 i = 0; i < v->hot_count; i++) {
+        Hot *h = &v->hot[i];
+        *x = h->x + h->w / 2;
+        *y = h->y + h->h / 2;
+        /* (nothing may lie over it) */
+        b32 inside = *x >= 0 && *y >= 0 && *x < v->full_w && *y < v->full_h;
+        if (!inside || hot_at(v, *x, *y) != h || h->kind == Hot_Panel)
+            continue;
+        *kind = h->kind;
+        *nth = of_kind[h->kind]++;
+        if (seen++ == k)
+            return b_true;
+    }
+    return b_false;
+}
+
 /* A key goes to whoever has the keys: the editor when it has focus and
  * nothing else is open, then what is open over the map, then the map */
 internal void take_key(View *v, u32 key, u32 mods) {
@@ -1181,7 +1195,7 @@ internal void map_char(View *v, u8 c) {
         ask(v, VCmd_Export);
         break;
     case 't':
-        View_SetDark(v, !v->dark);
+        ask(v, VCmd_Dark);
         break;
     case 'T':
         trail_only_toggle(v);
@@ -1196,8 +1210,8 @@ internal void map_char(View *v, u8 c) {
         pause_turned(v);
         break;
     case 'f':
-        v->follow = !v->follow;
-        View_Toast(v, v->follow ? TR("following changes") : TR("stopped following"), v->now);
+        v->look.follow = !v->look.follow;
+        View_Toast(v, v->look.follow ? TR("following changes") : TR("stopped following"), v->now);
         break;
     case 'i':
         chat_begin(v);

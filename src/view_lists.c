@@ -226,7 +226,7 @@ String8 View_State(View *v, Arena *arena) {
             ScratchRelease(t);
         }
         OutF(&o, "info_rows %u\ninfo_code_rows %u\ninfo_folded %d\ninfo_over %d\ninfo_scroll %d\n", f.lists,
-             f.code_rows, v->info_folded, (int)v->info_over, (int)v->info_scroll);
+             f.code_rows, v->look.info_folded, (int)v->info_over, (int)v->info_scroll);
         if (v->info_over > 0)
             OutF(&o, "info_bar %d %d %d\n", (int)(v->info_x + v->info_w - U(v, 7)), (int)v->bar_top,
                  (int)(v->bar_top + v->bar_track));
@@ -271,8 +271,8 @@ String8 View_State(View *v, Arena *arena) {
         f32 corner[Corner_COUNT][2];
         for (u32 b = 0; b < Corner_COUNT; b++)
             corner_at(v, b, &corner[b][0], &corner[b][1]);
-        OutF(&o, "tilt %.2f\ntilt_button %d %d\nblocks %u\n", v->tilt, (int)corner[Corner_Tilt][0],
-             (int)corner[Corner_Tilt][1], v->pick_count);
+        OutF(&o, "tilt %.2f\ntilt_asked %d\ntilt_button %d %d\nblocks %u\n", v->tilt, v->look.tilted,
+             (int)corner[Corner_Tilt][0], (int)corner[Corner_Tilt][1], v->pick_count);
         OutF(&o, "ring %.2f\nring_button %d %d\nminimap_button %d %d\n", v->ring.shape, (int)corner[Corner_Ring][0],
              (int)corner[Corner_Ring][1], (int)corner[Corner_Size][0], (int)corner[Corner_Size][1]);
         if (v->ring.on)
@@ -336,7 +336,7 @@ String8 View_State(View *v, Arena *arena) {
             MiniMap m = mini_geo(v);
             OutF(&o, "minimap %d %d %d %d\n", (int)m.x, (int)m.y, (int)m.w, (int)m.h);
         }
-        OutF(&o, "panels_hidden %d\npanels_button %d %d\n", v->panels_hidden, (int)corner[Corner_Panels][0],
+        OutF(&o, "panels_hidden %d\npanels_button %d %d\n", v->look.panels_hidden, (int)corner[Corner_Panels][0],
              (int)corner[Corner_Panels][1]);
     }
     String8 s = Str8Copy(arena, OutString(&o));
@@ -551,6 +551,10 @@ internal void pick_setting(View *v, u32 k) {
     if (k >= v->setting_count)
         return;
     String8 key = Str8(v->settings[k].key, v->settings[k].key_len);
+    if (Look_Has(key)) {
+        View_ChangeLook(v, key, b_false, Str8(0, 0));
+        return;
+    }
     if (!v->settings[k].text) {
         command(v, VCmd_Setting, key, 0, Str8(0, 0));
         return;
@@ -583,7 +587,11 @@ internal void draw_settings(View *v) {
         f32 ry = y + U(v, 44) + i * rh;
         if (mouse_in(v, x, ry, w, rh))
             g->rect(g->ctx, x, ry, w, rh, v->pal.hover);
-        String8 val = Str8(v->settings[i].value, v->settings[i].value_len);
+        String8 key = Str8(v->settings[i].key, v->settings[i].key_len);
+        String8 val = Str8(v->settings[i].value, v->settings[i].value_len); /* of this map's own: as it is by itself */
+        ArenaTemp t = ScratchGet(0, 0);
+        String8 own = Look_Has(key) ? Look_Said(&v->look, key, t.arena) : Str8(0, 0);
+        val = own.size ? own : val;
         g->text(g->ctx, Font_Bold, U(v, 13), x + U(v, 18), ry + rh * 0.66f,
                 Tr(Str8(v->settings[i].key, v->settings[i].key_len)), v->pal.ink, 0);
         if (!v->settings[i].text)
@@ -593,6 +601,7 @@ internal void draw_settings(View *v) {
         f32 used = text_fit(v, Font_Mono, U(v, 12.5f), val.size ? val : Str8Lit("\xe2\x80\x94"), U(v, 230), &shown, buf,
                             sizeof(buf));
         g->text(g->ctx, Font_Mono, U(v, 12.5f), vx, ry + rh * 0.66f, shown, val.size ? v->pal.link : v->pal.dim, 0);
+        ScratchRelease(t);
         f32 hx = vx + Max(used + U(v, 14), U(v, 120));
         text_fit(v, Font_Sans, U(v, 12.5f), Str8(v->settings[i].hint, v->settings[i].hint_len), x + w - hx - U(v, 14),
                  &shown, buf, sizeof(buf));

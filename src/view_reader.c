@@ -380,8 +380,8 @@ internal void draw_reader_line(View *v) {
     Reader *r = &of->readers[reader_asked(of)];
     ArenaTemp t = ScratchGet(0, 0);
     f32 pad = U(v, 14), lh = U(v, 20), fs = U(v, 13), edge = U(v, 12), bh = U(v, 28);
-    f32 left = v->panels_hidden ? edge : edge + search_w(v) + edge;
-    f32 right = v->W - (v->panels_hidden || layers_below(v) ? edge : edge + U(v, LAYERS_W) + edge);
+    f32 left = v->look.panels_hidden ? edge : edge + search_w(v) + edge;
+    f32 right = v->W - (v->look.panels_hidden || layers_below(v) ? edge : edge + U(v, LAYERS_W) + edge);
     if (right - left < U(v, 460)) { /* no room between the panels: over them */
         left = edge;
         right = v->W - edge;

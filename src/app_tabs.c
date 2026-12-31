@@ -40,10 +40,9 @@ internal MapTab *tab_add(App *a) {
     tab->groups = OutMake();
     a->tabs[a->tab_count++] = tab;
     if (a->tab_count == 1)
-        return tab; /* (the window's settings are not there yet) */
-    View_SetDark(tab->view, a->dark);
-    settings_apply(a, b_false);
-    editor_as_set(tab);
+        return tab;             /* (the window's settings are not there yet) */
+    settings_apply(a, b_false); /* (the list of them, too, with what is kept on the disk by now) */
+    look_begin(tab);
     if (a->tabs[0]->worker)
         worker_start(tab);
     return tab;

@@ -482,7 +482,11 @@ internal b32 sc_print(ScriptArgs *s) {
 internal b32 sc_set(ScriptArgs *s) {
     String8 r = s->rest;
     String8 key = Str8Eat(&r, ' ');
-    setting_change(s->a, key, r.size != 0, r); /* set KEY [VALUE]: no value, the next one */
+    /* set KEY [VALUE]: no value, the next one */
+    if (Look_Has(key))
+        View_ChangeLook(s->a->tab->view, key, r.size != 0, r);
+    else
+        setting_change(s->a, key, r.size != 0, r);
     return b_true;
 }
 internal b32 sc_layer(ScriptArgs *s) {
@@ -693,6 +697,155 @@ internal b32 sc_recent(ScriptArgs *s) {
     s->a->recent_kept = Str8Match(s->rest, Str8Lit("keep"));
     return s->a->recent_kept || sc_fail("recent keep, not", s->rest);
 }
+/* buttons: those in sight on the map worked on, a line each: its kind (Hot_*) and which of its kind it is. button KIND NTH: that one,
+ * clicked as a mouse does it; it is said if there is none */
+internal b32 sc_buttons(ScriptArgs *s) {
+    u32 kind, nth;
+    f32 x, y;
+    for (u32 k = 0; View_Button(s->a->tab->view, k, &kind, &nth, &x, &y); k++)
+        printf("button %u %u\n", kind, nth);
+    return b_true;
+}
+internal b32 sc_button(ScriptArgs *s) {
+    App *a = s->a;
+    Pane *p = pane_of(a, a->tab);
+    u32 kind = 0, nth = 0;
+    f32 x = 0, y = 0;
+    b32 there = b_false;
+    for (u32 k = 0; p && !there && View_Button(a->tab->view, k, &kind, &nth, &x, &y); k++)
+        there = kind == (u32)s->n[0] && nth == (u32)s->n[1];
+    printf("%s %.*s\n", there ? "pressed" : "missed", Str8Expand(s->rest));
+    if (!there)
+        return b_true;
+    SDL_Event e = { .motion = { .type = SDL_EVENT_MOUSE_MOTION, .x = p->x + x, .y = p->y + y } };
+    handle(a, &e);
+    draw(a);
+    for (u32 up = 0; up < 2; up++) {
+        e = (SDL_Event){ .button = { .type = up ? SDL_EVENT_MOUSE_BUTTON_UP : SDL_EVENT_MOUSE_BUTTON_DOWN,
+                                     .button = SDL_BUTTON_LEFT,
+                                     .clicks = 1,
+                                     .x = p->x + x,
+                                     .y = p->y + y } };
+        handle(a, &e);
+    }
+    return b_true;
+}
+
+/* ---- are the maps apart? ---- */
+
+/* what of a map's state is its own: the log and the chat are the window's, whichever map says what is in them */
+internal String8 state_own(MapTab *tab, Arena *arena) {
+    char const *talk[] = { "sessions", "chat_", "start", "feed", "last ", "reads_at" };
+    Out o = { .arena = arena };
+    ArenaTemp t = ScratchGet(&arena, 1);
+    String8 all = View_State(tab->view, t.arena);
+    while (all.size) {
+        String8 line = Str8Eat(&all, '\n');
+        b32 of_window = b_false;
+        for (u32 k = 0; k < ArrayCount(talk); k++)
+            of_window |= Str8HasPrefix(line, Str8C(talk[k]));
+        if (!of_window)
+            OutF(&o, "%.*s\n", Str8Expand(line));
+    }
+    ScratchRelease(t);
+    return OutString(&o);
+}
+
+/* as it is drawn, or would be if it were seen: alone, where it stands or in the whole room for maps */
+internal SDL_Surface *map_picture(MapTab *tab) {
+    App *a = tab->app;
+    Pane *seen = pane_of(a, tab);
+    f32 top = row_h(a);
+    Pane p = seen ? *seen : (Pane){ .tab = tab, .y = top, .w = a->gfx->w, .h = a->gfx->h - top };
+    SDL_Rect r = { (int)p.x, (int)p.y, (int)p.w, (int)p.h };
+    draw(a);
+    for (u32 k = 0; k < 2; k++) { /* (what the first lacked is there in the second) */
+        GfxSdl_Pane(a->gfx, r.x, r.y, r.w, r.h);
+        a->gfx->rect(a->gfx->ctx, 0, 0, p.w, p.h, map_background(tab));
+        draw_pane(tab);
+        GfxSdl_WholeWindow(a->gfx);
+        fetch_wanted(tab);
+    }
+    GfxSdl_End(a->gfx);
+    SDL_Surface *shot = SDL_RenderReadPixels(a->renderer, &r), *rgba = 0;
+    if (shot)
+        rgba = SDL_ConvertSurface(shot, SDL_PIXELFORMAT_RGBA32);
+    SDL_DestroySurface(shot);
+    draw(a);
+    return rgba;
+}
+
+/* apart keep: how each map but the one worked on looks, and its state. apart same WHAT: are they all still so? If not it says which
+ * isn't, after WHAT, and by what. (Time stands still between the two: nothing but WHAT can have changed them) */
+internal struct {
+    MapNo no;
+    SDL_Surface *picture;
+    String8 state;
+} apart_kept[TABS_MOST];
+internal f64 apart_clock;
+
+internal void apart_look(MapTab *tab, u32 i, String8 what) {
+    ArenaTemp t = ScratchGet(0, 0);
+    SDL_Surface *was = apart_kept[i].picture, *now = map_picture(tab);
+    String8 before = apart_kept[i].state, after = state_own(tab, t.arena);
+    while (before.size || after.size) {
+        String8 one = Str8Eat(&before, '\n'), other = Str8Eat(&after, '\n');
+        if (Str8Match(one, other))
+            continue;
+        printf("%.*s: map %u was `%.*s`, is `%.*s`\n", Str8Expand(what), i + 1, Str8Expand(one), Str8Expand(other));
+        break;
+    }
+    u32 points = 0, x0 = 0, y0 = 0;
+    b32 same_size = was && now && was->w == now->w && was->h == now->h;
+    for (int y = 0; same_size && y < now->h; y++)
+        for (int x = 0; x < now->w; x++) {
+            usize at = (usize)y * now->pitch + (usize)x * 4;
+            if (MemMatch((u8 *)was->pixels + at, (u8 *)now->pixels + at, 4))
+                continue;
+            if (!points++) {
+                x0 = (u32)x;
+                y0 = (u32)y;
+            }
+        }
+    if (!same_size)
+        printf("%.*s: map %u has another size\n", Str8Expand(what), i + 1);
+    else if (points)
+        printf("%.*s: map %u looks different at %u points, from %u %u on\n", Str8Expand(what), i + 1, points, x0, y0);
+    SDL_DestroySurface(now);
+    ScratchRelease(t);
+}
+
+internal b32 sc_apart(ScriptArgs *s) {
+    App *a = s->a;
+    String8 what = s->rest, how = Str8Eat(&what, ' ');
+    b32 keep = Str8Match(how, Str8Lit("keep"));
+    if (!keep && !Str8Match(how, Str8Lit("same")))
+        return sc_fail("apart keep, or apart same WHAT:", s->rest);
+    f64 clock = a->clock;
+    if (keep)
+        apart_clock = clock;
+    a->clock = apart_clock;
+    for (u32 i = 0; i < a->tab_count; i++) {
+        MapTab *tab = a->tabs[i];
+        if (!tab->proj || (keep && tab == a->tab))
+            apart_kept[i].no = 0;
+        else if (keep) {
+            SDL_DestroySurface(apart_kept[i].picture);
+            free(apart_kept[i].state.str);
+            ArenaTemp t = ScratchGet(0, 0);
+            apart_kept[i].picture = map_picture(tab);
+            String8 state = state_own(tab, t.arena);
+            apart_kept[i].state = Str8((u8 *)malloc(state.size + 1), state.size);
+            memcpy(apart_kept[i].state.str, state.str, state.size);
+            apart_kept[i].no = tab->no;
+            ScratchRelease(t);
+        } else if (apart_kept[i].no == tab->no)
+            apart_look(tab, i, what);
+    }
+    a->clock = clock;
+    return b_true;
+}
+
 /* start: what stands on the start page: where, what kind of thing, and what a click there opens */
 internal b32 sc_start(ScriptArgs *s) {
     MapTab *tab = s->a->tab;
@@ -798,6 +951,9 @@ enum {
  *   picked [DIR]   as if the folder dialog had ended with that; none: it could not be shown; -, --: the user left it
  *   start          the start page: each thing on it, where, and what a click there opens
  *   recent keep    from here on what is opened is kept among the recent places, which a script's window else doesn't do
+ *   buttons        those in sight on the map worked on: kind (Hot_*, its number), which of its kind
+ *   button KIND N  that one, clicked with the mouse
+ *   apart keep     how the other maps look, and their state; apart same WHAT: whatever of that is another now
  *   blanks         may the screen go dark and lock by itself while the window is open
  */
 internal struct {
@@ -860,6 +1016,9 @@ internal struct {
     { "open", sc_open, Sc_NoProject },
     { "picked", sc_picked, Sc_NoProject },
     { "blanks", sc_blanks, Sc_NoProject },
+    { "buttons", sc_buttons, 0 },
+    { "button", sc_button, 0 },
+    { "apart", sc_apart, Sc_NoProject | Sc_OwnClock },
     { "start", sc_start, Sc_NoProject },
     { "recent", sc_recent, Sc_NoProject },
     { "worker", sc_worker, Sc_NoProject },

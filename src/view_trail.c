@@ -377,7 +377,7 @@ internal void draw_trail_bar(View *v) {
     f32 top;
     f32 left = U(v, 12) + search_w(v) + U(v, 10);
     f32 right = top_row_left(v, b_true, &top) - U(v, 10);
-    if (v->edit_mode || v->follow)
+    if (v->edit_mode || v->look.follow)
         top += U(v, 36); /* the chips of those modes are there */
     /* at the end of the list, the switch for seeing the trail alone */
     String8 only = TR("only");

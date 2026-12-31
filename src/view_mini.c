@@ -37,16 +37,16 @@ typedef struct {
 internal f32 mini_radius(View *v) {
     if (v->W < U(v, v->editor.open && v->editor.place == Place_Right ? 520 : 760) || v->H < U(v, 420))
         return 0;
-    f32 top = v->panels_hidden ? 0 : v->layers_bottom;
+    f32 top = v->look.panels_hidden ? 0 : v->layers_bottom;
     f32 room = v->H - top - U(v, MINI_FOOT + MINI_AROUND * 2 + 10);
     /* beside the panel of the selection, with the buttons at its left */
     f32 beside = v->W - left_w(v) - U(v, MINI_RIGHT + MINI_AROUND + MINI_BUTTON * 2 + 32);
-    f32 r = Min(U(v, v->mini_size == 1 ? MINI_BIG : MINI_SMALL), Min(room, beside) / 2);
+    f32 r = Min(U(v, v->look.mini_size == 1 ? MINI_BIG : MINI_SMALL), Min(room, beside) / 2);
     return r >= U(v, MINI_LEAST) ? r : 0;
 }
 
 internal b32 mini_shown(View *v) {
-    return v->mini_size != 2 && mini_radius(v) > 0;
+    return v->look.mini_size != 2 && mini_radius(v) > 0;
 }
 
 internal MiniMap mini_geo(View *v) {
@@ -159,7 +159,7 @@ internal void draw_corner_button(View *v, CornerButton which) {
     corner_at(v, which, &x, &y);
     hot_add(v, x - r, y - r, r * 2, r * 2, Hot_Panel, 0); /* what is under it isn't pointed at */
     b32 over = mouse_in(v, x - r, y - r, r * 2, r * 2);
-    b32 on = (which == Corner_Ring && v->ring.asked) || (which == Corner_Tilt && v->tilt_on && !v->ring.asked);
+    b32 on = (which == Corner_Ring && v->ring.asked) || (which == Corner_Tilt && v->look.tilted && !v->ring.asked);
     draw_round(g, x, y, r, on ? v->pal.turn : v->pal.panel);
     draw_arc(g, x, y, r - 0.5f, 0, 6.2831853f, 1, on ? v->pal.turn : v->pal.panel_line);
     Color c = on ? v->pal.panel : over ? v->pal.ink : v->pal.dim;

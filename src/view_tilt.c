@@ -85,12 +85,12 @@ internal void map_point(View *v, f32 px, f32 py, f64 *mx, f64 *my) {
 
 /* close enough to read code: the map lies flat for it */
 internal b32 tilt_reading(View *v) {
-    return 2 * v->s >= TEXT_PX * v->ui;
+    return 2 * v->s >= TEXT_PX * v->window.ui;
 }
 
 /* tilted while asked for, not reading, and not a ring: that lies flat */
 internal b32 tilt_wanted(View *v) {
-    return v->tilt_on && !tilt_reading(v) && !v->ring.asked && v->ring.shape <= 0;
+    return v->look.tilted && !tilt_reading(v) && !v->ring.asked && v->ring.shape <= 0;
 }
 
 /* the tilt glides to what is asked */
@@ -400,8 +400,8 @@ internal void tilt_toggle(View *v) {
         View_Toast(v, TR(RING_FLAT), v->now);
         return;
     }
-    v->tilt_on = !v->tilt_on;
-    if (v->tilt_on && tilt_reading(v))
+    v->look.tilted = !v->look.tilted;
+    if (v->look.tilted && tilt_reading(v))
         View_Toast(v, TR("zoom out to see 3D"), v->now);
-    command(v, VCmd_Setting, Str8Lit("view"), 1, v->tilt_on ? Str8Lit("3d") : Str8(0, 0));
+    look_keep(v, "view");
 }

@@ -579,7 +579,7 @@ static void test_way_follow(void) {
     go_to(v, way_find(v, "d3/b19"), b_true);
     way_settle(v, &g, &now);
     String8 was = way_said(v, t.arena);
-    v->follow = b_true;
+    v->look.follow = b_true;
     View_SetIndex(v, 0, way_index(WAY_BIT(9) | WAY_BIT(15)), now);
     way_settle(v, &g, &now);
     CHECK_STR(v->sel_id, "d0/b3");

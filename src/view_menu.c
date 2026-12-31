@@ -583,8 +583,8 @@ internal void draw_grain_menu(View *v) {
  * place, and big enough for a finger: on a phone the panels leave little
  * of the map. */
 internal void panels_toggle(View *v) {
-    v->panels_hidden = !v->panels_hidden;
-    command(v, VCmd_Setting, Str8Lit("panels"), 1, v->panels_hidden ? Str8Lit("hidden") : Str8(0, 0));
+    v->look.panels_hidden = !v->look.panels_hidden;
+    look_keep(v, "panels");
 }
 
 internal void draw_footer(View *v) {
@@ -616,7 +616,7 @@ internal void draw_note(View *v, u32 at, String8 t, Color dot_colour) {
     f32 dot = U(v, 7), gap = U(v, 8);
     f32 w = pad + dot + gap + tw + pad, x = (v->W - w) / 2, y = U(v, 14) + v->reader_h + at * (h + U(v, 8));
     f32 clear = U(v, 12) + search_w(v) + U(v, 12); /* beside the search box, not over it, while there is room */
-    if (!v->panels_hidden && x < clear && clear + w < v->W)
+    if (!v->look.panels_hidden && x < clear && clear + w < v->W)
         x = clear;
     Gfx_Round(g, x - 1, y - 1, w + 2, h + 2, U(v, CORNER), v->pal.panel_line);
     Gfx_Round(g, x, y, w, h, U(v, CORNER), v->pal.panel);
@@ -731,7 +731,7 @@ internal void draw_all(View *v) {
     draw_box_unfold(v); /* by the selected box, the way into its pages: on the map, under the panels */
     v->cards_left = v->W;
     draw_mini(v); /* (it stays with its buttons when the panels go) */
-    if (!v->panels_hidden) {
+    if (!v->look.panels_hidden) {
         draw_layers(v);
         draw_stats(v);
         draw_change_legend(v);

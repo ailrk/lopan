@@ -136,7 +136,7 @@ internal void draw_stats(View *v) {
     u32 groups = 0;
     for (u32 i = 0; i < v->stat_count; i++)
         groups += i == 0 || !Str8Match(v->stats[i].group, v->stats[i - 1].group);
-    f32 h = v->stats_folded ? head + U(v, 2) : head + groups * gh + v->stat_count * rh + U(v, 8);
+    f32 h = v->look.stats_folded ? head + U(v, 2) : head + groups * gh + v->stat_count * rh + U(v, 8);
     /* no lower than the small map, where it is under the card: the rows scroll in what is left */
     f32 bottom = v->H - U(v, 12);
     if (mini_shown(v)) {
@@ -161,9 +161,9 @@ internal void draw_stats(View *v) {
     text_fit(v, Font_Sans, U(v, 12.5f), v->stats_title, w - U(v, 44), &title, tb, sizeof(tb));
     g->text(g->ctx, Font_Sans, U(v, 12.5f), x + U(v, 12), y + head * 0.68f, title, v->pal.dim, 0);
     g->text(g->ctx, Font_Sans, U(v, 12.5f), x + w - U(v, 22), y + head * 0.68f,
-            v->stats_folded ? Str8Lit("\xe2\x96\xb8") : Str8Lit("\xe2\x96\xbe"), v->pal.dim, 0);
+            v->look.stats_folded ? Str8Lit("\xe2\x96\xb8") : Str8Lit("\xe2\x96\xbe"), v->pal.dim, 0);
     hot_add(v, x, y, w, head, Hot_StatFold, 0);
-    if (v->stats_folded)
+    if (v->look.stats_folded)
         return;
 
     f32 ty = y + head - U(v, 2) - v->stats_scroll;

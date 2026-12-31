@@ -149,7 +149,7 @@ internal String8 mode_sign(u32 k, b32 whole) {
     return whole || end == STR8_NOT_FOUND ? all : Str8Prefix(all, end);
 }
 internal b32 mode_on(View *v, u32 k) {
-    return k == 0 ? v->edit_mode : v->follow;
+    return k == 0 ? v->edit_mode : v->look.follow;
 }
 internal f32 mode_signs_w(View *v, b32 whole) {
     f32 w = 0;
@@ -545,7 +545,7 @@ internal void draw_layers(View *v) {
     f32 h = head + (rows + extra) * rh + U(v, 8) + (extra && rows ? U(v, 9) : 0);
     f32 x = v->W - w - U(v, 12), y = layers_below(v) ? U(v, 12 + 36 + 10) : U(v, 12);
     /* its title folds it away: only what is on stays named */
-    if (v->panel_folded) {
+    if (v->look.panel_folded) {
         u32 on = 0;
         for (u32 k = 0; k < v->layer_count; k++)
             if (v->layers[k].on)
@@ -785,7 +785,7 @@ internal void info_shape(View *v, InfoShape *f) {
     }
     /* folded: the lists give way to one line of what they hold */
     f->foldable = f->sel && f->lists;
-    f->folded = f->foldable && v->info_folded;
+    f->folded = f->foldable && v->look.info_folded;
     f32 body = f->folded ? INFO_COUNTS_H(v) : f->lists * rh + f->code_rows * U(v, 19) + (f->lists ? U(v, 8) : 0);
     f->h = U(v, 74) + (n->label.size ? INFO_LABEL_H(v) : 0) + (f->sel ? INFO_TURN_H(v) : 0) + body;
 }
@@ -1136,7 +1136,7 @@ internal void draw_info(View *v) {
         v->info_over = h - left;
         h = left;
         y = v->H - h - U(v, 12);
-    } else if (f.sel && log && !v->info_folded) {
+    } else if (f.sel && log && !v->look.info_folded) {
         /* beside the log, a selection's panel that is open has all the rest,
          * whatever it holds: neither moves when the other changes */
         h = left;

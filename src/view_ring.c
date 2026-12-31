@@ -246,7 +246,7 @@ internal void ring_collect(View *v, RingFrame *f, u32 i, b32 on_map) {
         running = b_false;
         Box64 b = cur_box(v, c);
         b32 opens_ring = ring_opens(v, &f->at, c);
-        b32 opens_map = mapped && N(v, c)->first_child != NONE && sqrt(b.w * b.h) * f->at.ms >= OPEN_PX * v->ui;
+        b32 opens_map = mapped && N(v, c)->first_child != NONE && sqrt(b.w * b.h) * f->at.ms >= OPEN_PX * v->window.ui;
         ring_add(f, (RingSeen){ c, c, *p, mapped, opens_ring || opens_map });
         if (opens_ring || opens_map)
             ring_collect(v, f, c, opens_map);
@@ -630,8 +630,8 @@ internal u64 ring_drawn_from(View *v) {
     u64 h = ring_mix(ring_mix(v->ring.laid_no, v->ring.haze_no), ring_types(v));
     h = ring_mix(h, v->sel.at);
     h = ring_mix(h, (u64)v->in_count << 32 | v->out_count);
-    h = ring_mix(h, (u64)(v->way_count > 1) << 2 | (u64)trail_alone(v) << 1 | (u64)v->dark);
-    h = ring_mix(h, (u64)(v->ui * 1000));
+    h = ring_mix(h, (u64)(v->way_count > 1) << 2 | (u64)trail_alone(v) << 1 | (u64)v->window.dark);
+    h = ring_mix(h, (u64)(v->window.ui * 1000));
     h = ring_mix(h, (usize)v->heat ^ v->heat_style);
     h = ring_mix(h, (usize)v->kind_of);
     return ring_mix(h, (usize)v->marked);
@@ -978,7 +978,7 @@ internal void ring_map_names(View *v, RingFrame *f, f32 alpha) {
         if (!seen->on_map || seen->node == NONE)
             continue;
         Box64 b = cur_box(v, seen->node);
-        b32 open = sqrt(b.w * b.h) * f->at.ms >= OPEN_PX * v->ui && N(v, seen->node)->first_child != NONE;
+        b32 open = sqrt(b.w * b.h) * f->at.ms >= OPEN_PX * v->window.ui && N(v, seen->node)->first_child != NONE;
         f32 h = (f32)(open ? N(v, seen->node)->head * f->at.ms : b.h * f->at.ms), w = (f32)(b.w * f->at.ms);
         if (h < U(v, 7) || w < U(v, 20))
             continue;
@@ -1050,7 +1050,7 @@ internal void ring_pieces(View *v, RingFrame *f) {
             f->rel.v[ties.reps[side][k].node] |= what;
             f->rel.v[ring_file(v, ties.reps[side][k].node)] |= what;
         }
-    ring_collect(v, f, v->ix->root, t < 1 && sqrt(whole.w * whole.h) * f->at.ms >= OPEN_PX * v->ui);
+    ring_collect(v, f, v->ix->root, t < 1 && sqrt(whole.w * whole.h) * f->at.ms >= OPEN_PX * v->window.ui);
     if (v->sel.at != NONE) {
         for (u32 k = 0; k < f->count; k++)
             if (f->all[k].node != NONE && inside(v, f->all[k].node, v->sel.at))

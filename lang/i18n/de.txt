@@ -135,7 +135,7 @@ light, dark or system	hell, dunkel oder Systemeinstellung
 detail level a project opens at	Detailgrad beim Öffnen eines Projekts
 off	aus
 agents: move, follow or show	Agenten: verschieben, folgen oder anzeigen
-minimap: small, big, off	Minimap: klein, groß, aus
+minimap: small, big, off; this and new maps	Minimap: klein, groß, aus; hier und in neuen
 interface scale (0.5 to 4)	Skalierung der Oberfläche (0.5 bis 4)
 editor command for e ({file}, {line})	Editor-Befehl für die Taste e ({file}, {line})
 data that can be rebuilt	neu erzeugbare Daten
@@ -203,7 +203,7 @@ whole map	gesamte Karte
 open in editor	im Editor öffnen
 path between two places	Pfad zwischen zwei Stellen
 next changed place	nächste Änderung
-following mode	Änderungen verfolgen
+following mode, for this map and new ones	Änderungen verfolgen: diese Karte und neue
 detail level	Detailgrad
 group big files and folders	große Dateien und Ordner gruppieren
 moving mode	Verschieben

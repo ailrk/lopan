@@ -733,42 +733,33 @@ internal void halts_apply(MapTab *tab) {
                                                                  : Halt_Yes);
 }
 
-/* as they are, to one map; ui: how large all is */
-internal void settings_to(MapTab *tab, f32 ui) {
-    ArenaTemp t = ScratchGet(0, 0);
-    String8 follow = Settings_Get("follow");
-    View_SetDark(tab->view, tab->app->dark);
-    View_SetScale(tab->view, ui);
-    if (follow.size)
-        View_SetFollow(tab->view, Str8Match(follow, Str8Lit("on")));
-    View_SetFolded(tab->view, Str8Match(Settings_Get("panel"), Str8Lit("folded")));
-    View_SetInfoFolded(tab->view,
-                       !Str8Match(Settings_Get("info"), Str8Lit("open"))); /* folded unless the lists were opened */
-    View_SetStatsFolded(tab->view,
-                        !Str8Match(Settings_Get("stats"), Str8Lit("open"))); /* folded unless the card was opened */
+/* the window's own, to one of its maps */
+internal void window_to(MapTab *tab) {
+    App *a = tab->app;
+    b32 selects = Str8Match(Settings_Get("left"), Str8Lit("select"));
+    View_SetWindow(tab->view, &(ViewWindow){ .dark = a->dark, .ui = a->ui, .left_pans = !selects });
     View_SetFeedFolded(tab->view, Str8Match(Settings_Get("log"), Str8Lit("folded")));
     View_SetStartAway(tab->view, Str8Match(Settings_Get("agent-card"), Str8Lit("away")));
-    View_SetPanelsHidden(tab->view, Str8Match(Settings_Get("panels"), Str8Lit("hidden")));
-    View_SetTilted(tab->view, Str8Match(Settings_Get("view"), Str8Lit("3d")));
-    /* a left drag pans; on code it picks text when the settings say `left select` */
-    View_SetLeftPans(tab->view, !Str8Match(Settings_Get("left"), Str8Lit("select")));
     /* how long lines are drawn: as the boxes are laid out. Before a project is
      * open; after, a change lays the map out again and the view follows then */
     if (!tab->proj)
         View_SetLines(tab->view, Lines_Parse(Settings_Get("lines")));
-    {
-        String8 sp = Settings_Get("split");
-        View_SetSplit(tab->view, sp.size ? (f32)strtod((char *)Str8CStr(t.arena, sp), 0) : 0.45f);
-    }
-    {
-        String8 mm = Settings_Get("minimap");
-        View_SetMiniSize(tab->view, Str8Match(mm, Str8Lit("big")) ? 1 : Str8Match(mm, Str8Lit("off")) ? 2 : 0);
-    }
-    ScratchRelease(t);
 }
 
+/* What a map begins with that comes into the window: as the user left the last one they set. From then on it is that map's own,
+ * and knows better than the file, which another map writes to and which may not take what is set */
+internal void look_begin(MapTab *tab) {
+    MapLook look = Look_Fresh();
+    for (u32 i = 0; i < LOOK_KEYS; i++)
+        Look_Put(&look, Str8C(look_keys[i]), Settings_Get(look_keys[i]));
+    View_SetLook(tab->view, &look);
+    View_SetEditorLayout(tab->view, Settings_Get("editor-place"), Settings_Get("editor-size"),
+                         Settings_Get("editor-split"), Settings_Get("editor-panel"));
+}
+
+/* The window's settings, to all it has. No map's own is among them (look_begin) */
 internal void settings_apply(App *a, b32 theme_too) {
-    String8 theme = Settings_Get("theme"), scale = Settings_Get("scale"), follow = Settings_Get("follow");
+    String8 theme = Settings_Get("theme"), scale = Settings_Get("scale");
     if (theme_too) {
         a->dark = Str8Match(theme, Str8Lit("dark")) ? b_true
                   : Str8Match(theme, Str8Lit("light"))
@@ -780,7 +771,7 @@ internal void settings_apply(App *a, b32 theme_too) {
         k = 1;
     a->ui = base_scale(a) * (f32)k;
     for (u32 i = 0; i < a->tab_count; i++)
-        settings_to(a->tabs[i], a->ui);
+        window_to(a->tabs[i]);
     Arena *arena = a->arena;
     /* the language by its own name; none set: the system's, and which that is */
     String8 language = { 0 };
@@ -807,18 +798,14 @@ internal void settings_apply(App *a, b32 theme_too) {
         { Str8Lit("theme"), theme.size ? theme : TR("system"), TR("light, dark or system"), b_false },
         { Str8Lit("grain"), Settings_Get("grain").size ? Settings_Get("grain") : Str8Lit("def"),
           TR("detail level a project opens at"), b_false },
-        { Str8Lit("follow"), follow.size ? follow : TR("off"), TR("following mode"), b_false },
+        { Str8Lit("follow"), Str8Lit("off"), TR("following mode, for this map and new ones"), b_false },
         { Str8Lit("agents"), Settings_Get("agents").size ? Settings_Get("agents") : Str8Lit("move"),
           TR("agents: move, follow or show"), b_false },
         { Str8Lit("lines"), Settings_Get("lines").size ? Settings_Get("lines") : Str8Lit("full"),
           TR("long lines: full, cut or wrap"), b_false },
         { Str8Lit("left"), Str8Match(Settings_Get("left"), Str8Lit("select")) ? Str8Lit("select") : Str8Lit("pan"),
           TR("left drag: select or pan"), b_false },
-        { Str8Lit("minimap"),
-          Str8Match(Settings_Get("minimap"), Str8Lit("big"))   ? Str8Lit("big")
-          : Str8Match(Settings_Get("minimap"), Str8Lit("off")) ? Str8Lit("off")
-                                                               : Str8Lit("small"),
-          TR("minimap: small, big, off"), b_false },
+        { Str8Lit("minimap"), Str8Lit("small"), TR("minimap: small, big, off; this and new maps"), b_false },
         { Str8Lit("links"), Str8Match(Settings_Get("links"), Str8Lit("off")) ? Str8Lit("off") : Str8Lit("on"),
           TR("what you choose is lit on the map beside it"), b_false },
         { Str8Lit("scale"), scale.size ? scale : Str8Lit("1"), TR("interface scale (0.5 to 4)"), b_true },
@@ -836,15 +823,21 @@ internal void settings_apply(App *a, b32 theme_too) {
     }
 }
 
-/* The editor as it was left, for a map that comes into the window: from then on that knows better than the file, which may not take
- * what is drawn */
-internal void editor_as_set(MapTab *tab) {
-    View_SetEditorLayout(tab->view, Settings_Get("editor-place"), Settings_Get("editor-size"),
-                         Settings_Get("editor-split"), Settings_Get("editor-panel"));
-}
-
 #include "app_tabs.c"
 
+/* into the file, which is what comes later begins with */
+internal void setting_keep(App *a, char const *name, String8 text) {
+    if (Settings_Set(name, text))
+        return;
+    /* a file that is read only, as one a package manager made: said, with where it is */
+    String8 path = Settings_Path(a->arena);
+    char msg[300];
+    int n = snprintf(msg, sizeof(msg), TRF("couldn't save the settings: %.*s can't be written"),
+                     (int)Min(path.size, 200), (char *)path.str);
+    View_Toast(a->tab->view, Str8(msg, n), app_now(a));
+}
+
+/* one of the window's */
 internal void setting_change(App *a, String8 key, b32 typed, String8 text) {
     char name[32];
     snprintf(name, sizeof(name), "%.*s", (int)Min(key.size, 30), (char *)key.str);
@@ -858,8 +851,6 @@ internal void setting_change(App *a, String8 key, b32 typed, String8 text) {
                    : Str8Match(now, Str8Lit("interface")) ? "def"
                    : Str8Match(now, Str8Lit("block"))     ? "file"
                                                           : "block";
-        if (Str8Match(key, Str8Lit("follow")))
-            next = Str8Match(now, Str8Lit("on")) ? "off" : "on";
         if (Str8Match(key, Str8Lit("agents")))
             next = Str8Match(now, Str8Lit("follow")) ? "show" : Str8Match(now, Str8Lit("show")) ? "" : "follow";
         if (Str8Match(key, Str8Lit("pause")))
@@ -870,8 +861,6 @@ internal void setting_change(App *a, String8 key, b32 typed, String8 text) {
             next = Str8Match(now, Str8Lit("select")) ? "" : "select";
         if (Str8Match(key, Str8Lit("lines")))
             next = Str8Match(now, Str8Lit("cut")) ? "wrap" : Str8Match(now, Str8Lit("wrap")) ? "" : "cut";
-        if (Str8Match(key, Str8Lit("minimap")))
-            next = Str8Match(now, Str8Lit("big")) ? "off" : Str8Match(now, Str8Lit("off")) ? "" : "big";
         if (Str8Match(key, Str8Lit("language"))) {
             /* the system's, then each there is a file for, then the system's again */
             String8 codes[32], names[32];
@@ -891,14 +880,7 @@ internal void setting_change(App *a, String8 key, b32 typed, String8 text) {
                       OS_UserDir(a->arena, Str8Match(key, Str8Lit("cache")) ? OS_Dir_Cache : OS_Dir_State)))
             text = Str8(0, 0);
     }
-    if (!Settings_Set(name, text)) {
-        /* a file that is read only, as one a package manager made: said, with where it is */
-        String8 path = Settings_Path(a->arena);
-        char msg[300];
-        int n = snprintf(msg, sizeof(msg), TRF("couldn't save the settings: %.*s can't be written"),
-                         (int)Min(path.size, 200), (char *)path.str);
-        View_Toast(a->tab->view, Str8(msg, n), app_now(a));
-    }
+    setting_keep(a, name, text);
     if (Str8Match(key, Str8Lit("language")))
         Tr_Load(Settings_Get("language"));
     settings_apply(a, Str8Match(key, Str8Lit("theme")));
@@ -1298,6 +1280,14 @@ internal void run_commands(MapTab *tab) {
             break;
         case VCmd_Setting:
             setting_change(tab->app, Str8Copy(tab->arena, c.path), c.line == 1, Str8Copy(tab->arena, c.text));
+            break;
+        case VCmd_Begins:
+            setting_keep(tab->app, (char const *)Str8CStr(tab->arena, c.path), Str8Copy(tab->arena, c.text));
+            break;
+        case VCmd_Dark:
+            tab->app->dark = !tab->app->dark;
+            for (u32 i = 0; i < tab->app->tab_count; i++)
+                window_to(tab->app->tabs[i]);
             break;
         case VCmd_Write:
             session_write(tab, &c);
@@ -2116,12 +2106,12 @@ int main(int argc, char **argv) {
     if (!window_open(a, args.width, args.height))
         return 1;
     settings_apply(a, b_true);
-    panes_say(a);
-    editor_as_set(a->tab);
     if (args.theme >= 0) { /* --dark and --light say it for this run */
         a->dark = args.theme;
-        View_SetDark(a->tab->view, a->dark);
+        window_to(a->tab);
     }
+    look_begin(a->tab);
+    panes_say(a);
     recent_load(a);
     if (!a->scripted)
         worker_start(a->tab); /* before anything is opened: the window hears its user meanwhile */

@@ -45,7 +45,7 @@ internal View *chat_map(View *v) {
 
 /* is a map followed whose log would stand on this one? */
 internal b32 follows(View *v) {
-    return v->follow || (v->talk->front == v && chat_map(v)->follow);
+    return v->look.follow || (v->talk->front == v && chat_map(v)->look.follow);
 }
 
 internal b32 log_shown(View *v) {
@@ -542,7 +542,7 @@ internal void chat_take_back(View *v, u32 k, b32 into_line) {
 }
 
 b32 View_ChatChooses(View *v) {
-    return v->talk->chat.menu && !v->panels_hidden;
+    return v->talk->chat.menu && !v->look.panels_hidden;
 }
 
 b32 View_ChatWaits(View *v) {
@@ -591,7 +591,7 @@ internal void chat_line_take(View *v) {
 /* i, or a click on the line: to write; first of all, to whom */
 internal void chat_begin(View *v) {
     Chat *c = &v->talk->chat;
-    if (v->talk->front->panels_hidden)
+    if (v->talk->front->look.panels_hidden)
         panels_toggle(v->talk->front);
     v->talk->log.folded = b_false;
     if (chat_writes(v)) {

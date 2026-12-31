@@ -97,7 +97,7 @@ internal void draw_halt_asks(View *v, u32 at) {
     f32 h = pad * 2 + lh * count + bh + U(v, 6);
     f32 x = (v->W - w) / 2, y = U(v, 14) + v->reader_h + at * (U(v, 30) + U(v, 8));
     f32 clear = U(v, 12) + search_w(v) + U(v, 12); /* (as draw_note) */
-    if (!v->panels_hidden && x < clear && clear + w < v->W)
+    if (!v->look.panels_hidden && x < clear && clear + w < v->W)
         x = clear;
     Gfx_Round(g, x - 1, y - 1, w + 2, h + 2, U(v, CORNER), v->pal.out);
     Gfx_Round(g, x, y, w, h, U(v, CORNER), v->pal.panel);

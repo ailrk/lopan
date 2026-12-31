@@ -64,7 +64,9 @@ typedef enum {
     VCmd_Paste,   /* give what is on the clipboard to View_Paste */
     VCmd_Grain,   /* cut the map at the grain in `text`: file, interface, def or block */
     VCmd_Label,   /* run the labeller */
-    VCmd_Setting, /* the setting named in `path`: line 0, take its next value; line 1, it is now `text` */
+    VCmd_Setting, /* the window's setting named in `path`: line 0, take its next value; line 1, it is now `text` */
+    VCmd_Begins, /* a new map begins with `text` for the look named in `path` (MapLook). No map that is open changes by it */
+    VCmd_Dark,     /* light and dark change places, for all of the window, until it is closed */
     VCmd_Searched, /* the places gone to from the search changed: `text` is their ids, a line each, newest first; keep it */
     VCmd_Pins,     /* the pins changed: `text` is all of them, `id<tab>note` a line; keep it */
     VCmd_Layer, /* the layer named in `text` was switched on (line 1) or off (line 0): run it, or stop running it */
@@ -129,8 +131,34 @@ u64 View_IndexTurn(View *v); /* another with every index it is given: what point
 void View_Relaid(View *v, f64 now);
 /* select without moving the camera; false if there is no such node */
 b32 View_Select(View *v, String8 id);
-void View_SetScale(View *v, f32 ui); /* size of interface text; 1 = 96 dpi */
-void View_SetDark(View *v, b32 dark);
+/* What the window has, the same for each of its maps */
+typedef struct {
+    b32 dark;
+    f32 ui;        /* size of interface text; 1 = 96 dpi */
+    b32 left_pans; /* a left drag always pans (the default), else (`left select`) on code it picks text */
+} ViewWindow;
+void View_SetWindow(View *v, ViewWindow const *window);
+/* How the user has set one map: nobody but they, on that map, changes it. A new map begins as they left the last thing they set on
+ * any: each is said to the app by its key and its value in words (VCmd_Begins), and comes back so (Look_Put) */
+typedef struct {
+    b32 tilted;        /* `view`: 3D is asked for */
+    u32 mini_size;     /* `minimap`: 0 small, 1 big, 2 put away */
+    b32 panels_hidden; /* `panels`: every one put away, the map alone (the button in the corner, \\) */
+    b32 panel_folded;  /* `panel`: the lines and layers are under their title */
+    b32 info_folded;   /* `info`: what the selection depends on and what uses it is one line of counts */
+    b32 stats_folded;  /* `stats`: what a source counts is under its title: so it starts, as the card is often tall */
+    b32 follow;        /* `follow`: go to each change as it arrives */
+    f32 split;         /* `split`: the log's share of the left side, 0.15 to 0.85 */
+} MapLook;
+MapLook Look_Fresh(void); /* as it is where nothing was ever set */
+#define LOOK_KEYS 8
+extern char const *const look_keys[LOOK_KEYS];
+b32 Look_Has(String8 key);
+void Look_Put(MapLook *look, String8 key, String8 value);
+String8 Look_Said(MapLook const *look, String8 key, Arena *arena); /* empty: as it is by itself */
+void View_SetLook(View *v, MapLook const *look);
+/* one of these, set by the user on that map: `value`, or the next there is if `typed` isn't so. It is what a new one begins with, too */
+void View_ChangeLook(View *v, String8 key, b32 typed, String8 value);
 /* the index got what a layer says (or not): look at its layers again.
  * `on`, if not empty, is a layer to switch on now that it has run. */
 void View_LayersChanged(View *v, String8 on);
@@ -163,8 +191,6 @@ void View_SetHalts(View *v, HaltMay may);
 /* How that stands, as the source says: `halted`, or why it isn't. Halted by itself (why, and at which place), the window pauses,
  * too, and goes there. leaving: it was let go, and hasn't said yet that it goes on */
 b32 View_SetHalted(View *v, String8 said, String8 why, String8 place, b32 leaving);
-void View_SetFolded(View *v, b32 folded);
-void View_SetInfoFolded(View *v, b32 folded);
 /* what the view holds of its index (view_kept.c), for a script: listed, and one of it set */
 /* A place a source found that is not on the map yet, asked for by its id:
  * told to the source as what is selected (View_AskedFor: empty when none)
@@ -174,19 +200,13 @@ String8 View_AskedFor(View *v);
 void View_AskedDrop(View *v);
 String8 View_Held(View *v, Arena *arena);
 b32 View_HeldSet(View *v, String8 name, String8 what);
-void View_SetStatsFolded(View *v, b32 folded);
 void View_SetFeedFolded(View *v, b32 folded);
-void View_SetPanelsHidden(View *v, b32 hidden); /* every panel put away (the corner button) */
-void View_SetTouch(View *v, b32 touch);         /* the input is a finger: taps may wander further */
-void View_SetLines(View *v, LongLines lines);   /* long lines cut, wrapped or whole: as the layout was made with */
-void View_Fling(View *v, f32 vx, f32 vy);       /* the map was flicked: it glides on (pixels a second) */
+void View_SetTouch(View *v, b32 touch);       /* the input is a finger: taps may wander further */
+void View_SetLines(View *v, LongLines lines); /* long lines cut, wrapped or whole: as the layout was made with */
+void View_Fling(View *v, f32 vx, f32 vy);     /* the map was flicked: it glides on (pixels a second) */
 /* the editor's window as the reader drew it: "980x560"; its panel's part of it in hundredths, beside the page and
  * beneath it: "40 35"; "closed" if they put it away. Empty: as it comes */
 void View_SetEditorLayout(View *v, String8 place, String8 size, String8 split, String8 panel);
-void View_SetSplit(View *v, f32 split); /* the follow log's share of the left side (0.15 to 0.85; else the default) */
-/* the log of follow mode: folded up to its title */ /* the panel of the selection: its lists folded away */
-void View_SetMiniSize(View *v, u32 size);
-/* the small map: 0 small, 1 big, 2 put away */ /* the panel of lines and layers, under its title */
 /* the places gone to from the search in earlier runs (ids, a line each, newest first): offered when the box is empty */
 void View_SetSearched(View *v, String8 ids);
 /* the pins kept from earlier runs (`id<tab>note` a line) */
@@ -195,6 +215,9 @@ void View_SetPins(View *v, String8 pins);
 String8 View_Pins(View *v, Arena *arena);
 u32 View_PinCount(View *v);
 String8 View_State(View *v, Arena *arena); /* what a test checks: `key value` lines (the script's state) */
+/* for a test that presses each button there is: the k-th of those in sight, what kind it is (Hot_*), and which of its kind. False: there
+ * are no more */
+b32 View_Button(View *v, u32 k, u32 *kind, u32 *nth, f32 *x, f32 *y);
 /* from the inbox: a message (say, prompt) for the timeline of follow mode */
 /* session: which of the sender's it is of, by its id; empty: not known */
 /* answers: the number of the user's message this is the answer to; 0: none */
@@ -274,9 +297,6 @@ void View_SetPlace(View *v, String8 place, String8 program);
 String8 View_Place(View *v);
 /* someone asks to show a place (a node id, path:line, path); false if there is no such place */
 b32 View_Show(View *v, String8 place, String8 from, String8 session, f64 now);
-void View_SetLeftPans(View *v,
-                      b32 pans); /* a left drag always pans (the default), else (`left select`) on code it picks text */
-void View_SetTilted(View *v, b32 on); /* the 3D view asked for (the setting `view 3d`) */
 /* what can be done with the map (Proj_Can); the rest isn't offered. Before this is said, all of it */
 void View_SetCan(View *v, u32 can);
 /* the next index is the same project cut another way: its boxes are others, and nothing changed */

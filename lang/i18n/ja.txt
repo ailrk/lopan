@@ -135,7 +135,7 @@ light, dark or system	ライト、ダーク、システム設定
 detail level a project opens at	プロジェクトを開いたときの詳細度
 off	オフ
 agents: move, follow or show	エージェント：移動、追跡、表示
-minimap: small, big, off	ミニマップ：小、大、オフ
+minimap: small, big, off; this and new maps	ミニマップ：小・大・オフ（このマップと今後）
 interface scale (0.5 to 4)	表示倍率（0.5 から 4）
 editor command for e ({file}, {line})	e キーで使うエディタのコマンド（{file}、{line}）
 data that can be rebuilt	再生成できるデータ
@@ -203,7 +203,7 @@ whole map	全体を表示
 open in editor	エディタで開く
 path between two places	2か所の間の経路
 next changed place	次の変更箇所
-following mode	追跡モード
+following mode, for this map and new ones	追跡モード（このマップと新しいマップ）
 detail level	表示の詳細度
 group big files and folders	大きなファイルとフォルダーをグループ化
 moving mode	移動モード

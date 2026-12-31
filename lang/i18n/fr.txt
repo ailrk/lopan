@@ -135,7 +135,7 @@ light, dark or system	clair, sombre ou système
 detail level a project opens at	niveau de détail à l'ouverture d'un projet
 off	désactivé
 agents: move, follow or show	agents : déplacer, suivre ou afficher
-minimap: small, big, off	mini-carte : petite, grande, désactivée
+minimap: small, big, off; this and new maps	mini-carte : petite/grande/non, ici et après
 interface scale (0.5 to 4)	échelle de l'interface (0.5 à 4)
 editor command for e ({file}, {line})	commande de l'éditeur pour la touche e ({file}, {line})
 data that can be rebuilt	données pouvant être régénérées
@@ -203,7 +203,7 @@ whole map	carte entière
 open in editor	ouvrir dans l'éditeur
 path between two places	chemin entre deux éléments
 next changed place	modification suivante
-following mode	mode suivi
+following mode, for this map and new ones	mode suivi : cette carte et les nouvelles
 detail level	niveau de détail
 group big files and folders	regrouper les fichiers et dossiers volumineux
 moving mode	mode déplacement

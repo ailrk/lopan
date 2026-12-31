@@ -179,6 +179,7 @@ test: types unit debug
     sh tests/golden.sh dist/lopan
     just editor-opens
     just start-page
+    just maps-apart
     just waits
     just gfx-pane
 
@@ -212,6 +213,11 @@ ask-map:
 start-page:
     {{cc}} -std=c11 -O1 tests/test-source.c -o dist/test-source{{exe}}
     sh tests/start-page.sh dist/lopan-app{{exe}} dist/test-source{{exe}}
+
+# what one does on a map changes no other map of the window: tests/maps-apart.py, with tests/test-source.c
+maps-apart:
+    {{cc}} -std=c11 -O1 tests/test-source.c -o dist/test-source{{exe}}
+    python3 tests/maps-apart.py dist/lopan-app{{exe}} dist/test-source{{exe}}
 
 # the editor opened, read and written with, on any system: tests/editor-opens.sh, with tests/test-source.c
 editor-opens:

@@ -96,7 +96,7 @@ internal b32 use_geo(View *v, Ref *r, UseGeo *u) {
     u->ly = u->t.top + u->row * u->t.lh;
     if (u->ly + u->t.lh < 0 || u->ly > v->H || u->colx > v->W || u->colx + u->t.colw * u->t.cell < 0)
         return b_false;
-    u->real = u->t.lh >= TEXT_PX * v->ui;
+    u->real = u->t.lh >= TEXT_PX * v->window.ui;
     if (u->col + name_cols(r->name) > u->t.colw)
         u->named = b_false; /* cut, or over the end of a wrapped row */
     return b_true;
@@ -120,9 +120,9 @@ internal Box64 use_line_box(View *v, Ref *r, u32 leaf, f64 *name_end) {
 internal void fly_to_line(View *v, Box64 line, f64 name_end) {
     f64 s, cx, cy;
     fit_box(v, line, reading_scale(v), &s, &cx, &cy);
-    if (2 * s < READ_PX * v->ui) {
+    if (2 * s < READ_PX * v->window.ui) {
         f64 left, right, air = U(v, 24);
-        s = READ_PX / 2 * v->ui;
+        s = READ_PX / 2 * v->window.ui;
         free_span(v, b_true, v->W, &left, &right);
         f64 from = Max(line.x, name_end - (v->W - left - right - 2 * air) / s);
         cx = from + (v->W / 2 - left - air) / s;
@@ -481,7 +481,7 @@ internal void draw_links(View *v, Rel *list, u32 count, Color color, f32 bend, b
             l->node = r;
         }
         /* a name tag, unless the place is big enough to be read as it is */
-        b32 readable = N(v, r)->first_child == NONE && 2 * s >= TEXT_PX * v->ui;
+        b32 readable = N(v, r)->first_child == NONE && 2 * s >= TEXT_PX * v->window.ui;
         v->tilt_z = 0;
         /* tilted: upright over the block, where it is seen */
         f32 px = tx, py = ty;

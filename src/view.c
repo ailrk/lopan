@@ -280,7 +280,8 @@ enum {
     Hot_EditorClose,
     Hot_EditorBody,
     Hot_EditorLink,
-    Hot_PagerPos
+    Hot_PagerPos,
+    Hot_COUNT
 };
 /* the edges of the editor's window that are held to make it another size */
 /* where the editor stands: beside the map, which has the rest, or over it */
@@ -1072,8 +1073,9 @@ struct View {
     u64 index_turn;
     Index *ix;
     Palette pal;
-    b32 dark;
-    f32 ui, W, H;
+    ViewWindow window; /* the same for each map in it */
+    MapLook look;      /* this one's own */
+    f32 W, H;
     f32 full_w, full_h; /* lopan's window: the map (W, H) has what the editor leaves of it */
     Gfx *g;
     f64 now;
@@ -1138,9 +1140,7 @@ struct View {
     u8 list_query[64];
     u32 list_len, list_at;
     Caret list_caret;
-    b32 hist_open;    /* the list of places looked at (h) */
-    u32 mini_size;    /* the small map: 0 small, 1 big, 2 put away */
-    b32 panel_folded; /* the lines and layers are out of the way, under their title */
+    b32 hist_open; /* the list of places looked at (h) */
     /* a tip to draw this frame, over all else (draw_tip_asked): its text (len 0: none), the panel and the row it is
      * of; and where the last was drawn, in how many lines */
     struct {
@@ -1151,7 +1151,6 @@ struct View {
     } tip;
     f32 cards_left;    /* where the first card right of the search box begins, in this frame; W: there is none */
     f32 layers_bottom; /* where that panel and what hangs under it ended, the last frame; 0: not drawn */
-    b32 info_folded;   /* what the selection depends on and what uses it: one line of counts */
     f32 info_scroll, info_over;         /* the lists of the panel, scrolled; how much they are too tall by */
     f32 info_x, info_y, info_w, info_h; /* where the panel was drawn, for the wheel */
     u32 layer_count;
@@ -1317,7 +1316,6 @@ struct View {
     u32 recent[64], recent_count, recent_at;
     /* what changed, as it happened, newest last: read beside the map while following */
     Talk *talk;                      /* that, and what is said; the window's: maps in one window have the same */
-    b32 follow;                      /* go to each change as it arrives */
     b32 paused;                      /* space: the map stays as it is, nothing new comes (View_Paused) */
     HaltMay halts;                   /* and what it shows stands still, too (View_SetHalts) */
     b32 halt_answered, halt_allowed; /* what the user said to that, for this map */
@@ -1329,7 +1327,6 @@ struct View {
     b32 halt_leaves;        /* it was let go, and hasn't said yet that it goes on */
     b32 halt_ends;          /* the pause that space ended last held it, or was to */
     CaretPlace caret;       /* of the box that has the keys, as drawn last */
-    b32 panels_hidden;      /* every panel put away, the map alone, and the minimap (a button by it, \\) */
     b32 touch;              /* the last input was a finger: a tap may wander further before it is a drag */
     LongLines lines;        /* lines longer than a piece is wide: cut, wrapped, or whole (the setting `lines`) */
     NodeRef hover_cut;      /* a cut line under the pointer: its piece; the rest of the line is on a card */
@@ -1341,7 +1338,6 @@ struct View {
     b32 down, dragged, mini_drag;
     b32 bar_drag;                            /* the scroll bar of the panel is held */
     b32 split_drag;                          /* the gap between the log and the panel of the selection is held */
-    f32 split;                               /* the log's share of the left side, 0.15 to 0.85 */
     f32 bar_grab, bar_top, bar_track, bar_h; /* where it was taken; its track and length, as drawn */
     u32 down_mods;
 
@@ -1384,8 +1380,7 @@ struct View {
     StatRow *stats;
     u32 stat_count;
     String8 stats_title;
-    b32 stats_folded;             /* what a source counts is under its title: so it starts, as the card is often tall */
-    f32 stats_scroll, stats_over; /* taller than its room: how far its rows are scrolled, and could be */
+    f32 stats_scroll, stats_over;           /* taller than its room: how far its rows are scrolled, and could be */
     f32 stats_x, stats_y, stats_w, stats_h; /* where it was drawn: the wheel over it scrolls it */
     /* the grains there are (View_SetGrains): a source's own, or lopan's four (grains_known) */
     b32 grains_known;
@@ -1400,12 +1395,10 @@ struct View {
     u8 grains_buf[256];
     b32 mid_pan; /* the middle button is held: the map follows the mouse, wherever it is */
     /* text picked out of the code with the left button (view_edit.c); copied with Ctrl+C */
-    b32 left_pans;     /* a left drag always pans (the default); off with the setting `left select` */
-    NodeRef tsel_node; /* the piece it was picked in, NONE: none */
+    NodeRef tsel_node;                                      /* the piece it was picked in, NONE: none */
     u32 tsel_a_line, tsel_a_byte, tsel_b_line, tsel_b_byte; /* where the drag began, and where it is */
     b32 tsel_drag;                                          /* being dragged out now */
     /* the 3D view (view_tilt.c) */
-    b32 tilt_on;            /* asked for: the cube by the minimap */
     f32 tilt;               /* how far the map is tilted now: 0 flat, 1 all the way */
     f32 tilt_z;             /* how high what is being drawn stands, in pixels */
     f32 vx0, vy0, vx1, vy1; /* the part of the flat screen in sight (tilted, more than the window) */
@@ -1894,7 +1887,7 @@ internal f64 glide_part(f64 dt) {
     return 1.0 - exp(-dt * 22.0);
 }
 internal f32 U(View *v, f32 px) {
-    return px * v->ui;
+    return px * v->window.ui;
 }
 
 internal Node *N(View *v, u32 i) {
@@ -1920,7 +1913,7 @@ internal b32 is_open(View *v, u32 i) {
     if (v->ring.on)
         return ring_shows_inside(v, i);
     Box64 b = cur_box(v, i);
-    return sqrt(b.w * b.h) * v->s >= OPEN_PX * v->ui;
+    return sqrt(b.w * b.h) * v->s >= OPEN_PX * v->window.ui;
 }
 
 internal b32 inside(View *v, u32 a, u32 anc) {
@@ -2264,20 +2257,20 @@ internal b32 has_log(View *v) {
 internal void free_span(View *v, b32 beside_panel, f64 W, f64 *left, f64 *right) {
     *left = 0;
     *right = 0;
-    if (v->panels_hidden || W <= 900 * v->ui)
+    if (v->look.panels_hidden || W <= 900 * v->window.ui)
         return; /* a narrow window: the cards are over the map anyway */
 
     if (beside_panel || has_log(v))
-        *left = (LEFT_W + 24) * v->ui;
+        *left = (LEFT_W + 24) * v->window.ui;
 
     /* the cards of the top row, from the right edge: the lines and layers,
      * then what a source counts */
     if (has_layers_card(v))
-        *right += (LAYERS_W + 10) * v->ui;
+        *right += (LAYERS_W + 10) * v->window.ui;
     if (v->stat_count)
-        *right += (STATS_W + 10) * v->ui;
+        *right += (STATS_W + 10) * v->window.ui;
     if (*right > 0)
-        *right += (12 + 12) * v->ui; /* the window's edge, and air before the map */
+        *right += (12 + 12) * v->window.ui; /* the window's edge, and air before the map */
 
     /* too little left between them to see anything in: the cards on the
      * right are the ones that can be folded, so it is their side given up */
@@ -2310,7 +2303,7 @@ internal void camera_set(View *v, f64 s, f64 cx, f64 cy) {
 
 /* as near as one can zoom */
 internal f64 nearest_scale(View *v) {
-    return 40 * v->ui;
+    return 40 * v->window.ui;
 }
 
 /* all of the map, or of the ring, just fills the window */
@@ -2320,7 +2313,7 @@ internal f64 whole_scale(View *v) {
 }
 
 internal f64 reading_scale(View *v) {
-    return 7.5 * v->ui;
+    return 7.5 * v->window.ui;
 }
 
 /* the camera flies from where it is to scale s, centred on cx, cy */
@@ -2634,9 +2627,8 @@ View *View_MakeBeside(View *other) {
     v->arena = arena;
     v->ix_arena = ArenaAlloc(GB(16));
     v->cmd_arena = ArenaAlloc(GB(1));
-    v->ui = 1;
-    v->split = 0.45f;
-    v->left_pans = b_true; /* a left drag pans; picking text is the setting `left select` */
+    v->window = (ViewWindow){ .ui = 1, .left_pans = b_true };
+    v->look = Look_Fresh();
     hold(v, &v->sel, NONE);
     hold(v, &v->hover, NONE);
     v->hover_ref = NONE;
@@ -2732,9 +2724,15 @@ void View_Release(View *v) {
     ArenaRelease(v->arena); /* it itself is in it */
 }
 
-void View_SetScale(View *v, f32 ui) {
-    v->ui = ui > 0.25f ? ui : 1;
+void View_SetWindow(View *v, ViewWindow const *window) {
+    v->window = *window;
+    if (v->window.ui <= 0.25f)
+        v->window.ui = 1;
+    v->pal = palette(v->window.dark);
+    if (v->window.left_pans)
+        hold(v, &v->tsel_node, NONE);
 }
+
 void View_Settings(View *v, ViewSetting *rows, u32 count) {
     v->setting_count = Min(count, (u32)ArrayCount(v->settings));
     for (u32 i = 0; i < v->setting_count; i++) {
@@ -2749,36 +2747,16 @@ void View_Settings(View *v, ViewSetting *rows, u32 count) {
 }
 
 void View_SetFollow(View *v, b32 follow) {
-    v->follow = follow;
+    v->look.follow = follow;
 }
 b32 View_Following(View *v) {
-    return v->follow;
+    return v->look.follow;
 }
 b32 View_Paused(View *v) {
     return v->paused;
 }
-void View_SetFolded(View *v, b32 folded) {
-    v->panel_folded = folded;
-}
-void View_SetInfoFolded(View *v, b32 folded) {
-    v->info_folded = folded;
-}
-void View_SetStatsFolded(View *v, b32 folded) {
-    v->stats_folded = folded;
-}
 void View_SetFeedFolded(View *v, b32 folded) {
     v->talk->log.folded = folded;
-}
-void View_SetPanelsHidden(View *v, b32 hidden) {
-    v->panels_hidden = hidden;
-}
-void View_SetTilted(View *v, b32 on) {
-    v->tilt_on = on;
-}
-void View_SetLeftPans(View *v, b32 pans) {
-    v->left_pans = pans;
-    if (pans)
-        hold(v, &v->tsel_node, NONE);
 }
 void View_SetTouch(View *v, b32 touch) {
     v->touch = touch;
@@ -2794,12 +2772,6 @@ void View_Fling(View *v, f32 vx, f32 vy) {
     v->fling_vy = vy;
     v->flying = b_false;
     v->zoom_to = 0;
-}
-void View_SetSplit(View *v, f32 split) {
-    v->split = split >= 0.15f && split <= 0.85f ? split : 0.45f;
-}
-void View_SetMiniSize(View *v, u32 size) {
-    v->mini_size = Min(size, 2u);
 }
 
 void View_SetGrains(View *v, String8 words) {
@@ -2898,10 +2870,6 @@ void View_SetGrain(View *v, String8 grain) {
         all_links_grain_came(v); /* another cut of the map: it starts as its source says */
 }
 
-void View_SetDark(View *v, b32 dark) {
-    v->dark = dark;
-    v->pal = palette(dark);
-}
 Color View_Background(View *v) {
     return v->pal.bg;
 }
@@ -2928,7 +2896,7 @@ void View_Viewport(View *v, f64 *x0, f64 *y0, f64 *x1, f64 *y1, f64 *scale, f64 
         *x1 = b.x + b.w;
         *y1 = b.y + b.h;
         *scale = b.w > 0 ? v->W / b.w : s;
-        *open_px = OPEN_PX * v->ui;
+        *open_px = OPEN_PX * v->window.ui;
         return;
     }
     *x0 = (fx0 - v->ox) / s;
@@ -2936,7 +2904,7 @@ void View_Viewport(View *v, f64 *x0, f64 *y0, f64 *x1, f64 *y1, f64 *scale, f64 
     *x1 = (fx1 - v->ox) / s;
     *y1 = (fy1 - v->oy) / s;
     *scale = s;
-    *open_px = OPEN_PX * v->ui; /* is_open: sqrt(w * h) * s at least this */
+    *open_px = OPEN_PX * v->window.ui; /* is_open: sqrt(w * h) * s at least this */
 }
 
 void View_Clear(View *v) {
@@ -3523,7 +3491,7 @@ void View_SetIndex(View *v, Project *p, Index *ix, f64 now) {
         MemCopy(v->recent, a.recent, sizeof(u32) * a.recent_count);
         v->recent_count = a.recent_count;
         v->recent_at = 0;
-        if (v->follow && !v->down) {
+        if (v->look.follow && !v->down) {
             history_follow(v, biggest_of(ix, a.recent, a.recent_count));
             v->recent_at = 1;
         }
@@ -3644,7 +3612,7 @@ u32 View_Cursor(View *v) {
     if (at != NONE && ref_at(v, at, v->mx, v->my) != NONE)
         return 1;
     u32 l, b;
-    if (!v->left_pans && at != NONE && text_point(v, at, v->mx, v->my, b_false, &l, &b))
+    if (!v->window.left_pans && at != NONE && text_point(v, at, v->mx, v->my, b_false, &l, &b))
         return 3; /* code: a drag picks text */
     return 0;
 }
@@ -3712,7 +3680,7 @@ f64 View_NextChange(View *v, f64 now) {
     SOONER(reader_next(v, now));
     SOONER(start_next(v, now));
     SOONER(chat_next(v, now));
-    if ((v->follow && (log_count(v) || v->talk->chat.wait_count)) || v->talk->chat.to.id_len) {
+    if ((v->look.follow && (log_count(v) || v->talk->chat.wait_count)) || v->talk->chat.to.id_len) {
         SOONER(1.0 - fmod(now, 1.0)); /* "12s" becomes "13s" */
         LogEntry *newest = log_newest(v);
         if (newest && now - newest->at < GLOW_SECONDS)
@@ -3924,6 +3892,8 @@ internal void show_all(View *v) {
     fly_to_box(v, v->box[v->ix->root], 0);
     history_viewed(v, was);
 }
+
+#include "view_look.c"
 
 #include "view_tilt.c"
 

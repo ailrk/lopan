@@ -135,7 +135,7 @@ light, dark or system	claro, oscuro o del sistema
 detail level a project opens at	nivel de detalle al abrir un proyecto
 off	desactivado
 agents: move, follow or show	agentes: mover, seguir o mostrar
-minimap: small, big, off	minimapa: pequeño, grande, desactivado
+minimap: small, big, off; this and new maps	minimapa: pequeño, grande, no; aquí y nuevos
 interface scale (0.5 to 4)	escala de la interfaz (0.5 a 4)
 editor command for e ({file}, {line})	comando del editor para la tecla e ({file}, {line})
 data that can be rebuilt	datos que se pueden regenerar
@@ -203,7 +203,7 @@ whole map	mapa completo
 open in editor	abrir en el editor
 path between two places	camino entre dos elementos
 next changed place	siguiente cambio
-following mode	modo seguimiento
+following mode, for this map and new ones	modo seguimiento: este mapa y los nuevos
 detail level	nivel de detalle
 group big files and folders	agrupar archivos y carpetas grandes
 moving mode	modo mover

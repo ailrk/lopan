@@ -52,7 +52,7 @@ internal u32 diff_at(View *v, u32 node, f32 px, f32 py) {
     if (!ft || !ft->hunk_count)
         return NONE;
     TextGeo t = text_geo(v, node, cur_box(v, node));
-    if (t.lh < TEXT_PX * v->ui)
+    if (t.lh < TEXT_PX * v->window.ui)
         return NONE;
     f32 rel_x = (px - t.x) / t.cell, rel_y = (py - t.top) / t.lh;
     if (rel_x < 0 || rel_y < 0)
@@ -89,7 +89,7 @@ internal b32 text_point(View *v, u32 node, f32 px, f32 py, b32 clamp, u32 *line,
     if (n->first_child != NONE || !n->ncol || file == NONE || v->tilt > 0 || v->ring.on)
         return b_false;
     TextGeo t = text_geo(v, node, cur_box(v, node));
-    if (t.lh < TEXT_PX * v->ui || !t.rows)
+    if (t.lh < TEXT_PX * v->window.ui || !t.rows)
         return b_false;
     FileText *ft = file_text(v, file);
     if (!ft)
@@ -222,7 +222,7 @@ internal u32 cut_at(View *v, u32 node, f32 px, f32 py) {
     if (n->first_child != NONE || !n->ncol || file == NONE)
         return 0;
     TextGeo t = text_geo(v, node, cur_box(v, node));
-    if (t.lh < TEXT_PX * v->ui)
+    if (t.lh < TEXT_PX * v->window.ui)
         return 0;
     f32 rel_x = (px - t.x) / t.cell - 2, rel_y = (py - t.top) / t.lh;
     if (rel_x < 0 || rel_y < 0)
@@ -249,7 +249,7 @@ internal u32 ref_at(View *v, u32 node, f32 px, f32 py) {
     if (n->first_child != NONE || !n->ncol || file == NONE || v->ref_start[file] == NONE)
         return NONE;
     TextGeo t = text_geo(v, node, cur_box(v, node));
-    if (t.lh < TEXT_PX * v->ui)
+    if (t.lh < TEXT_PX * v->window.ui)
         return NONE;
     f32 rel_x = (px - t.x) / t.cell - 2, rel_y = (py - t.top) / t.lh;
     if (rel_x < 0 || rel_y < 0)

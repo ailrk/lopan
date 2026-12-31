@@ -741,7 +741,8 @@ internal void draw_node(View *v, u32 i) {
         /* code, once its lines show, keeps its own background: the colour goes to its border */
         f32 reading = 0;
         if (!container && n->ncol)
-            reading = (f32)clamp01(((f32)(2 * s) - 2.5f * v->ui) / (3.5f * v->ui)); /* lines 2.5 to 6 px high */
+            reading =
+                (f32)clamp01(((f32)(2 * s) - 2.5f * v->window.ui) / (3.5f * v->window.ui)); /* lines 2.5 to 6 px high */
         draw_layer_paint(v, i, x, y, w, h, open, reading);
     }
     if (w > 5 && h > 5) {
@@ -777,7 +778,7 @@ internal void draw_node(View *v, u32 i) {
              * a box with no text (lines 0 0: a library on a map of memory)
              * keeps its name, however close it is seen */
             b32 textless = !n->ncol || n->line1 == 0;
-            f32 a = textless ? 1.0f : (f32)clamp01((TEXT_PX * v->ui + 1 - lh) / 4);
+            f32 a = textless ? 1.0f : (f32)clamp01((TEXT_PX * v->window.ui + 1 - lh) / 4);
             if (a > 0.03f) {
                 f32 name_y = y, name_h = h;
                 below_heads(v, x, &name_y, w, &name_h);
@@ -804,7 +805,7 @@ internal void draw_node(View *v, u32 i) {
     f32 a;
     Color lit;
     if (!open && change_lit(v, i, &a, &lit)) {
-        b32 read = !container && n->ncol && n->line1 && 2 * s >= TEXT_PX * v->ui;
+        b32 read = !container && n->ncol && n->line1 && 2 * s >= TEXT_PX * v->window.ui;
         draw_change(v, v->change[i], x, y, w, h, read ? (f32)(2 * s) : 0, a, lit);
     }
 }

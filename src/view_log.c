@@ -1357,9 +1357,9 @@ internal void draw_log(View *v) {
      * below it. The panel of the selection has the rest; folded, it is as
      * tall as its lines, and it is the log that has the rest. */
     f32 avail = left_room(v);
-    f32 h = l->folded        ? head
-            : v->info_folded ? Max(U(v, 90), avail - info_folded_h(v) - U(v, LEFT_GAP))
-                             : Clamp(U(v, 90), avail * v->split, Max(U(v, 90), avail - U(v, 140)));
+    f32 h = l->folded             ? head
+            : v->look.info_folded ? Max(U(v, 90), avail - info_folded_h(v) - U(v, LEFT_GAP))
+                                  : Clamp(U(v, 90), avail * v->look.split, Max(U(v, 90), avail - U(v, 140)));
     /* large letters in a small window: what one writes to has its room all the same, before the panel of the selection */
     if (!l->folded && chat_any(v))
         h = Max(h, Min(avail - reader_signs_h(v), head + LOG_LEAST(v) + chat_foot(v, w, 1e9f).h));
@@ -1369,7 +1369,7 @@ internal void draw_log(View *v) {
     l->y = y;
     l->w = w;
     l->h = h;
-    if (!l->folded && !v->info_folded)
+    if (!l->folded && !v->look.info_folded)
         split_gap(v, x, y + h, w);
     if (chat_any(v))
         chat_draw_head(v, x, y, bx);
@@ -1496,9 +1496,9 @@ internal void log_state(View *v, Out *o) {
     Log *l = &v->talk->log;
     b32 drawn = l->w > 0 && !l->folded;
     OutF(o, "feed %u\nfeed_folded %d\nfeed_up %d\nfeed_newer %u\nsplit %.2f\n", log_count(v), l->folded,
-         drawn ? (int)(log_over(v) - l->top + 0.5f) : 0, drawn ? log_newer(v) : 0, v->split);
+         drawn ? (int)(log_over(v) - l->top + 0.5f) : 0, drawn ? log_newer(v) : 0, v->look.split);
     if (drawn) {
-        if (!v->info_folded)
+        if (!v->look.info_folded)
             OutF(o, "split_at %d %d\n", (int)(l->x + l->w / 2), (int)(l->y + l->h + U(v, LEFT_GAP) / 2));
         OutF(o, "feed_row %d %d\nfeed_h %d\n", (int)(l->x + U(v, 120)), (int)(l->view_y + U(v, 11)), (int)l->h);
         if (l->bar_h > 0)

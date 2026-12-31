@@ -47,7 +47,7 @@ internal void panel_drop(View *v) {
 internal void panel_set_closed(View *v, b32 closed) {
     v->editor.panel.closed = closed;
     v->editor.panel.focused = b_false;
-    command(v, VCmd_Setting, Str8Lit("editor-panel"), 1, closed ? Str8Lit("closed") : Str8(0, 0));
+    command(v, VCmd_Begins, Str8Lit("editor-panel"), 1, closed ? Str8Lit("closed") : Str8(0, 0));
 }
 
 /* the text that has the keys: the panel's once it was entered, else the page's */

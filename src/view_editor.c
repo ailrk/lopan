@@ -232,15 +232,15 @@ internal void editor_layout_keep(View *v) {
     char t[64];
     int n;
     Editor *e = &v->editor;
-    command(v, VCmd_Setting, Str8Lit("editor-place"), 1, e->place ? Str8C(place_names[e->place]) : Str8(0, 0));
+    command(v, VCmd_Begins, Str8Lit("editor-place"), 1, e->place ? Str8C(place_names[e->place]) : Str8(0, 0));
     if (e->right_w > 0 || e->foot_h > 0 || e->float_w > 0) {
         n = snprintf(t, sizeof(t), "%d %d %d %d", (int)e->right_w, (int)e->foot_h, (int)e->float_w, (int)e->float_h);
-        command(v, VCmd_Setting, Str8Lit("editor-size"), 1, Str8(t, n));
+        command(v, VCmd_Begins, Str8Lit("editor-size"), 1, Str8(t, n));
     }
     if (v->editor.split > 0 || v->editor.split_beneath > 0) {
         n = snprintf(t, sizeof(t), "%d %d", (int)(v->editor.split * 100 + 0.5f),
                      (int)(v->editor.split_beneath * 100 + 0.5f));
-        command(v, VCmd_Setting, Str8Lit("editor-split"), 1, Str8(t, n));
+        command(v, VCmd_Begins, Str8Lit("editor-split"), 1, Str8(t, n));
     }
 }
 

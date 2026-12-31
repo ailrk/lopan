@@ -178,7 +178,7 @@ internal void draw_linked_note(View *v) {
         return;
     Gfx *g = v->g;
     f32 fs = U(v, 12), lh = U(v, 17), rh = U(v, 24), left = U(v, 12), pad = U(v, 10);
-    if (v->sel.at != NONE && !v->panels_hidden && v->info_w > 0 && v->W - (v->info_x + v->info_w) > U(v, 220))
+    if (v->sel.at != NONE && !v->look.panels_hidden && v->info_w > 0 && v->W - (v->info_x + v->info_w) > U(v, 220))
         left = v->info_x + v->info_w + pad;
     f32 room = Min(v->W - left - U(v, 12), U(v, 520)), inner = room - 2 * pad, w = 0;
     String8 lines[4];
