@@ -172,6 +172,12 @@ def begins():
                          f"tab 1; {seen}tab {t}/shop/b; {seen}")
         with open(f"{t}/settings", encoding="utf-8") as kept:
             later, _ = run(t, seen, kept.read())
+        run(t, "type f")
+        with open(f"{t}/settings", encoding="utf-8") as kept:
+            follows, _ = run(t, "state", kept.read())
+        if not any(line.startswith("feed_row ") for line in follows):  # (the log is there while it follows)
+            print("FAIL  apart: f on one map isn't what the next begins with")
+            return 1
         looks = []
         for line in said + later:
             if line.startswith("tilt_asked "):
