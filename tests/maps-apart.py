@@ -186,8 +186,35 @@ def begins():
         return 1
 
 
+def handed_on():
+    """What one map wants of another goes by way of the window, and arrives at that one alone: the answer to an agent that asks for
+    a map behind, and a click in the log on a change of the map beside"""
+    answer, entry = 36, 18  # (Hot_ReaderAnswer, whose first is No; Hot_Log)
+    bad = 0
+    with tempfile.TemporaryDirectory() as t:
+        t = os.path.realpath(t)
+        maps(t)
+        two = f"tab --with={SOURCE}\t{t}/post.map; "
+        said, _ = run(t, f"{two}reader claude|own|its own|why; tab 1; reader claude|s1|name|why; tab 2; button {answer} 0; wait 2; "
+                         f"wait 2; button {answer} 0; state; tab 1; state; tabs")
+        got = [line for line in said if line.startswith(("reader ", "* ", "pressed", "missed"))]
+        want = [f"pressed {answer} 0"] * 2 + ['reader no claude own "its own"', 'reader no claude s1 "name"', "* shop"]
+        if got != want:
+            print(f"FAIL  apart: a No reaches the map that was asked for, and no other: {got}, not {want}")
+            bad += 1
+        write(f"{t}/later.c", "int two(void);\nint three(void) {\n    int long_name = two();\n    return long_name + two();\n}\n")
+        said, _ = run(t, f"{two}beside 1; type f; goto front; tab 2; type f; sh cp {t}/later.c {t}/shop/b/b.c; refresh; wait 1; "
+                         f"goto a.c; tab 1; tabs; button {entry} 0; tabs; print; tab 1; print")
+        got = [line for line in said if line.strip()]
+        want = ["* post.map", "shop", f"pressed {entry} 0", "post.map", "* shop", "b/b.c#three", "front"]
+        if got != want:
+            print(f"FAIL  apart: a click in the log leads to the map that it is about: {got}, not {want}")
+            bad += 1
+    return bad
+
+
 def main():
-    bad, done, kinds, told = begins(), 0, set(), set()
+    bad, done, kinds, told = begins() + handed_on(), 0, set(), set()
     ways = [(on, how, scene) for on in FACTS for how in ("left", "right", "behind") for scene in SCENES]
     with concurrent.futures.ThreadPoolExecutor(4) as pool:
         for on, how, scene, found, count, missed, there in pool.map(lambda w: one_scene(*w), ways):

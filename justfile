@@ -214,9 +214,11 @@ start-page:
     {{cc}} -std=c11 -O1 tests/test-source.c -o dist/test-source{{exe}}
     sh tests/start-page.sh dist/lopan-app{{exe}} dist/test-source{{exe}}
 
-# what one does on a map changes no other map of the window: tests/maps-apart.py, with tests/test-source.c
+# what one does on a map changes no other map of the window: by the source (tests/maps-source.py), and tried out
+# (tests/maps-apart.py, with tests/test-source.c)
 maps-apart:
     {{cc}} -std=c11 -O1 tests/test-source.c -o dist/test-source{{exe}}
+    python3 tests/maps-source.py
     python3 tests/maps-apart.py dist/lopan-app{{exe}} dist/test-source{{exe}}
 
 # the editor opened, read and written with, on any system: tests/editor-opens.sh, with tests/test-source.c
