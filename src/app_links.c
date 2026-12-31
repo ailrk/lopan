@@ -157,6 +157,17 @@ internal void folder_done(MapTab *tab, Job *j) {
         links_go_on(a);
 }
 
+/* Is that still being asked, or does it wait for its turn? What waits goes when its map opens a place (jobs_drop), and nobody is told */
+internal b32 folder_asked(MapTab *there, LinkFolder *f) {
+    Job *j = there->job;
+    if (j && j->work == folder_work && j->link_turn == f->turn)
+        return b_true;
+    for (j = there->waiting; j; j = j->next)
+        if (j->work == folder_work && j->link_turn == f->turn)
+            return b_true;
+    return b_false;
+}
+
 /* Which folder of `there` is which of `files`? 0: it is asked for now, and folder_done has the answer */
 internal LinkFolder *links_folder(App *a, MapTab *there, MapTab *files) {
     Links *l = &a->links;
@@ -167,8 +178,10 @@ internal LinkFolder *links_folder(App *a, MapTab *there, MapTab *files) {
     if (!f)
         f = folder_new(a, there->no, files->no);
     f->used = ++l->folder_turns;
-    if (same)
-        return f->known ? f : 0; /* (or it is being asked for already) */
+    if (same && f->known)
+        return f;
+    if (same && folder_asked(there, f))
+        return 0;
     f->known = f->picked = b_false;
     f->word = word;
     f->files = of;

@@ -1911,12 +1911,20 @@ X
         timeout 60 "$app" "$t/shopcode" --size 1300x760 --script "worker window; turns 1.5; $1; rclick $spot; turns 0.3; menu $2; turns 0.5; state" 2>&1 | grep '^toast\|no such row' | tr '\n' '|'
     }
     said='toast only a person.s click does this: a script sent nothing|'
+    spot_of_put=$(timeout 60 "$app" "$t/shopcode" --size 1300x760 --script "worker window; turns 1.5; goto shop.c#cache_put; wait 1; state" 2>/dev/null | sed -n 's/^sel_at //p' | tail -1)
     out=$(offered offers shop.c#cache_put "Halt here  ·  test-source"); two=$(offered marked shop.c#cache_put "Let it run  ·  test-source")
     check "links: what a program offers at a line is in the menu of the box, and a script sends nothing (got: $out$two $(asked offers do)$(asked marked do))" \
         'echo "$out$two" | grep -q "^$said$said$" && [ "$(asked offers do)$(asked marked do)" = 00 ]'
     out=$(offered offers shop.c#cache_put "Let it run"; offered marked shop.c#cache_put "Halt here"; offered offers other.c#other "Halt here")
     check "links: ... only where it holds: not the one for a mark without it, nor the other way, nor in a file it doesn't have (got: $out)" \
         '[ "$out" = "script: no such row in the menu: Let it run|script: no such row in the menu: Halt here|script: no such row in the menu: Halt here|" ]'
+    # the program is opened again, and its files are asked for meanwhile: that question went with the old map, and is asked again
+    : > "$t/offers.map.asked"
+    prog=$(printf -- '--with=%s\t%s\tflags=is where' "$made" "$t/offers.map")
+    again="tab $prog; turns 3; open $prog; turns 0.1; tab 1; turns 0.1; sh cp $t/offers.map.asked $t/again.asked; turns 5"
+    out=$(TEST_SOURCE_LATE=150 timeout 60 "$app" "$t/shopcode" --size 1300x760 --script "worker window; turns 1.5; $again; goto shop.c#cache_put; wait 1; rclick $spot_of_put; turns 0.3; menu Halt here  ·  test-source; turns 0.5; state" 2>&1 | grep '^toast\|no such row' | tr '\n' '|')
+    check "links: ... also where the program was opened again while its files were asked for (got: $out, $(asked offers open) opened, $(grep -c '^paths' "$t/again.asked") and $(asked offers paths) asked)" \
+        'echo "$out" | grep -q "^$said$" && [ "$(asked offers open) $(grep -c "^paths" "$t/again.asked") $(asked offers paths)" = "2 0 1" ]'
     rm "$t/shopcode/other.c"
     # a folder, and the one it is in: by the files themselves
     mkdir -p "$t/around"; cp -r "$t/shopcode" "$t/around/"
