@@ -4658,6 +4658,7 @@ static void test_chat_reads_ended(void) {
             }
             v->reader_line = 1;
             v->reader_of = v->no;
+            v->reader_word = 8;
             v->reader_since = v->now - 2;
             CHECK(reader_press(v, &no));
         } else if (how == 1) { /* it read, and is stopped */
@@ -5974,6 +5975,46 @@ static void test_yes_for_one_map(void) {
     CHECK(told(b, VCmd_Write).kind == VCmd_None && chat_msg(b, first)->failed);
 }
 
+/* A No holds from the click on: over a yes that came before it, by a click or by a session's word, and however much the map it is
+ * clicked on has asked for before */
+static void test_no_holds(void) {
+    Gfx g = measured(1200, 800);
+    for (u32 how = 0; how < 5; how++) {
+        Talk *talk = Talk_Make();
+        View *a = View_MakeIn(talk, 33), *b = View_MakeIn(talk, 34);
+        View_SetIndex(a, 0, small_map("a.c"), 1);
+        View_SetIndex(b, 0, small_map("b.c"), 1);
+        CHECK(reader_asks(b, 7, Str8Lit("claude"), Str8Lit("two"), Str8(0, 0), Str8(0, 0)));
+        View_Tell(b);
+        View_Draw(a, &g, 10);
+        View_Draw(a, &g, 12);
+        if (how == 0) { /* the session's word is quicker */
+            CHECK(click_reader(a, Hot_ReaderAnswer, Read_No) && View_ReaderGiven(b, 7));
+        } else if (how == 1 ||
+                   how == 2) { /* Allow, and No before the next frame. (2: another one asks, too: it isn't meant) */
+            if (how == 2)
+                CHECK(reader_asks(b, 8, Str8Lit("claude"), Str8Lit("three"), Str8(0, 0), Str8(0, 0)));
+            CHECK(click_reader(a, Hot_ReaderAnswer, Read_Yes));
+            handed(a, VCmd_ReaderAnswer, b, 12);
+            CHECK(View_ReaderMay(b, 7) == Read_Yes && click_reader(a, Hot_ReaderAnswer, Read_No));
+        } else if (how == 3) { /* the queue is full of what waits for the project */
+            for (u32 k = 0; k < 200; k++)
+                ask(a, VCmd_Rescan);
+            CHECK(click_reader(a, Hot_ReaderAnswer, Read_No));
+        } else { /* an Allow that comes after the No */
+            CHECK(click_reader(a, Hot_ReaderAnswer, Read_No));
+            handed(a, VCmd_ReaderAnswer, b, 12);
+            CHECK(click_reader(a, Hot_ReaderAnswer, Read_Yes));
+        }
+        handed(a, VCmd_ReaderAnswer, b, 12);
+        CHECK(View_ReaderMay(b, 7) == Read_No && !View_ReaderGiven(b, 7) && View_ReaderMay(b, 7) == Read_No);
+        CHECK(View_ReaderMay(b, 8) == Read_Asked);
+        CHECK(told(b, VCmd_NoRead).number == Str8Hash(Str8Lit("two")));
+        View_Release(a);
+        View_Release(b);
+    }
+}
+
 /* Two maps are seen: the log and the chat stand on the left one, and are about the one that is worked on. The sentence that a session
  * may read says which of the two, and holds for that one alone */
 static void test_two_maps_seen(void) {
@@ -6485,6 +6526,7 @@ int main(void) {
     test_whole_name_first();
     test_two_maps_one_talk();
     test_yes_for_one_map();
+    test_no_holds();
     test_two_maps_seen();
     test_log_of_two_maps();
     test_chat_blinks();

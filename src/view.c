@@ -1080,6 +1080,8 @@ struct Talk {
     MapNo works; /* and the one it is about: the user works on it */
 };
 
+#define CMDS_HANDED 16 /* places in the queue for what the window hands on: it is taken after each event */
+
 struct View {
     MapNo no;
     b32 room_shared; /* View_RoomShared, until it is drawn */
@@ -1311,6 +1313,7 @@ struct View {
     Reader readers[READERS_MOST];
     u32 reader_count;
     MapNo reader_of;  /* the map that line is about */
+    u64 reader_word;  /* and who asks there */
     u64 reader_line;  /* the line that stands: about whom, and where; 0: none */
     f64 reader_since; /* ... since when it has stood there */
     f32 reader_h;     /* what it takes of the top */
@@ -1429,7 +1432,7 @@ struct View {
      * Their strings are in cmd_arena, cleared when the app has taken them all */
     u8 names[8][300]; /* display_name */
     u32 name_turn;
-    ViewCmd cmds[64], cmd_dropped; /* (the last: one more than there is room for) */
+    ViewCmd cmds[64 + CMDS_HANDED], cmd_dropped; /* (the last: one more than there is room for) */
     u32 cmd_head, cmd_count;
     Arena *cmd_arena;
 };
@@ -1984,8 +1987,8 @@ internal String8 display_name(View *v, u32 i) {
 
 /* a command queued for the app, its strings copied; when the queue is full
  * (the app hasn't run for 64 of them), it goes nowhere */
-internal ViewCmd *command(View *v, ViewCmdKind kind, String8 path, u32 line, String8 text) {
-    if (v->cmd_count == ArrayCount(v->cmds))
+internal ViewCmd *command_in(View *v, u32 room, ViewCmdKind kind, String8 path, u32 line, String8 text) {
+    if (v->cmd_count >= room)
         return &v->cmd_dropped;
     ViewCmd *c = &v->cmds[(v->cmd_head + v->cmd_count++) % ArrayCount(v->cmds)];
     MemZero(c, sizeof(*c));
@@ -1993,6 +1996,18 @@ internal ViewCmd *command(View *v, ViewCmdKind kind, String8 path, u32 line, Str
     c->line = line;
     c->path = Str8Copy(v->cmd_arena, path);
     c->text = Str8Copy(v->cmd_arena, text);
+    return c;
+}
+
+internal ViewCmd *command(View *v, ViewCmdKind kind, String8 path, u32 line, String8 text) {
+    return command_in(v, ArrayCount(v->cmds) - CMDS_HANDED, kind, path, line, text);
+}
+
+/* one for a map by its number, which the window hands on at once. It has room also where those that wait fill the queue: a No is
+ * never what goes nowhere */
+internal ViewCmd *command_to(View *v, MapNo map, ViewCmdKind kind, String8 path, u32 line, String8 text) {
+    ViewCmd *c = command_in(v, ArrayCount(v->cmds), kind, path, line, text);
+    c->map = map;
     return c;
 }
 
@@ -2018,6 +2033,21 @@ b32 View_TakeCommand(View *v, ViewCmdKind kind) {
             v->cmds[(v->cmd_head + kept++) % cap] = c;
     }
     b32 any = kept < v->cmd_count;
+    v->cmd_count = kept;
+    return any;
+}
+
+b32 View_HandsOn(View *v, ViewCmd *c) {
+    u32 kept = 0, cap = ArrayCount(v->cmds);
+    b32 any = b_false;
+    for (u32 i = 0; i < v->cmd_count; i++) {
+        ViewCmd at = v->cmds[(v->cmd_head + i) % cap];
+        if (!any && at.map) {
+            *c = at;
+            any = b_true;
+        } else
+            v->cmds[(v->cmd_head + kept++) % cap] = at;
+    }
     v->cmd_count = kept;
     return any;
 }

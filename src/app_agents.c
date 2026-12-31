@@ -622,7 +622,7 @@ internal i64 agents_wake(MapTab *tab) {
 
 /* ---- the user's words ---- */
 
-internal void session_write(MapTab *tab, ViewCmd *c) {
+internal void session_write(MapTab *tab, ViewCmd const *c) {
     char const *kinds[] = { "write", "now", "drop" };
     u32 kind = Min(c->line, 2u), k = side_of(c->path);
     AgentSide *s = &tab->sides[k];

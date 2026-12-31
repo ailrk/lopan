@@ -2,9 +2,10 @@
  * What the maps of a window know of each other: nothing but this. The log, the chat and who asks to read a map are the window's
  * (Talk), and stand on the map in front, whichever that is. What they need of the others stands in the talk as values, a row for
  * each map, which that map alone writes (View_Tell). And what one wants of another, as to go to a place that was clicked in the
- * log, is a command with that one's number: the window hands it on (hand_on, View_Handed), and says nothing if that is closed.
+ * log, is a command with that one's number: the window hands it on (hand_on, View_Handed) right after the click,
+ * whatever this map's program is at, and says nothing if that one is closed.
  *
- * So no function here has two Views, and none gets from one to another (tests/apart.sh). What two maps show of the same thing goes
+ * So no function here has two Views, and none gets from one to another (tests/maps-source.py, tests/maps-apart.py). What two maps show of the same thing goes
  * another way: by what their programs say (app_links.c, docs/remote.md).
  *
  * Part of view.c: included there, in this place, and not compiled by itself (it uses what comes before it in that file).
@@ -55,9 +56,7 @@ internal void hand_on(View *v, MapNo to, ViewCmdKind kind, u64 number, u32 line,
         View_Handed(v, &(ViewCmd){ .kind = kind, .map = to, .number = number, .line = line, .text = text }, v->now);
         return;
     }
-    ViewCmd *c = command(v, kind, Str8(0, 0), line, text);
-    c->map = to;
-    c->number = number;
+    command_to(v, to, kind, Str8(0, 0), line, text)->number = number;
 }
 
 /* the keys go to the chat: what was typed into here lets go of them. What stands there stays */

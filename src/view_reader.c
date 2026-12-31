@@ -143,7 +143,7 @@ internal void reads_end(View *v, u64 session) {
         if (!session || m->of == session || (s && s->hash == session))
             m->reads = b_false;
     }
-    command(v, VCmd_NoRead, Str8(0, 0), 0, Str8(0, 0))->number = session;
+    command_to(v, v->no, VCmd_NoRead, Str8(0, 0), 0, Str8(0, 0))->number = session;
 }
 
 /* The user said No, and wants to be asked again (by the sign, or the sentence beside the chat's line). That gives nothing:
@@ -403,6 +403,7 @@ internal void draw_reader_line(View *v) {
     if (v->reader_line != line) {
         v->reader_line = line;
         v->reader_of = of->no;
+        v->reader_word = r->word;
         v->reader_since = v->now;
     }
     v->reader_h = h + U(v, 8);
@@ -459,10 +460,11 @@ internal void draw_reader_signs(View *v) {
     ScratchRelease(t);
 }
 
-/* the user's answer to one that asks for this map */
+/* The user's answer to one that asked for this map. A yes only while it asks; a No also takes back a yes that came before it, by a
+ * click or by its session's word */
 internal void reader_answer(View *v, u64 word, ReadMay may) {
     Reader *r = reader_find(v, word);
-    if (!r || r->may != Read_Asked)
+    if (!r || (may != Read_No && r->may != Read_Asked))
         return;
     r->may = may;
     r->no_since = v->now;
@@ -475,10 +477,9 @@ internal b32 reader_press(View *v, Hot *h) {
     if (!h)
         return b_false;
     if (h->kind == Hot_ReaderAnswer) {
-        /* (the one that the line stood for: another would not have stood still yet) */
-        MapSaid const *of = reader_map(v);
-        if (of && of->no == v->reader_of && reader_still(v))
-            hand_on(v, of->no, VCmd_ReaderAnswer, reader_asked(of)->word, h->arg, Str8(0, 0));
+        /* to the one that the line stood for when it was drawn, whoever asks by now */
+        if (reader_still(v))
+            hand_on(v, v->reader_of, VCmd_ReaderAnswer, v->reader_word, h->arg, Str8(0, 0));
         return b_true;
     }
     if (h->kind == Hot_ChatReads) {

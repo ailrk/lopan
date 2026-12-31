@@ -1080,6 +1080,7 @@ internal int script_run(App *a, String8 script) {
             continue;
         }
         fails += !script_cmds[c].fn(&args);
+        hand_over(a);
         view_step(a->tab);
         if (a->tab->proj && View_Glides(a->tab->view))
             draw(a); /* (a glide begins with the frame after the wheel, and ends with the next) */

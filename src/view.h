@@ -97,7 +97,8 @@ typedef enum {
 
 typedef struct {
     ViewCmdKind kind;
-    MapNo map; /* which one it is for: the window hands it on (View_Handed); 0: the one it comes from */
+    MapNo
+        map; /* the one it is for: the window hands it on at once (View_HandsOn). 0: the one it comes from, in its turn */
     String8 path, text;
     String8 key; /* VCmd_Panel: a cell's key, and which of those with it (PageAsk). VCmd_Page: what is looked for */
     u32 nth;
@@ -378,6 +379,9 @@ b32 View_Looked(View *v, f64 now); /* a look was answered (its index, if any, is
 String8 View_Typed(View *v);       /* what is in the box being typed into; empty if none is open */
 /* the next thing the application should do; VCmd_None when there is none */
 ViewCmd View_NextCommand(View *v);
+/* The next of those that are for a map by its number, whatever stands before it: what the user clicked there holds from the click
+ * on, however long this map's program takes. False: there is none */
+b32 View_HandsOn(View *v, ViewCmd *c);
 b32 View_TakeCommand(
     View *v, ViewCmdKind kind); /* those of a kind that wait are taken out, whatever is before them; was there any? */
 ViewCmdKind View_PeekCommand(View *v); /* the kind of the next one, left where it is */

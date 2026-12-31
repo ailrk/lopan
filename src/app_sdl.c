@@ -1214,6 +1214,32 @@ internal void cmd_copy(App *a, String8 text) {
     a->copied[text.size] = 0;
 }
 
+/* what a map asked of the one with that number, or of what serves it: done there. Is that closed, nothing is */
+internal void hand_to(MapTab *from, ViewCmd const *c) {
+    MapTab *to = tab_of(from->app, c->map);
+    from->app->dirty = b_true;
+    if (!to) {
+        if (c->kind == VCmd_Write)
+            View_NotWritten(from->view, c->number);
+        return;
+    }
+    switch (c->kind) {
+    case VCmd_Write:
+        session_write(to, c);
+        break;
+    case VCmd_NoRead:
+        pass_end(to, c->number);
+        break;
+    case VCmd_ShowMap:
+        tab_show(to);
+        View_Handed(to->view, c, app_now(to->app));
+        break;
+    default:
+        View_Handed(to->view, c, app_now(to->app));
+        break;
+    }
+}
+
 /* what the view asked for since the last frame, in order; those that need
  * the project wait while a job has it */
 internal void run_commands(MapTab *tab) {
@@ -1228,10 +1254,8 @@ internal void run_commands(MapTab *tab) {
         if (c.kind == VCmd_None)
             return;
         tab->app->dirty = b_true;
-        MapTab *on = c.map ? tab_of(tab->app, c.map) : tab;
-        if (!on) { /* closed meanwhile */
-            if (c.kind == VCmd_Write)
-                View_NotWritten(tab->view, c.number);
+        if (c.map) { /* (asked for by what was done just before) */
+            hand_to(tab, &c);
             continue;
         }
         switch (c.kind) {
@@ -1296,9 +1320,6 @@ internal void run_commands(MapTab *tab) {
             for (u32 i = 0; i < tab->app->tab_count; i++)
                 window_to(tab->app->tabs[i]);
             break;
-        case VCmd_Write:
-            session_write(on, &c);
-            break;
         case VCmd_Connect:
             connect_begin(tab);
             break;
@@ -1316,20 +1337,6 @@ internal void run_commands(MapTab *tab) {
             if (other)
                 links_begin(tab->app, tab, other, c.path, b_true);
         } break;
-        case VCmd_ShowMap:
-            tab_show(on);
-            View_Handed(on->view, &c, app_now(on->app));
-            break;
-        case VCmd_KeysToChat:
-        case VCmd_PanelsBack:
-        case VCmd_ToastOn:
-        case VCmd_ReaderAnswer:
-        case VCmd_ChatReads:
-            View_Handed(on->view, &c, app_now(on->app));
-            break;
-        case VCmd_NoRead:
-            pass_end(tab, c.number);
-            break;
         case VCmd_Pins:
             pins_save(tab, c.text);
             break;
@@ -1404,6 +1411,24 @@ internal void draw(App *a) {
     show_cursor(a);
     draw_row(a);
     GfxSdl_End(a->gfx);
+}
+
+/* What the maps want of each other, right after what asked for it: before the next key or click, and before anything an agent sent
+ * is looked at. It never waits for a program: a No holds from the click on. (What is handed on may ask for something itself) */
+internal void hand_over(App *a) {
+    b32 any = b_true;
+    while (any) {
+        any = b_false;
+        for (u32 i = 0; i < a->tab_count; i++) {
+            MapTab *from = a->tabs[i];
+            ViewCmd c;
+            while (View_HandsOn(from->view, &c)) {
+                hand_to(from, &c);
+                maps_tell(a);
+                any = b_true;
+            }
+        }
+    }
 }
 
 /* what the view asks for, and what its source is at. Under the card it waits until the map is there */
@@ -1730,9 +1755,8 @@ internal void handle_mouse(App *a, SDL_Event *e, f32 x, f32 y) {
     }
 }
 
-internal void handle(App *a, SDL_Event *e) {
+internal void handle_event(App *a, SDL_Event *e) {
     f32 d = a->density;
-    maps_tell(a);
     mods_follow(a, e);
     if (handle_window(a, e) || handle_row(a, e))
         return;
@@ -1994,6 +2018,12 @@ internal void tab_work(MapTab *tab) {
     }
 }
 
+internal void handle(App *a, SDL_Event *e) {
+    maps_tell(a);
+    handle_event(a, e);
+    hand_over(a);
+}
+
 /* between frames: jobs done, a folder picked, what the views asked, the inboxes, the disk */
 internal void app_work(App *a) {
     if (a->hand->proj)
@@ -2001,12 +2031,14 @@ internal void app_work(App *a) {
     tabs_closing(a);
     folder_take(a);
     maps_tell(a);
+    hand_over(a);
     MapTab *tabs[TABS_MOST]; /* (one may close meanwhile) */
     u32 count = a->tab_count;
     MemCopy(tabs, a->tabs, sizeof(tabs));
     for (u32 i = 0; i < count; i++)
         if (tabs[i]->no && !tabs[i]->closing)
             tab_work(tabs[i]);
+    hand_over(a);
     links_step(a);
     links_others(a);
     offers_step(a);

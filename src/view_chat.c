@@ -263,8 +263,8 @@ internal void chat_give(View *v, ChatMsg *m, u32 line) {
         m->failed = b_true;
         return;
     }
-    ViewCmd *c = command(v, VCmd_Write, Str8(m->box, m->box_len), line, Str8(m->text, m->text_len));
-    c->map = m->map; /* by whose way it goes, whichever is in front now */
+    /* (by the way of the map it was written on, whichever is in front now) */
+    ViewCmd *c = command_to(v, m->map, VCmd_Write, Str8(m->box, m->box_len), line, Str8(m->text, m->text_len));
     c->key = Str8Copy(v->cmd_arena, Str8(m->place, m->place_len));
     c->number = m->number;
     c->may_read = m->reads;

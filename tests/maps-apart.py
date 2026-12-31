@@ -8,6 +8,7 @@ of the two, side by side, and with the other one in a tab behind. SOURCE is test
 What may change another map is written down in MAY, with the reason: the window's own settings, and nothing else."""
 import concurrent.futures
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -54,6 +55,13 @@ SCENES = {
 }
 
 
+def hot(name):
+    """the number that `button` knows a kind of button by, from the list in src/view.c: one more in it changes those after it"""
+    with open("src/view.c", encoding="utf-8") as f:
+        kinds = re.findall(r"^    (Hot_\w+)(?: = 1)?,", f.read(), re.M)
+    return kinds.index(f"Hot_{name}") + 1
+
+
 def write(path, text):
     os.makedirs(os.path.dirname(path), exist_ok=True)
     with open(path, "w", encoding="utf-8") as f:
@@ -94,11 +102,11 @@ FACTS = {
 }
 
 
-def run(t, script, setting=""):
+def run(t, script, setting="", more=None):
     env = {k: v for k, v in os.environ.items() if k not in ("LANG", "LC_MESSAGES", "CLAUDE_CODE_SESSION_ID", "CLAUDE_PID")}
     write(f"{t}/settings", setting)
     env.update(XDG_CACHE_HOME=f"{t}/cache", XDG_STATE_HOME=f"{t}/state", XDG_CONFIG_HOME=f"{t}/config", LOPAN_SETTINGS=f"{t}/settings",
-               LC_ALL="C", LOPAN_EDITOR="true {file}")
+               LC_ALL="C", LOPAN_EDITOR="true {file}", **(more or {}))
     r = subprocess.run([APP, f"{t}/shop", "--size", "1500x860", "--script", script], env=env, cwd=t, text=True, capture_output=True,
                        timeout=300, check=False)
     return r.stdout.splitlines(), r
@@ -195,7 +203,7 @@ def begins():
 def handed_on():
     """What one map wants of another goes by way of the window, and arrives at that one alone: the answer to an agent that asks for
     a map behind, and a click in the log on a change of the map beside"""
-    answer, entry = 36, 18  # (Hot_ReaderAnswer, whose first is No; Hot_Log)
+    answer, entry = hot("ReaderAnswer"), hot("Log")  # (the first of the answers is No)
     bad = 0
     with tempfile.TemporaryDirectory() as t:
         t = os.path.realpath(t)
@@ -219,8 +227,44 @@ def handed_on():
     return bad
 
 
+def no_holds():
+    """What is clicked on a map for another one is done at once, also while its program is slow to answer: a No to an agent above all,
+    the leave that stands beside the chat's line, and a click in the log"""
+    answer, entry = hot("ReaderAnswer"), hot("Log")
+    bad = 0
+    busy = "goto front/desk; type o; turns 0.1; goto back/sort; type o; turns 0.1; "
+    with tempfile.TemporaryDirectory() as t:
+        t = os.path.realpath(t)
+        maps(t)
+        late = {"TEST_SOURCE_LATE": "1500"}
+        two = f"tab --with={SOURCE}\t{t}/post.map; tab 1; reader claude|s1|name|why; tab 2; worker window; turns 1.5; "
+        for name, before in (("", ""), ("with a full queue, ", "key f5; " * 80)):
+            said, _ = run(t, f"{two}{busy}{before}button {answer} 0; tab 1; state; tab 2; turns 9; tab 1; state", more=late)
+            got = [line for line in said if line.startswith(("reader ", "pressed", "missed"))]
+            want = [f"pressed {answer} 0"] + ['reader no claude s1 "name"'] * 2
+            if got != want:
+                print(f"FAIL  apart: a No holds from the click on, {name}the map in front busy: {got}, not {want}")
+                bad += 1
+        said, _ = run(t, f"{two}{busy}button {answer} 1; button {answer} 0; tab 1; state", more=late)
+        got = [line for line in said if line.startswith(("reader ", "pressed", "missed"))]
+        want = [f"pressed {answer} 1", f"missed {answer} 0", 'reader yes claude s1 "name"']
+        if got != want:
+            print(f"FAIL  apart: an Allow is seen at once, the map in front busy: {got}, not {want}")
+            bad += 1
+        write(f"{t}/later.c", "int two(void);\nint three(void) {\n    int long_name = two();\n    return long_name + two();\n}\n")
+        said, _ = run(t, f"tab --with={SOURCE}\t{t}/post.map; beside 1; type f; goto front; tab 2; type f; "
+                         f"sh cp {t}/later.c {t}/shop/b/b.c; refresh; wait 1; goto a.c; tab 1; worker window; "
+                         f"key f5; turns 0.1; key f5; turns 0.1; button {entry} 0; tabs", more=late)
+        got = [line for line in said if line.strip()]
+        want = [f"pressed {entry} 0", "post.map", "* shop"]
+        if got != want:
+            print(f"FAIL  apart: a click in the log leads to its map at once, the map in front busy: {got}, not {want}")
+            bad += 1
+    return bad
+
+
 def main():
-    bad, done, kinds, told = begins() + handed_on(), 0, set(), set()
+    bad, done, kinds, told = begins() + handed_on() + no_holds(), 0, set(), set()
     ways = [(on, how, scene) for on in FACTS for how in ("left", "right", "behind") for scene in SCENES]
     with concurrent.futures.ThreadPoolExecutor(4) as pool:
         for on, how, scene, found, count, missed, there in pool.map(lambda w: one_scene(*w), ways):
