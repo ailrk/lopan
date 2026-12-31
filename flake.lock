@@ -7,11 +7,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1798599916,
-        "narHash": "sha256-cg0AjCYu7kMjoU9JK+nKU84cpwa68ipqSxKTB7Ht/nA=",
+        "lastModified": 1798690300,
+        "narHash": "sha256-kUdpxl5U3nih6PZoFvHaHLewpJlJ//acEutNs6pHlGk=",
         "owner": "ailrk",
         "repo": "lopan-code",
-        "rev": "9792410a1028b286f14b8b1a786a019f595ebdac",
+        "rev": "ab0eba7a1f84da4a9d3b59bdc11ad9f9ae4ae7e6",
         "type": "github"
       },
       "original": {
