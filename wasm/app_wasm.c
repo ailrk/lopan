@@ -202,17 +202,17 @@ static void web_after_frame(void *app) {
     static usize last_size = (usize)-1;
     static Index *placed;
     App *a = app;
-    if (!a->proj || !a->view) return;
-    Index *now = View_Index(a->view);
+    MapTab *tab = a->tab; /* the one in front: the page is told of that */
+    if (!tab->proj) return;
+    Index *now = View_Index(tab->view);
     if (now && now != placed && now->node_count) { placed = now; web_places(now); }
-    String8 sel = View_Selection(a->view);
+    String8 sel = View_Selection(tab->view);
     if (sel.size == last_size && !memcmp(sel.str, last, sel.size)) return;
     last_size = Min(sel.size, sizeof(last));
     memcpy(last, sel.str, last_size);
     ArenaTemp t = ScratchGet(0, 0);
-    Index *ix = View_Index(a->view);
-    u32 n = ix && sel.size ? Idx_Find(ix, sel) : NODE_NONE;
-    Node *node = n != NODE_NONE ? &ix->nodes[n] : 0;
+    u32 n = now && sel.size ? Idx_Find(now, sel) : NODE_NONE;
+    Node *node = n != NODE_NONE ? &now->nodes[n] : 0;
     web_selected(Str8CStr(t.arena, sel), Str8CStr(t.arena, node ? node->kind : Str8(0, 0)),
                  Str8CStr(t.arena, node ? node->name : Str8(0, 0)), node ? (int)node->line0 : 0, node ? (int)node->line1 : 0);
     ScratchRelease(t);

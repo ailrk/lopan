@@ -196,13 +196,14 @@ internal void draw_card(MapTab *tab) {
 
 /* where nothing would turn it (a page has no threads): one still picture, before the work */
 internal void card_alone(MapTab *tab) {
-    Gfx *g = tab->app->gfx;
+    App *a = tab->app;
+    Gfx *g = a->gfx;
     GfxSdl_Begin(g, map_background(tab));
     if (tab->proj)
-        View_Draw(tab->view, g, app_now(tab->app));
+        View_Draw(tab->view, g, app_now(a));
     draw_card(tab);
     GfxSdl_End(g);
-    SDL_RenderPresent(tab->app->renderer);
+    SDL_RenderPresent(a->renderer);
 }
 
 /* not modal: a small note at the top of the map, once it has taken a moment */
