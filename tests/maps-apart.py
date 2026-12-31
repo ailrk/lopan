@@ -52,6 +52,7 @@ SCENES = {
     "menu": "goto {node}; type n",
     "help": "type ?",
     "log": "type f; type i",
+    "ring": "goto {node}; button {ring} 0; wait 1",
 }
 
 
@@ -125,10 +126,11 @@ def begin(t, on, how):
 
 def one_by_one(t, on, how, scene, actions):
     """each action in the scene, and what it changed; those that could not be done in one go are done alone"""
-    ready = "key escape; key escape; key escape; page close; " + SCENES[scene].format(**FACTS[on]) + "; "
+    ready = "key escape; key escape; key escape; page close; " + SCENES[scene].format(ring=hot("Ring"), **FACTS[on]) + "; "
     step = "{ready}apart keep; {act}; apart same @{act}@; {again}"
     script = begin(t, on, how)
-    for act in actions:
+    # (what turns the map into the ring turns it back, too: of two in a row one is done in the ring)
+    for act in [a for a in actions for _ in range(2 if scene == "ring" else 1)]:
         script += step.format(ready=ready, act=act, again=f"{act}; " if act.startswith("button") or act == "type f" else "")
     said, r = run(t, script)
     if r.returncode < 0 or r.returncode > 1:
@@ -151,11 +153,11 @@ def one_scene(on, how, scene):
     with tempfile.TemporaryDirectory() as t:
         t = os.path.realpath(t)
         maps(t)
-        said, _ = run(t, begin(t, on, how) + SCENES[scene].format(**FACTS[on]) + "; buttons")
+        said, _ = run(t, begin(t, on, how) + SCENES[scene].format(ring=hot("Ring"), **FACTS[on]) + "; buttons")
         buttons = [line for line in said if line.startswith("button ")]
         # (of many alike the first three; of the settings each)
         buttons = [b for b in buttons if int(b.split()[2]) < 3 or b.split()[1] == "11"]
-        todo = (KEYS if scene in ("map", "selected", "editor") else []) + buttons
+        todo = (KEYS if scene in ("map", "selected", "editor", "ring") else []) + buttons
         found, done, missed = {}, 0, []
         while todo:
             missed, changed = one_by_one(t, on, how, scene, todo)
