@@ -1189,8 +1189,12 @@ X
     out=$("$app" "$m" --script "goto web/main.js#main; type g; type b; goto web/main.js#main.@if_statement; type [; type [; state; print; type ]; type ]; state; print" 2>/dev/null | grep -v '^toast nothing' | sed -n 's/^toast detail: //p; /^web/p; s/^history //p' | tr '\n' '|') || true
     check "app: [ goes back over another grain, and ] on again (got: $out)" '[ "$out" = "def|4 1|web/main.js#main|block|4 3|web/main.js#main.@if_statement|" ]'
     # following: a change on disk is gone to without being asked
+    # f is kept for the next start: a script that begins with it needs a start that doesn't follow yet
+    unfollow() { kept=$t/config/lopan/settings; [ ! -f "$kept" ] || { grep -v '^follow ' "$kept" > "$kept.new" || true; mv "$kept.new" "$kept"; }; }
+    unfollow
     out=$("$app" "$m" --script "type f; sh printf '\nfunction followed() { return 2 }\n' >> $m/web/main.js; refresh; print" 2>&1) || true
     check "app: follow goes to what changed (got: $out)" '[ "$out" = "web/main.js#followed" ]'
+    unfollow
     # a frontend that stays running answers batch after batch
     out=$("$app" "$m" --script "sh printf '\nlateOne :: Int\nlateOne = 1\n' >> $m/hs/Main.hs; refresh; sh printf '\nlateTwo :: Int\nlateTwo = 2\n' >> $m/hs/Main.hs; refresh; goto hs/Main.hs#lateOne; goto hs/Main.hs#lateTwo; print" 2>&1) || true
     check "app: two changes in a row to a Haskell file (got: $out)" '[ "$out" = "hs/Main.hs#lateTwo" ]'
@@ -1547,7 +1551,7 @@ X
     texts "$t"/state-export/lopan/remote/*/map.html > "$t/texts-there" 2>&1 || true
     check "remote: a page of a project elsewhere has the texts of its files ($(cat "$t/export-said"))" 'grep -q "int f70;" "$t/texts-here" && cmp -s "$t/texts-here" "$t/texts-there" && ! grep -q "changed since" "$t/export-said"'
     # how to begin with an agent there: by another name for this computer, that is here; with no lopan-agent, what is missing
-    begins() { XDG_STATE_HOME="$t/state-begins" "$app" "$@" --script "agent-here unset none; type f; type i; state" 2>/dev/null | grep '^start' | cut -d' ' -f1,2 | tr '\n' ' '; }
+    begins() { unfollow; XDG_STATE_HOME="$t/state-begins" "$app" "$@" --script "agent-here unset none; type f; type i; state" 2>/dev/null | grep '^start' | cut -d' ' -f1,2 | tr '\n' ' '; }
     here_=$(begins "$xp") there=$(begins "xp:$xp")
     printf 'remote.xp env\nremote.xp.lopan %s\nremote.xp.agent %s/no-agent\n' "$lopan" "$t" > "$t/config/lopan/settings"
     without=$(begins "xp:$xp")
@@ -3309,9 +3313,11 @@ X
         done
         printf '{"hook_event_name":"PostToolUse","cwd":"%s","tool_name":"Bash","tool_input":{"command":"make test"}}' "$ui" > "$t/ev-run"
         steps="$steps sh $agent_bin hook --from claude < $t/ev-run;"
+        unfollow
         out=$("$app" "$ui" --size 1200x800 --script "type f; $steps refresh; state" 2>/dev/null) || true
         check "app: an agent's steps join one line of the log (got: $(st "$out" last))" '[ "$(st "$out" last)" = "act 3 0" ]'
         row=$(st "$out" feed_row)
+        unfollow
         out=$("$app" "$ui" --size 1200x800 --script "type f; $steps refresh; click $row; state" 2>/dev/null) || true
         check "app: a click opens it, step by step (got: $(st "$out" last))" '[ "$(st "$out" last)" = "act 3 1" ]'
     fi
@@ -3319,16 +3325,20 @@ X
     # (heights as the state gives them: log, where the panel begins, panel)
     sides() { echo "$(st "$1" feed_h) $(st "$1" info_box)"; }
     for size in 1200x800 1200x420; do
+        unfollow
         folded=$(sides "$(on "$views" --size $size --script "type f; goto mid; state" 2>/dev/null)") || true
         check "app: folded, the selection's panel is as tall as its lines, the log has the rest ($size: $folded)" 'echo "$folded $size" | awk "{ split(\$4, s, \"x\"); exit !(\$3 > 60 && \$3 < 150 && \$2 - (58 + \$1) == 10 && \$2 + \$3 == s[2] - 12) }"'
     done
     printf 'info open\n' > "$t/config/lopan/settings"
+    unfollow
     open=$(sides "$(on "$views" --size 1200x800 --script "type f; goto mid; state" 2>/dev/null)") || true
     check "app: open, each has its share ($open)" 'echo "$open" | awk "{ exit !(\$1 > 300 && \$1 < 350 && \$3 > 350) }"'
     # the gap between the two, both open, sets their split, and is kept
+    unfollow
     out=$(on "$views" --size 1200x800 --script "type f; goto mid; state" 2>/dev/null) || true
     set -- $(st "$out" split_at)
     if [ -n "${2:-}" ]; then
+        unfollow
         out=$(on "$views" --size 1200x800 --script "type f; goto mid; drag $1 $2 $1 $(($2 + 80)); state" 2>/dev/null) || true
         check "app: dragging the gap changes the split (got: $(st "$out" split))" '[ "$(st "$out" split)" != "0.45" ]'
         check "app: and the split is kept" 'grep -q "^split 0\." "$t/config/lopan/settings"'
@@ -3336,13 +3346,16 @@ X
     else fail "app: the gap between the panels is there to drag"; fi
     # the log's scroll bar, dragged to its top, shows the oldest
     { sed '1s/views$/talks/' "$views"; for k in $(seq 1 20); do printf 'say\t\tline %s\n' "$k"; done; } > "$t/talks.map"
+    unfollow
     out=$(on "$t/talks.map" --size 1200x800 --script "type f; refresh; state" 2>/dev/null) || true
     set -- $(st "$out" feed_bar)
     if [ -n "${3:-}" ]; then
+        unfollow
         out=$(on "$t/talks.map" --size 1200x800 --script "type f; refresh; drag $1 $(($3 - 4)) $1 $2; state" 2>/dev/null) || true
         check "app: the log's scroll bar drags back to older lines (got: $(st "$out" feed_up))" '[ "$(st "$out" feed_up)" -gt 0 ]'
     else fail "app: a long log has a scroll bar"; fi
     # the selection's panel, too long for its room, scrolls by the wheel
+    unfollow
     out=$(on "$views" --size 1200x420 --script "type f; goto hub; state; wheel 100 400 -5; state" 2>/dev/null) || true
     if [ "$(st "$out" info_over)" -gt 0 ] 2>/dev/null; then
         check "app: the wheel scrolls the selection's panel" '[ "$(echo "$out" | awk "\$1==\"info_scroll\"" | tail -1 | cut -d" " -f2)" -gt 0 ]'
@@ -3564,9 +3577,11 @@ X
     long=$(printf 'x%.0s' $(seq 1 190))
     for k in 1 2 3 4 5 6; do printf 'act\t%s\tagent\tfar%d\t%d %s\n' "$(date +%s)" "$k" "$k" "$long"; done > "$t/steps"
     printf 'for f in "%s"/lopan/inbox/views-*; do cat "%s" >> "$f"; done\n' "$XDG_STATE_HOME" "$t/steps" > "$t/steps.sh"
+    unfollow
     out=$(in_view "type f; sh sh $t/steps.sh; refresh; wait 1; state")
     set -- $(st "$out" feed_row)
     clicks=""; for dy in $(seq 12 4 120); do clicks="$clicks click ${1:-0} $((${2:-0} + dy)); print;"; done
+    unfollow
     led=$(in_view "type f; sh sh $t/steps.sh; refresh; wait 1; click ${1:-0} ${2:-0}; $clicks" | grep -v '^$' | uniq | tr '\n' ' ')
     check "app: long steps of an agent are all there, and each leads to its own place (got: $led)" '[ "$led" = "far1 far2 far3 far4 far5 far6 " ]'
     # a project closed while a name is searched for: the next one is not opened in the middle of that search

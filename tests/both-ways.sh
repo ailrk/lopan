@@ -172,7 +172,10 @@ for way in here $in_one served far; do
         fail "both ways: undone, every byte is back, $way (not: $(head -c 300 "$t/not-back" | tr '\n' '|'))"
 done
 
+# (without the panels: that of the selection would lie over what is dragged)
 at() { sed -n 's/^sel_at //p' "$t/raw" | tail -1; }
+cp "$t/config/lopan/settings" "$t/settings"
+echo 'panels hidden' >> "$t/config/lopan/settings"
 fresh here
 open_as here "goto .; fit; wait 1; pick c/shape.c#twice; state" > "$t/raw"; from=$(at)
 open_as here "goto .; fit; wait 1; pick c/main.c; state" > "$t/raw"; into=$(at)
@@ -182,6 +185,7 @@ open_as here "goto .; fit; wait 1; pick c/shape.c#area; state" > "$t/raw"; also=
 open_as here "goto .; fit; wait 1; pick c/main.c#main; state" > "$t/raw"; into=$(at)
 run "goto .; fit; wait 1; click $from; sclick $also; type m; drag $also $into; wait 1; sh grep -o '^int [a-z]*' $p/c/main.c; state"
 same "two functions moved behind one of another file" '^selected c/main.c#area$'
+cp "$t/settings" "$t/config/lopan/settings"
 
 run "goto c/shape.c#area; sh cp $was/c/main.c $p/c/shape.c; key delete; wait 1; state"
 same "an edit of what another program has changed meanwhile" '^toast '
