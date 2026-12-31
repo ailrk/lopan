@@ -203,6 +203,7 @@ whole map	gesamte Karte
 open in editor	im Editor öffnen
 path between two places	Pfad zwischen zwei Stellen
 next changed place	nächste Änderung
+following mode	Änderungen verfolgen
 following mode, for this map and new ones	Änderungen verfolgen: diese Karte und neue
 detail level	Detailgrad
 group big files and folders	große Dateien und Ordner gruppieren

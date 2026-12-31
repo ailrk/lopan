@@ -203,6 +203,7 @@ whole map	全体を表示
 open in editor	エディタで開く
 path between two places	2か所の間の経路
 next changed place	次の変更箇所
+following mode	追跡モード
 following mode, for this map and new ones	追跡モード（このマップと新しいマップ）
 detail level	表示の詳細度
 group big files and folders	大きなファイルとフォルダーをグループ化

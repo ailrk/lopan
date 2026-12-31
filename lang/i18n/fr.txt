@@ -203,6 +203,7 @@ whole map	carte entière
 open in editor	ouvrir dans l'éditeur
 path between two places	chemin entre deux éléments
 next changed place	modification suivante
+following mode	mode suivi
 following mode, for this map and new ones	mode suivi : cette carte et les nouvelles
 detail level	niveau de détail
 group big files and folders	regrouper les fichiers et dossiers volumineux
