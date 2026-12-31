@@ -139,7 +139,9 @@ of operations that any program can send ([docs/edit.md](docs/edit.md)).
 Every operation can be undone exactly. When a file or directory moves, the
 imports that point to it are updated: `#include "../base/x.h"`,
 `import './lib/util'` and `import App.Types` are rewritten wherever they
-appear, and a Haskell module gets its new name.
+appear, and a Haskell module gets its new name. Types aren't known: renaming
+a method may take along a call of another type's method with the same name,
+so build afterwards.
 
 ### Detail levels
 
