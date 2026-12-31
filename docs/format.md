@@ -107,6 +107,12 @@ taken (or `x.name` was taken for one member of several). The window
 marks these with a faint dotted line under the name. `lopan scan` writes them when
 asked (`--refs`).
 
+A mention of type `def` has the same node as `src` and `dst` and counts in
+no edge: without `g` it is the definition's own name, with `g` a place
+inside the definition that names it again, as a function's call of itself
+does. For what depends on what, leave out mentions whose `src` is their
+`dst`.
+
 ## a: an attribute
 
 ```
@@ -127,7 +133,7 @@ how often, and the language; then for each file its path, a tab, and the
 `line:col` of each place, the first 100 of all.
 `itself` is on a definition that calls itself: the line of the first such
 call, counted from the definition's first (0), and how many there are. No
-edge or mention is written for them. `called` (`outside`) is on one that
+edge is written for them; the mentions are, as `def` (see r). `called` (`outside`) is on one that
 something outside the code may call: the language itself, a library it is
 given to, a test runner. `named` (`unsure`) is on one whose name is mentioned somewhere
 where it isn't known what is meant, as in `x.draw()` with several `draw`.
