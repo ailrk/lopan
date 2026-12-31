@@ -134,7 +134,7 @@ internal TrTable const *tr_read(Arena *arena, String8 language) {
 
 /* (what a language takes is a few times its file, and one is only taken by a click: the ones before are kept) */
 void Tr_Load(String8 language) {
-    __atomic_store_n(&tr_now, tr_read(ArenaForever(MB(64)), language), __ATOMIC_RELEASE);
+    __atomic_store_n(&tr_now, tr_read(ArenaForever(MB(4)), language), __ATOMIC_RELEASE);
 }
 
 internal TrEntry const *tr_find(String8 en) {

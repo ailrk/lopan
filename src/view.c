@@ -2667,8 +2667,9 @@ void View_TalkClear(View *v) {
     chat_clear(v);
 }
 
+/* (nothing else is in that arena, and a page pays for what is reserved) */
 Talk *Talk_Make(void) {
-    return PushStruct(ArenaAlloc(GB(1)), Talk);
+    return PushStruct(ArenaAlloc(sizeof(Talk) + KB(64)), Talk);
 }
 
 View *View_MakeIn(Talk *talk, MapNo no) {
