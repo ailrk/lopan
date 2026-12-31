@@ -2689,7 +2689,7 @@ static void test_reader(void) {
     View_Draw(v, &g, 97);
     CHECK(click_reader(v, Hot_ReaderSign, 1) && View_ReaderMay(v, 8) == Read_Asked);
     View_ReaderGone(v, 8);
-    CHECK(reader_asked(v) == NONE && v->reader_count == 1);
+    CHECK(!reader_asked(map_said(v, v->no)) && v->reader_count == 1);
 
     /* what it says of itself can't turn the line around, or end its quote */
     CHECK(reader_asks(v, 9,
@@ -4657,6 +4657,7 @@ static void test_chat_reads_ended(void) {
                 View_SetSessions(v, s, 2, 0, 1001, 1);
             }
             v->reader_line = 1;
+            v->reader_of = v->no;
             v->reader_since = v->now - 2;
             CHECK(reader_press(v, &no));
         } else if (how == 1) { /* it read, and is stopped */
@@ -4853,7 +4854,7 @@ static void test_chat_reads_drawn(void) {
     CHECK(h && h->kind == Hot_ChatReads && reader_press(v, h));
 
     /* the question is up again, and that click has given nothing: no message does, nor another click there */
-    CHECK(reader_asked(v) == 0 && View_ChatMayRead(v) == ChatRead_MayNot && !View_ReaderGiven(v, 8));
+    CHECK(reader_asked(map_said(v, v->no)) && View_ChatMayRead(v) == ChatRead_MayNot && !View_ReaderGiven(v, 8));
     View_Draw(v, &g, 302);
     View_Draw(v, &g, 304);
     h = hot_at(v, x, y);
@@ -5856,7 +5857,7 @@ static Index *small_map(char const *name) {
 /* two maps in one window: what is said, and what is being written, is there once. It stays when one of them is closed or another
  * project comes into it, until the window says so; and the places looked at are each map's own */
 static void test_two_maps_one_talk(void) {
-    View *left = View_Make(), *right = View_MakeBeside(left), *other = View_Make();
+    View *left = View_Make(), *right = View_MakeIn(left->talk, 2), *other = View_Make();
     View_SetIndex(left, 0, small_map("l.c"), 1);
     View_SetIndex(right, 0, small_map("r.c"), 1);
     View_SetIndex(other, 0, small_map("o.c"), 1);
@@ -5889,13 +5890,21 @@ static ViewCmd told(View *v, ViewCmdKind kind) {
     return c;
 }
 
+/* the window hands on what one map asked of another */
+static void handed(View *from, ViewCmdKind kind, View *to, f64 now) {
+    ViewCmd c = told(from, kind);
+    CHECK(c.kind == kind && c.map == to->no);
+    View_Handed(to, &c, now);
+    View_Tell(from);
+    View_Tell(to);
+}
+
 /* An agent reads the map that the user allowed it, and no other one of the same window: neither by the same program's number, nor by
  * the time that a line or a sentence stood for the other map, nor by a message that was written on it */
 static void test_yes_for_one_map(void) {
     Gfx g = measured(1200, 800);
-    View *a = View_Make(), *b = View_MakeBeside(a);
-    View_SetMapNo(a, 33);
-    View_SetMapNo(b, 34);
+    Talk *talk = Talk_Make();
+    View *a = View_MakeIn(talk, 33), *b = View_MakeIn(talk, 34);
     View_SetIndex(a, 0, small_map("a.c"), 1);
     View_SetIndex(b, 0, small_map("b.c"), 1);
     View_SetPlace(a, Str8Lit("prod:shop"), Str8(0, 0));
@@ -5904,6 +5913,7 @@ static void test_yes_for_one_map(void) {
     /* the same program asks for both: the line for the second is about another map, though it says nearly the same */
     CHECK(reader_asks(a, 7, Str8Lit("claude"), Str8Lit("one"), Str8(0, 0), Str8(0, 0)));
     CHECK(reader_asks(b, 7, Str8Lit("claude"), Str8Lit("one"), Str8(0, 0), Str8(0, 0)));
+    View_Tell(b);
     View_Draw(a, &g, 10);
     View_Draw(a, &g, 12);
     CHECK(click_reader(a, Hot_ReaderAnswer, Read_Yes));
@@ -5916,14 +5926,15 @@ static void test_yes_for_one_map(void) {
     CHECK(strstr(g_read.said, "another map of this window") && strstr(g_read.said, "prod:bank") &&
           !strstr(g_read.said, "prod:shop"));
     g_read.size = 0;
-    View_SetShown(b, 0, b);
+    Talk_Show(talk, 34, 0, 34);
     View_Draw(b, &g, 12.06);
-    View_SetShown(a, 0, a);
+    Talk_Show(talk, 33, 0, 33);
     CHECK(strstr(g_read.said, "wants to read this map") && !strstr(g_read.said, "another map"));
     View_Draw(a, &g, 12.1);
-    CHECK(click_reader(a, Hot_ReaderAnswer, Read_Yes) && View_ReaderMay(b, 7) == Read_Asked);
+    CHECK(click_reader(a, Hot_ReaderAnswer, Read_Yes) && told(a, VCmd_ReaderAnswer).kind == VCmd_None);
     View_Draw(a, &g, 14);
     CHECK(click_reader(a, Hot_ReaderAnswer, Read_No));
+    handed(a, VCmd_ReaderAnswer, b, 14);
     CHECK(View_ReaderMay(b, 7) == Read_No && View_ReaderMay(a, 7) == Read_Yes);
 
     /* the sentence beside the line one writes in stood long enough for the first map, and not for the second */
@@ -5941,7 +5952,7 @@ static void test_yes_for_one_map(void) {
     ViewCmd c = told(a, VCmd_Write);
     u64 first = c.number;
     CHECK(first && c.may_read);
-    View_SetShown(b, 0, b);
+    Talk_Show(talk, 34, 0, 34);
     chat_line_take(b);
     chat_reads_shown(b);
     View_Text(b, Str8Lit("on the second"));
@@ -5951,9 +5962,9 @@ static void test_yes_for_one_map(void) {
 
     /* the first one sent at once, with the second map in front: by the way of the map it was written on */
     chat_give(b, chat_msg(b, first), 1);
-    CHECK(told(b, VCmd_Write).kind == VCmd_None);
-    c = told(a, VCmd_Write);
-    CHECK(c.number == first && c.may_read);
+    CHECK(told(a, VCmd_Write).kind == VCmd_None);
+    c = told(b, VCmd_Write);
+    CHECK(c.map == 33 && c.number == first && c.may_read);
     /* a No on the second map ends what was given there, and not on the first; and no message outlives its map */
     reads_end(b, chat_msg(b, first)->of);
     CHECK(chat_msg(b, first)->reads);
@@ -5969,10 +5980,8 @@ static void test_two_maps_seen(void) {
     Gfx g = measured(1000, 800);
     g.ctx = &g;
     g.text = read_text;
-    View *a = View_Make(), *b = View_MakeBeside(a), *behind = View_MakeBeside(a);
-    View_SetMapNo(a, 33);
-    View_SetMapNo(b, 34);
-    View_SetMapNo(behind, 35);
+    Talk *talk = Talk_Make();
+    View *a = View_MakeIn(talk, 33), *b = View_MakeIn(talk, 34), *behind = View_MakeIn(talk, 35);
     View_SetIndex(a, 0, small_map("a.c"), 1);
     View_SetIndex(b, 0, small_map("b.c"), 1);
     View_SetIndex(behind, 0, small_map("c.c"), 1);
@@ -5981,11 +5990,12 @@ static void test_two_maps_seen(void) {
     AgentSession s = { .id = Str8Lit("0123456789ab"), .session = Str8Lit("two"), .state = Str8Lit("works") };
     View_SetSessions(a, &s, 1, 0, 1000, 1);
     View_SetAsked(a, b_true);
-    View_SetShown(a, b, b);
+    Talk_Show(talk, 33, 34, 34);
     chat_attach(b, 0);
     View_Select(a, Str8Lit("a.c"));
     View_Select(b, Str8Lit("b.c"));
 
+    View_Tell(b);
     g_read.size = 0;
     View_Draw(b, &g, 20);
     CHECK(!strstr(g_read.said, "may then read"));
@@ -6002,7 +6012,7 @@ static void test_two_maps_seen(void) {
     CHECK_STR(c.key, "b.c");
 
     /* the left one is clicked: it is about that now, and the sentence has to stand anew */
-    View_SetShown(a, b, a);
+    Talk_Show(talk, 33, 34, 33);
     g_read.size = 0;
     View_Draw(a, &g, 22.1);
     CHECK(strstr(g_read.said, "the map on the left"));
@@ -6016,6 +6026,7 @@ static void test_two_maps_seen(void) {
 
     /* who asks for the right one is asked about there; for one behind, on the left, once */
     reader_asks(b, 7, Str8Lit("claude"), Str8Lit("x"), Str8(0, 0), Str8(0, 0));
+    View_Tell(b);
     g_read.size = 0;
     View_Draw(a, &g, 23);
     CHECK(!strstr(g_read.said, "wants to read"));
@@ -6023,6 +6034,8 @@ static void test_two_maps_seen(void) {
     CHECK(strstr(g_read.said, "wants to read this map") && strstr(g_read.said, "prod:bank"));
     View_ReadersGone(b);
     reader_asks(behind, 7, Str8Lit("claude"), Str8Lit("x"), Str8(0, 0), Str8(0, 0));
+    View_Tell(b);
+    View_Tell(behind);
     g_read.size = 0;
     View_Draw(b, &g, 24);
     CHECK(!strstr(g_read.said, "wants to read"));
@@ -6032,24 +6045,30 @@ static void test_two_maps_seen(void) {
 
 /* what an agent points at is on the map it means: a click on it in the log shows it there, and brings that map in front */
 static void test_log_of_two_maps(void) {
-    View *a = View_Make(), *b = View_MakeBeside(a);
-    View_SetMapNo(a, 33);
-    View_SetMapNo(b, 34);
+    Talk *talk = Talk_Make();
+    View *a = View_MakeIn(talk, 33), *b = View_MakeIn(talk, 34);
     View_SetIndex(a, 0, small_map("same.c"), 1);
     View_SetIndex(b, 0, small_map("same.c"), 1);
     View_Message(b, Str8Lit("say"), Str8Lit("claude"), Str8Lit("s"), 0, Str8Lit("same.c"), Str8Lit("look"), 1);
-    CHECK(log_leads(a, log_newest(a)));
+    CHECK(log_newest(a)->leads);
     log_click(a, log_slot(log_newest(a)->no));
+    CHECK(View_Selection(a).size == 0 && View_Selection(b).size == 0);
+    handed(a, VCmd_ShowMap, b, 2);
     CHECK(View_Selection(a).size == 0);
     CHECK_STR(View_Selection(b), "same.c");
-    CHECK(told(a, VCmd_ShowMap).number == 34);
+    /* what is on it now decides whether there is anything to click */
+    View_SetIndex(b, 0, small_map("other.c"), 2);
+    CHECK(!log_entry(a, a->talk->log.first)->leads);
+    View_SetIndex(b, 0, small_map("same.c"), 2);
+    CHECK(log_entry(a, a->talk->log.first)->leads);
     /* a change is of a map that is seen, or stands there not at all */
     log_add_change(b, 1, b_false, 0, 2);
     CHECK(chat_hides(a, log_newest(a)));
-    View_SetShown(a, b, a);
+    Talk_Show(talk, 33, 34, 33);
     CHECK(!chat_hides(a, log_newest(a)));
     View_Select(b, Str8Lit("."));
     View_Release(b);
+    CHECK(!log_newest(a)->leads);
     log_click(a, log_slot(log_newest(a)->no));
     CHECK(View_Selection(a).size == 0 && told(a, VCmd_ShowMap).kind == VCmd_None);
 }

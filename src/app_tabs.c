@@ -35,8 +35,9 @@ internal MapTab *tab_add(App *a) {
     Arena *arena = ArenaAlloc(GB(1));
     *tab = (MapTab){ .app = a, .arena = arena, .wakes = a->wakes[slot] };
     tab->no = slot + TABS_MOST * ++a->tabs_made;
-    tab->view = a->tab_count ? View_MakeBeside(a->tabs[0]->view) : View_Make();
-    View_SetMapNo(tab->view, tab->no);
+    if (!a->talk)
+        a->talk = Talk_Make();
+    tab->view = View_MakeIn(a->talk, tab->no);
     tab->groups = OutMake();
     a->tabs[a->tab_count++] = tab;
     if (a->tab_count == 1)

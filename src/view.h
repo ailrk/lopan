@@ -46,6 +46,9 @@ enum {
     VButton_Forward
 };
 
+#define VIEW_MAPS_MOST 32 /* maps in one window */
+typedef u32 MapNo;        /* the number of a map in the window, as that gives it: never twice; 0: none */
+
 typedef enum {
     VCmd_None,
     VCmd_Quit,
@@ -79,9 +82,14 @@ typedef enum {
                  * be held till the session rests; 2: taken back, if it is still held */
     VCmd_Connect, /* the user wants their Claude Code connected: `lopan-agent setup claude` */
     VCmd_LinkFolder, /* the user says which folder it is: the row `line` of View_SetLinkAsk; or, with 9, that it isn't so any more */
-    VCmd_Offer,   /* row `line` of View_SetMenuOffers was clicked, in the menu of that `number` (View_MenuTurn) */
-    VCmd_ShowIn,  /* the box `path` is to be shown on the map `number`: what stands for it there */
-    VCmd_ShowMap, /* the map `number` is to come in front: something was clicked that is on it */
+    VCmd_Offer,      /* row `line` of View_SetMenuOffers was clicked, in the menu of that `number` (View_MenuTurn) */
+    VCmd_ShowIn,     /* the box `path` is to be shown on the map `number`: what stands for it there */
+    VCmd_ShowMap,    /* `map` is to come in front, and goes to what is in `text`: something was clicked that is on it */
+    VCmd_KeysToChat, /* what is typed goes to the chat from now on: what `map` was typing into lets go of the keys */
+    VCmd_PanelsBack, /* the panels of `map` are to be seen: the chat is on it */
+    VCmd_ToastOn,    /* `text` is said at the foot of `map` */
+    VCmd_ReaderAnswer, /* the user's answer `line` (ReadMay) to the agent's program `number`, which asked to read `map` */
+    VCmd_ChatReads,    /* the sentence beside the chat's line was clicked, which is about `map` */
     VCmd_NoRead, /* the user said No to the session `number` (its id, hashed), or took the leave out: what was written to it
                   * before gives none any more. 0: to all */
     VCmd_Panel, /* the same, and what there is to say about the cell `key` on it is */
@@ -89,6 +97,7 @@ typedef enum {
 
 typedef struct {
     ViewCmdKind kind;
+    MapNo map; /* which one it is for: the window hands it on (View_Handed); 0: the one it comes from */
     String8 path, text;
     String8 key; /* VCmd_Panel: a cell's key, and which of those with it (PageAsk). VCmd_Page: what is looked for */
     u32 nth;
@@ -100,18 +109,25 @@ typedef struct {
     f64 x, y;
 } ViewCmd;
 
-View *View_Make(void);
-#define VIEW_MAPS_MOST 32 /* maps in one window */
-typedef u32 MapNo;        /* the number of a map in the window, as that gives it: never twice; 0: none */
-void View_SetMapNo(View *v, MapNo no);
-void View_Release(View *v);         /* with its index. What it had together with others stays */
-View *View_MakeBeside(View *other); /* one more in the same window: with the log and the chat of that one */
+typedef struct Talk
+    Talk; /* the log, the chat and who asks to read: the window has them once, whatever maps are in it */
+Talk *Talk_Make(void);
+View *View_MakeIn(Talk *talk,
+                  MapNo no); /* a map in that window. It knows of no other one: only what those say (View_Tell) */
+View *View_Make(void);       /* the only one in a window of its own */
+void View_Release(View *v);  /* with its index. What it had together with others stays */
 /* What was said, and what is being written, goes with the map it was about. The window decides when: not for the same place opened
  * again, whose source had ended */
 void View_TalkClear(View *v);
-/* The maps that are seen: `v`, and `beside` to the right of it, or 0. The log and the chat stand on `v`, and so does what an agent asks
- * about one that isn't seen. `works`: the one of them that the user works on; keys go there, and what is written is about it */
-void View_SetShown(View *v, View *beside, View *works);
+/* The maps that are seen: `front`, and `beside` to the right of it, or 0. The log and the chat stand on `front`, and so does what an
+ * agent asks about one that isn't seen. `works`: the one of them that the user works on; keys go there, and what is written is
+ * about it */
+void Talk_Show(Talk *talk, MapNo front, MapNo beside, MapNo works);
+/* What the log, the chat and an agent's question have to know of this map: does it follow, what is selected, who asks to read it.
+ * Said to the talk as values, by the window for each map, before another one is drawn or gets a key */
+void View_Tell(View *v);
+/* what another map asked of this one, by way of the window: a command with this one's number in it */
+void View_Handed(View *v, ViewCmd const *c, f64 now);
 b32 View_OnTalk(View *v, f32 x, f32 y); /* is that place on the log or the chat, or on a question? They are of no map */
 void View_RoomShared(View *v); /* it has another part of the window from now on: what was selected in sight stays so */
 b32 View_Dragged(View *v);     /* a button is held that went down on it: the pointer is its own, wherever that goes */

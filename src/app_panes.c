@@ -49,10 +49,17 @@ internal Pane *pane_of(App *a, MapTab *tab) {
 /* the views are told, and the chat, which is about the one that is worked on */
 internal void panes_say(App *a) {
     panes_lay(a);
-    View_SetShown(a->panes[0].tab->view, a->pane_count > 1 ? a->panes[1].tab->view : 0, a->tab->view);
+    Talk_Show(a->talk, a->panes[0].tab->no, a->pane_count > 1 ? a->panes[1].tab->no : 0, a->tab->no);
     if (!pane_of(a, a->hand))
         a->hand = a->tab;
     a->dirty = b_true;
+}
+
+/* What each map says of itself to the others, as it is now: before one of them is drawn, works or gets a key. Nothing else goes
+ * from one map to another in this window, but what one asks of another by a command (ViewCmd.map), and links (app_links.c) */
+internal void maps_tell(App *a) {
+    for (u32 i = 0; i < a->tab_count; i++)
+        View_Tell(a->tabs[i]->view);
 }
 
 /* ---- two side by side ---- */

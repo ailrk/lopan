@@ -63,11 +63,11 @@ internal Reader *reader_find(View *v, u64 word) {
 }
 
 /* the one the line is about; NONE: there is no line */
-internal u32 reader_asked(View *v) {
-    for (u32 k = 0; k < v->reader_count; k++)
-        if (v->readers[k].may == Read_Asked)
-            return k;
-    return NONE;
+internal Reader const *reader_asked(MapSaid const *of) {
+    for (u32 k = 0; k < of->reader_count; k++)
+        if (of->readers[k].may == Read_Asked)
+            return &of->readers[k];
+    return 0;
 }
 
 b32 View_ReaderAsks(View *v, u64 word, String8 name, String8 session, String8 title, String8 machine, String8 why) {
@@ -120,10 +120,10 @@ ReadMay View_ReaderMay(View *v, u64 word) {
 /* ---- the yes that goes along with a message ---- */
 
 /* did the user say No to that session, or take the leave out? */
-internal b32 reads_refused(View *v, u64 session) {
-    for (u32 k = 0; k < v->reader_count; k++)
-        if (v->readers[k].of == session &&
-            (v->readers[k].may == Read_No || (v->readers[k].may == Read_Asked && v->readers[k].again)))
+internal b32 reads_refused(View *v, MapSaid const *of, u64 session) {
+    for (u32 k = 0; k < of->reader_count; k++)
+        if (of->readers[k].of == session &&
+            (of->readers[k].may == Read_No || (of->readers[k].may == Read_Asked && of->readers[k].again)))
             return b_true;
     for (u32 k = 0; k < v->talk->chat.count; k++)
         if (v->talk->chat.all[k].no_read && v->talk->chat.all[k].hash == session)
@@ -155,25 +155,25 @@ internal void reader_again(Reader *r) {
 
 /* the question about the one written to is up again: that is where it is answered */
 internal b32 chat_reads_asked(View *v) {
-    v = chat_map(v);
-    for (u32 k = 0; k < v->reader_count; k++)
-        if (v->readers[k].may == Read_Asked && v->readers[k].again && v->readers[k].of == v->talk->chat.to.hash)
+    MapSaid const *of = chat_map(v);
+    for (u32 k = 0; k < of->reader_count; k++)
+        if (of->readers[k].may == Read_Asked && of->readers[k].again && of->readers[k].of == v->talk->chat.to.hash)
             return b_true;
     return b_false;
 }
 
 /* the user said No to the one written to */
 internal b32 chat_reads_no(View *v) {
-    v = chat_map(v);
-    for (u32 k = 0; k < v->reader_count; k++)
-        if (v->readers[k].may == Read_No && v->readers[k].of == v->talk->chat.to.hash)
+    MapSaid const *of = chat_map(v);
+    for (u32 k = 0; k < of->reader_count; k++)
+        if (of->readers[k].may == Read_No && of->readers[k].of == v->talk->chat.to.hash)
             return b_true;
     return b_false;
 }
 
 b32 View_ReaderGiven(View *v, u64 word) {
     Reader *r = reader_find(v, word);
-    if (!r || r->may != Read_Asked || reads_refused(v, r->of))
+    if (!r || r->may != Read_Asked || reads_refused(v, map_said(v, v->no), r->of))
         return b_false;
     r->may = Read_Yes;
     return b_true;
@@ -184,21 +184,21 @@ void View_SetAsked(View *v, b32 can) {
 }
 
 ChatRead View_ChatMayRead(View *v) {
-    v = chat_map(v);
+    MapSaid const *of = chat_map(v);
     ChatSession const *to = &v->talk->chat.to;
     if (!v->talk->chat.asked || to->has_files || !chat_writes(v))
         return ChatRead_Nothing;
-    for (u32 k = 0; k < v->reader_count; k++)
-        if (v->readers[k].may == Read_Yes && v->readers[k].of == to->hash)
+    for (u32 k = 0; k < of->reader_count; k++)
+        if (of->readers[k].may == Read_Yes && of->readers[k].of == to->hash)
             return ChatRead_Nothing;
-    return reads_refused(v, to->hash) ? ChatRead_MayNot : ChatRead_May;
+    return reads_refused(v, of, to->hash) ? ChatRead_MayNot : ChatRead_May;
 }
 
 /* The one written to, and the map: cleared, it is another session, and with another map in front it is about that. The sentence has
  * to stand anew each time */
 internal u64 chat_reads_whose(View *v) {
-    v = chat_map(v);
-    u64 key[] = { Str8Hash(Str8(v->talk->chat.to.id, v->talk->chat.to.id_len)), v->talk->chat.to.hash, v->no };
+    ChatSession const *to = &v->talk->chat.to;
+    u64 key[] = { Str8Hash(Str8((u8 *)to->id, to->id_len)), to->hash, chat_map(v)->no };
     return Str8Hash(Str8((u8 *)key, sizeof(key))) | 1;
 }
 
@@ -220,9 +220,10 @@ internal b32 chat_reads_said(View *v) {
            v->now - c->reads_since >= READER_STILL;
 }
 
-/* a click on the sentence: out, or in again; after a No, the question comes up again */
+/* a click on the sentence, which is about this map: out, or in again; after a No, the question comes up again */
 internal void chat_reads_click(View *v) {
-    v = chat_map(v);
+    if (v->talk->works != v->no)
+        return; /* (it is about another one by now) */
     ChatSession *s = chat_find(v, v->talk->chat.to.id, v->talk->chat.to.id_len);
     if (!s || View_ChatMayRead(v) == ChatRead_Nothing || chat_reads_asked(v))
         return;
@@ -250,8 +251,8 @@ String8 View_Place(View *v) {
 }
 
 /* It, the beginning of its session's number, and what the session is called, if it is: two may call themselves the same */
-internal String8 reader_name(Arena *arena, Reader *r) {
-    String8 name = Str8(r->name, r->name_len);
+internal String8 reader_name(Arena *arena, Reader const *r) {
+    String8 name = Str8((u8 *)r->name, r->name_len);
     if (r->session_len)
         name = Str8F(arena, "%.*s %.*s", Str8Expand(name), (int)r->session_len, (char *)r->session);
     if (r->title_len)
@@ -315,12 +316,13 @@ internal f32 reader_button(View *v, f32 right, f32 y, String8 word, u32 answer) 
 
 /* The map an agent waits for: this one, else any that isn't seen, whose user is to hear of it all the same. The line names it.
  * 0: there is none */
-internal View *reader_map(View *v) {
-    if (reader_asked(v) != NONE)
-        return v;
-    for (u32 k = 0; k < v->talk->map_count && v->talk->front == v; k++)
-        if (v->talk->maps[k]->hidden && reader_asked(v->talk->maps[k]) != NONE)
-            return v->talk->maps[k];
+internal MapSaid const *reader_map(View *v) {
+    MapSaid const *own = map_said(v, v->no);
+    if (reader_asked(own))
+        return own;
+    for (u32 k = 0; k < v->talk->map_count && v->talk->front == v->no; k++)
+        if (!v->talk->maps[k].seen && reader_asked(&v->talk->maps[k]))
+            return &v->talk->maps[k];
     return 0;
 }
 
@@ -340,19 +342,20 @@ internal u32 reader_wrap(View *v, ReaderText *out, u32 count, u32 max, FontId fo
     return count;
 }
 
-internal u32 reader_text(View *v, Arena *arena, View *of, Reader *r, f32 room, ReaderText *out, u32 max) {
+internal u32 reader_text(View *v, Arena *arena, MapSaid const *of, Reader const *r, f32 room, ReaderText *out,
+                         u32 max) {
     f32 fs = U(v, 13);
     u32 n = 0;
     n = reader_wrap(v, out, n, max, Font_Sans,
                     Str8F(arena,
-                          of == v ? TRF("%.*s wants to read this map:")
-                                  : TRF("%.*s wants to read another map of this window, not the one you see:"),
+                          of->no == v->no ? TRF("%.*s wants to read this map:")
+                                          : TRF("%.*s wants to read another map of this window, not the one you see:"),
                           Str8Expand(reader_name(arena, r))),
                     room, v->pal.ink);
-    String8 place = middle_cut(v, arena, Font_Bold, fs, Str8(of->place, of->place_len), room * 2.5f);
+    String8 place = middle_cut(v, arena, Font_Bold, fs, Str8((u8 *)of->place, of->place_len), room * 2.5f);
     n = reader_wrap(v, out, n, max, Font_Bold, place, room, v->pal.ink);
     if (of->program_len) {
-        String8 program = middle_cut(v, arena, Font_Sans, fs, Str8(of->program, of->program_len), room * 1.5f);
+        String8 program = middle_cut(v, arena, Font_Sans, fs, Str8((u8 *)of->program, of->program_len), room * 1.5f);
         n = reader_wrap(v, out, n, max, Font_Sans, Str8F(arena, TRF("opened with %.*s"), Str8Expand(program)), room,
                         v->pal.ink);
     }
@@ -370,14 +373,14 @@ internal u32 reader_text(View *v, Arena *arena, View *of, Reader *r, f32 room, R
 /* The line: over all else, beside the search box while there is room. What it takes of the top is kept free of the
  * notes there (draw_note) */
 internal void draw_reader_line(View *v) {
-    View *of = reader_map(v);
+    MapSaid const *of = reader_map(v);
     if (!of) {
         v->reader_line = 0;
         v->reader_h = 0;
         return;
     }
     Gfx *g = v->g;
-    Reader *r = &of->readers[reader_asked(of)];
+    Reader const *r = reader_asked(of);
     ArenaTemp t = ScratchGet(0, 0);
     f32 pad = U(v, 14), lh = U(v, 20), fs = U(v, 13), edge = U(v, 12), bh = U(v, 28);
     f32 left = v->look.panels_hidden ? edge : edge + search_w(v) + edge;
@@ -456,24 +459,30 @@ internal void draw_reader_signs(View *v) {
     ScratchRelease(t);
 }
 
+/* the user's answer to one that asks for this map */
+internal void reader_answer(View *v, u64 word, ReadMay may) {
+    Reader *r = reader_find(v, word);
+    if (!r || r->may != Read_Asked)
+        return;
+    r->may = may;
+    r->no_since = v->now;
+    if (may == Read_No)
+        reads_end(v, r->of);
+}
+
 /* a press on the line or a sign; false: it was on neither */
 internal b32 reader_press(View *v, Hot *h) {
     if (!h)
         return b_false;
     if (h->kind == Hot_ReaderAnswer) {
         /* (the one that the line stood for: another would not have stood still yet) */
-        View *of = reader_map(v);
-        if (of && of->no == v->reader_of && reader_still(v)) {
-            Reader *r = &of->readers[reader_asked(of)];
-            r->may = (ReadMay)h->arg;
-            r->no_since = v->now;
-            if (h->arg == Read_No)
-                reads_end(of, r->of);
-        }
+        MapSaid const *of = reader_map(v);
+        if (of && of->no == v->reader_of && reader_still(v))
+            hand_on(v, of->no, VCmd_ReaderAnswer, reader_asked(of)->word, h->arg, Str8(0, 0));
         return b_true;
     }
     if (h->kind == Hot_ChatReads) {
-        chat_reads_click(v);
+        hand_on(v, v->talk->works, VCmd_ChatReads, 0, 0, Str8(0, 0));
         return b_true;
     }
     if (h->kind == Hot_ReaderSign) {

@@ -699,7 +699,7 @@ internal void draw_all(View *v) {
     v->hot_count = v->surface.now = 0;
     v->surface.reached = b_false;
     v->link_count = 0;
-    if (v->talk->front == v) {
+    if (v->talk->front == v->no) {
         v->talk->chat.reads_h = 0;
         v->talk->chat.blinks = b_false;
         v->talk->start.h = 0;
@@ -745,7 +745,7 @@ internal void draw_all(View *v) {
             draw_arrows(v); /* over the panels: they say where to go */
     } else {
         /* put away: nothing of them answers the wheel or a click either */
-        if (v->talk->front == v)
+        if (v->talk->front == v->no)
             v->talk->log.w = 0;
         v->info_over = 0;
         v->arrow_count = 0;
@@ -775,7 +775,7 @@ internal void draw_all(View *v) {
         draw_help(v);
     draw_reader_line(v); /* over all else: nothing hides who asks */
     draw_reader_signs(v);
-    if (v->talk->front == v)
+    if (v->talk->front == v->no)
         chat_reads_look(v);
     v->W = map_w;
     v->H = map_h;
@@ -863,7 +863,7 @@ void View_Draw(View *v, Gfx *g, f64 now) {
             hold(v, &v->hover_cut, v->hover.at);
         }
     }
-    if (v->talk->front == v)
+    if (v->talk->front == v->no)
         log_glide_step(v, Max(0.0, now - v->last_draw));
     tilt_step(v, Clamp(0.0, now - v->last_draw, 0.1)); /* the tilt glides by the time since the last frame */
     ring_step(v);

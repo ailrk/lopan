@@ -804,6 +804,7 @@ typedef u64 LogNo; /* the number of an entry: counted up, never given twice; 0: 
 typedef struct {
     LogNo no;
     MapNo map; /* on which its places are */
+    b32 leads; /* there is one of them on it: that map says so, whenever its index is another */
     f64 at;
     u8 kind;        /* Log_Change, Log_Say, Log_Prompt, Log_Act */
     u8 change;      /* a change's kind (ChangeKind) */
@@ -983,6 +984,8 @@ typedef struct {
     b32 blinks;                             /* the dot of a session that works was drawn: it goes on and off */
 } Chat;
 
+#define READERS_MOST 8
+
 /* an agent's program that wants to read this map (view_reader.c), and what the user said */
 typedef struct {
     u64 word;
@@ -1051,21 +1054,34 @@ typedef struct {
     f32 bar_grab, bar_top, bar_track, bar_h;
 } Scrolled;
 
+/* What a map says of itself to the others in its window (View_Tell). Each writes its own, and reads the others': no map holds
+ * another one, and what it wants of it goes through the window (hand_on) */
+typedef struct {
+    MapNo no;
+    b32 seen; /* (the window says that: Talk_Show) */
+    b32 follow;
+    u8 sel[1024]; /* the id of what is selected; none: nothing, or all of the map, or one too long for this */
+    u32 sel_len;
+    Reader readers[READERS_MOST]; /* who asked to read it */
+    u32 reader_count;
+    u8 place[1100], program[300]; /* how it was opened */
+    u32 place_len, program_len;
+} MapSaid;
+
 /* What a window has once, whatever maps are in it: the log, the line to write in and the sessions it goes to, and the card for
  * who begins with an agent */
-typedef struct {
+struct Talk {
     Log log;
     Chat chat;
     Start start;
-    View *maps[VIEW_MAPS_MOST];
+    MapSaid maps[VIEW_MAPS_MOST];
     u32 map_count;
-    View *front; /* the one of them that shows all this, */
-    View *works; /* and the one it is about: the user works on it */
-} Talk;
+    MapNo front; /* the one of them that shows all this, */
+    MapNo works; /* and the one it is about: the user works on it */
+};
 
 struct View {
     MapNo no;
-    b32 hidden;      /* it goes on, and isn't seen */
     b32 room_shared; /* View_RoomShared, until it is drawn */
     Arena *arena;    /* what outlives an index */
     Arena *ix_arena; /* what is derived from the current one */
@@ -1292,7 +1308,7 @@ struct View {
     u64 hits_of; /* the words the list is of */
     /* and what a source has that is not on the map (view_find.c) */
     AskState find_state;
-    Reader readers[8];
+    Reader readers[READERS_MOST];
     u32 reader_count;
     MapNo reader_of;  /* the map that line is about */
     u64 reader_line;  /* the line that stands: about whom, and where; 0: none */
@@ -1411,7 +1427,9 @@ struct View {
     u32 grain; /* which of `grains` the map is cut at */
     /* what the view asks of the app (View_NextCommand), first in first out.
      * Their strings are in cmd_arena, cleared when the app has taken them all */
-    ViewCmd cmds[64];
+    u8 names[8][300]; /* display_name */
+    u32 name_turn;
+    ViewCmd cmds[64], cmd_dropped; /* (the last: one more than there is room for) */
     u32 cmd_head, cmd_count;
     Arena *cmd_arena;
 };
@@ -1444,13 +1462,18 @@ internal b32 tilt_wanted(View *v);
 internal void panels_toggle(View *v);
 internal void chat_clear(View *v);
 internal void chat_map_goes(View *v);
-internal View *map_of(View *v, MapNo no);
+/* view_talk.c */
+internal MapSaid *said_by(Talk *talk, MapNo no);
+internal MapSaid const *map_said(View *v, MapNo no);
+internal void hand_on(View *v, MapNo to, ViewCmdKind kind, u64 number, u32 line, String8 text);
 internal b32 follows(View *v);
 internal String8 middle_cut(View *v, Arena *arena, FontId font, f32 size, String8 s, f32 room);
-internal View *chat_map(View *v); /* the one it is about */
+internal MapSaid const *chat_map(View *v); /* the one it is about */
+internal void log_leads_again(View *v);
 internal b32 log_under(View *v, f32 x, f32 y);
 internal void chat_line_leave(View *v);
 internal void chat_place_settle(View *v);
+internal b32 log_on(View *v);
 internal b32 log_shown(View *v);
 internal b32 chat_any(View *v);
 /* view_start.c */
@@ -1931,17 +1954,20 @@ internal b32 off_screen(View *v, u32 i) {
     return x > v->W || y > v->H || x + b.w * v->s < 0 || y + b.h * v->s < 0;
 }
 
+/* for a name that is made up as it is shown: it is there until as many others were */
+internal u8 *name_room(View *v) {
+    return v->names[v->name_turn++ % ArrayCount(v->names)];
+}
+
 internal String8 display_name(View *v, u32 i) {
     Node *n = N(v, i);
     if (v->grp[i]) {
         /* a group is called after one of its members: say there are more */
-        static u8 gbuf[4][300];
-        static u32 gturn;
-        u8 *b = gbuf[gturn++ & 3];
-        int len = n->child_count > 1
-                      ? snprintf((char *)b, 300, "%.*s +%u", (int)Min(n->name.size, 250), (char *)n->name.str,
-                                 n->child_count - 1)
-                      : snprintf((char *)b, 300, "%.*s", (int)Min(n->name.size, 250), (char *)n->name.str);
+        u8 *b = name_room(v);
+        int len = n->child_count > 1 ? snprintf((char *)b, sizeof(v->names[0]), "%.*s +%u", (int)Min(n->name.size, 250),
+                                                (char *)n->name.str, n->child_count - 1)
+                                     : snprintf((char *)b, sizeof(v->names[0]), "%.*s", (int)Min(n->name.size, 250),
+                                                (char *)n->name.str);
         return Str8(b, len);
     }
     if (n->name.size)
@@ -1950,20 +1976,17 @@ internal String8 display_name(View *v, u32 i) {
     u32 f = v->file_of[i];
     if (f == NONE || f == i)
         return n->id;
-    static u8 buf[4][300];
-    static u32 turn;
-    u8 *b = buf[turn++ & 3];
-    int len =
-        snprintf((char *)b, 300, "%.*s:%u", (int)Min(N(v, f)->name.size, 250), (char *)N(v, f)->name.str, n->line0);
+    u8 *b = name_room(v);
+    int len = snprintf((char *)b, sizeof(v->names[0]), "%.*s:%u", (int)Min(N(v, f)->name.size, 250),
+                       (char *)N(v, f)->name.str, n->line0);
     return Str8(b, len);
 }
 
 /* a command queued for the app, its strings copied; when the queue is full
  * (the app hasn't run for 64 of them), it goes nowhere */
 internal ViewCmd *command(View *v, ViewCmdKind kind, String8 path, u32 line, String8 text) {
-    static ViewCmd dropped;
     if (v->cmd_count == ArrayCount(v->cmds))
-        return &dropped;
+        return &v->cmd_dropped;
     ViewCmd *c = &v->cmds[(v->cmd_head + v->cmd_count++) % ArrayCount(v->cmds)];
     MemZero(c, sizeof(*c));
     c->kind = kind;
@@ -2251,7 +2274,7 @@ internal b32 has_layers_card(View *v) {
  *                  is on the left. The log takes the same room, if there is one
  */
 internal b32 has_log(View *v) {
-    return v->talk->front == v && (follows(v) || v->talk->chat.to.id_len);
+    return v->talk->front == v->no && (follows(v) || v->talk->chat.to.id_len);
 }
 
 internal void free_span(View *v, b32 beside_panel, f64 W, f64 *left, f64 *right) {
@@ -2614,15 +2637,20 @@ void View_TalkClear(View *v) {
     chat_clear(v);
 }
 
-View *View_MakeBeside(View *other) {
+Talk *Talk_Make(void) {
+    return PushStruct(ArenaAlloc(GB(1)), Talk);
+}
+
+View *View_MakeIn(Talk *talk, MapNo no) {
     Arena *arena = ArenaAlloc(GB(1));
     View *v = PushStruct(arena, View);
-    v->talk = other ? other->talk : PushStruct(ArenaAlloc(GB(1)), Talk);
-    Assert(v->talk->map_count < VIEW_MAPS_MOST);
-    v->talk->maps[v->talk->map_count++] = v;
-    if (!other)
-        v->talk->front = v->talk->works = v;
-    v->hidden = other != 0;
+    v->talk = talk;
+    v->no = no;
+    Assert(no && talk->map_count < VIEW_MAPS_MOST);
+    b32 first = talk->map_count == 0;
+    talk->maps[talk->map_count++] = (MapSaid){ .no = no, .seen = first };
+    if (first)
+        talk->front = talk->works = no;
     v->hist.to = v->hist.cut_for = NONE;
     v->arena = arena;
     v->ix_arena = ArenaAlloc(GB(16));
@@ -2648,21 +2676,7 @@ View *View_MakeBeside(View *other) {
 }
 
 View *View_Make(void) {
-    return View_MakeBeside(0);
-}
-
-void View_SetMapNo(View *v, MapNo no) {
-    v->no = no;
-}
-
-void View_SetShown(View *v, View *beside, View *works) {
-    Talk *talk = v->talk;
-    for (u32 k = 0; k < talk->map_count; k++)
-        talk->maps[k]->hidden = talk->maps[k] != v && talk->maps[k] != beside;
-    if (talk->works != works)
-        talk->chat.menu = talk->chat.typing = b_false; /* (the words stay) */
-    talk->front = v;
-    talk->works = works;
+    return View_MakeIn(Talk_Make(), 1);
 }
 
 b32 View_OnTalk(View *v, f32 x, f32 y) {
@@ -2691,26 +2705,16 @@ b32 View_Writes(View *v, b32 last) {
     return named || v->editor.cell.typing || (last && v->talk->chat.text_len);
 }
 
-/* the map of that number; 0: it is closed */
-internal View *map_of(View *v, MapNo no) {
-    if (v->no == no)
-        return v;
-    for (u32 k = 0; k < v->talk->map_count; k++)
-        if (v->talk->maps[k]->no == no)
-            return v->talk->maps[k];
-    return 0;
-}
-
 void View_Release(View *v) {
     Talk *talk = v->talk;
     chat_map_goes(v);
     View_Clear(v);
-    for (u32 k = 0; k < talk->map_count; k++)
-        if (talk->maps[k] == v)
-            talk->maps[k--] = talk->maps[--talk->map_count];
-    if (talk->front == v)
-        talk->front = talk->map_count ? talk->maps[0] : 0;
-    if (talk->works == v)
+    MapSaid *said = said_by(talk, v->no); /* (the last one takes its row) */
+    *said = talk->maps[talk->map_count - 1];
+    talk->map_count--;
+    if (talk->front == v->no)
+        talk->front = talk->map_count ? talk->maps[0].no : 0;
+    if (talk->works == v->no)
         talk->works = talk->front;
     Editor *e = &v->editor;
     Caret *carets[] = { &v->list_caret, &v->query_caret, &e->cell.caret, &e->find.caret };
@@ -2930,6 +2934,7 @@ void View_Clear(View *v) {
     v->searching = b_false;
     v->reach = b_false;
     v->layer_count = 0;
+    log_leads_again(v);
 }
 
 /* ---- a new index ----
@@ -3450,6 +3455,7 @@ void View_SetIndex(View *v, Project *p, Index *ix, f64 now) {
     }
     ring_anew(v, same_project);
     lit_again(v);
+    log_leads_again(v);
     layers_rebuild(v);
     if (!same_project)
         Trail_Clear(&v->trail);
@@ -3951,6 +3957,8 @@ internal void show_all(View *v) {
 #include "view_start.c"
 
 #include "view_menu.c"
+
+#include "view_talk.c"
 
 #include "view_pause.c"
 

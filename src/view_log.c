@@ -373,6 +373,24 @@ internal LogNo log_number(View *v, usize more) {
     return l->next++;
 }
 
+/* is there a place on this map that it leads to? An agent's steps are asked one by one, as they are clicked */
+internal b32 log_leads(View *v, LogEntry const *e) {
+    if (e->kind == Log_Act)
+        return b_false;
+    for (String8 rest = e->places; rest.size;)
+        if (place_find(v, Str8Eat(&rest, '\n')) != NONE)
+            return b_true;
+    return b_false;
+}
+
+/* the index of this map is another, or none: which of its entries lead somewhere now */
+internal void log_leads_again(View *v) {
+    Log *l = &v->talk->log;
+    for (u32 slot = 0; slot < ArrayCount(l->all); slot++)
+        if (l->all[slot].no && l->all[slot].map == v->no)
+            l->all[slot].leads = log_leads(v, &l->all[slot]);
+}
+
 /* places: where it leads, a line each */
 internal LogEntry *log_put(View *v, LogNo no, u32 kind, String8 who, u64 session, String8 places, String8 text,
                            f64 now) {
@@ -387,6 +405,7 @@ internal LogEntry *log_put(View *v, LogNo no, u32 kind, String8 who, u64 session
     e->session = session;
     e->who = Str8Copy(l->arena, who);
     e->places = Str8Copy(l->arena, places);
+    e->leads = log_leads(v, e);
     l->live += log_bytes(e);
     if (text.size)
         log_text_add(v, e, text);
@@ -534,19 +553,19 @@ void View_Message(View *v, String8 kind, String8 from, String8 session, u64 answ
     e->number = answers;
     if (text.size > KB(64)) /* (Inbox_Append cut it) */
         log_text_add(v, e, TR("cut here: a message has 64 KB at most"));
-    View *front = v->talk->front;
-    if (!front || chat_hides(front, e))
+    if (chat_hides(v, e))
         return;
     /* not following: the log is not on screen, so it is said once */
     text = e->text; /* without its markdown */
-    if (!log_shown(front) && text.size) {
+    if (!log_on(v) && text.size) {
         char t[220];
         int n = snprintf(t, sizeof(t), "%.*s: %.*s", (int)Min(from.size, 30), (char *)from.str,
                          (int)Min(text.size, 160), (char *)text.str);
         for (int i = 0; i < n; i++)
             if (t[i] == '\n' || t[i] == '\t')
                 t[i] = ' ';
-        View_Toast(front, Str8(t, Min(n, (int)sizeof(t) - 1)), now);
+        v->now = Max(v->now, now);
+        hand_on(v, v->talk->front, VCmd_ToastOn, 0, 0, Str8(t, Min(n, (int)sizeof(t) - 1)));
     }
 }
 
@@ -1197,26 +1216,17 @@ internal void log_draw_message(View *v, LogEntry *e, LogLaid *laid, f32 tx, f32 
     }
 }
 
-/* is there a place on the map that it leads to? */
-internal b32 log_leads(View *v, LogEntry *e) {
-    View *of = map_of(v, e->map);
-    for (String8 rest = e->places; of && rest.size;)
-        if (place_find(of, Str8Eat(&rest, '\n')) != NONE)
-            return b_true;
-    return b_false;
-}
-
 /* one entry, at ry */
 internal void log_draw_entry(View *v, LogEntry *e, LogLaid *laid, f32 x, f32 w, f32 ry) {
     Gfx *g = v->g;
     f32 tx = x + log_text_x(v, w), right = tx + log_text_w(v, w), base = ry + log_row_h(v) * 0.68f;
     b32 message = e->kind == Log_Say || e->kind == Log_Prompt;
     /* what it leads to is a click away; an agent's steps open and fold by their first line */
-    b32 act = e->kind == Log_Act, leads = !act && log_leads(v, e);
+    b32 act = e->kind == Log_Act;
     u32 waits = log_waits(e->no) ? chat_wait_of(v, e) : NONE;
     if (waits != NONE && chat_can_back(v, waits))
         spot(v, x + U(v, 4), ry, right - x, laid->h, Hot_ChatBack, waits, Spot_Pointer);
-    else if (leads || (act && e->steps))
+    else if (e->leads || (act && e->steps))
         spot(v, x + U(v, 4), ry, right - x, act ? log_row_h(v) : laid->h, Hot_Log, log_slot(e->no), Spot_Pointer);
     /* new: a glow at its edge */
     f64 age = v->now - e->at, lit = e->kind == Log_Change ? change_seconds(e->change) : GLOW_SECONDS;
@@ -1342,7 +1352,7 @@ internal void log_draw_entries(View *v, f32 x, f32 y, f32 w) {
 internal void draw_log(View *v) {
     Gfx *g = v->g;
     Log *l = &v->talk->log;
-    if (v->talk->front != v) {
+    if (v->talk->front != v->no) {
         v->surface.log = NONE;
         return;
     }
@@ -1404,12 +1414,28 @@ internal void draw_log(View *v) {
 
 /* ---- used ---- */
 
-/* the map that an entry is of, in front, as something on it is gone to. 0: it is closed */
-internal View *log_map_shown(View *v, LogEntry const *e) {
-    View *of = map_of(v, e->map);
-    if (of && of != v)
-        command(v, VCmd_ShowMap, Str8(0, 0), 0, Str8(0, 0))->number = of->no;
-    return of;
+/* what a click on the log has in its hand */
+typedef enum {
+    Log_Places, /* places, a line each: one alone is gone to, several are shown */
+    Log_Place,
+    Log_Name /* as an agent wrote it */
+} LogGoal;
+
+/* there, on the map that the entry is of, which comes in front */
+internal void log_go_to(View *v, LogEntry const *e, LogGoal goal, String8 what) {
+    if (what.size && map_said(v, e->map))
+        hand_on(v, e->map, VCmd_ShowMap, 0, goal, what);
+}
+
+/* ... on that map */
+internal void log_goes(View *v, LogGoal goal, String8 what) {
+    if (goal == Log_Places) {
+        lit_show(v, what);
+        return;
+    }
+    u32 at = goal == Log_Name ? place_named(v, what) : place_find(v, what);
+    if (at != NONE)
+        go_to(v, at, b_true);
 }
 
 /* a click on an entry: what an agent did opens or folds; anything else goes to its place, or shows its places */
@@ -1421,9 +1447,7 @@ internal void log_click(View *v, u32 slot) {
         log_fold(v, e->no);
         return;
     }
-    View *of = log_map_shown(v, e);
-    if (of)
-        lit_show(of, e->places); /* (one alone is gone to) */
+    log_go_to(v, e, Log_Places, e->places);
 }
 
 /* a name in a message that is a place on the map (its slot << 20 | where in its text) */
@@ -1436,20 +1460,14 @@ internal void log_click_link(View *v, u32 arg) {
         a--;
     while (b < e->text.size && e->style[b] == Md_Link)
         b++;
-    View *of = log_map_shown(v, e);
-    u32 at = of ? place_named(of, Str8Substr(e->text, a, b)) : NONE;
-    if (at != NONE)
-        go_to(of, at, b_true);
+    log_go_to(v, e, Log_Name, Str8Substr(e->text, a, b));
 }
 
 /* one step of what an agent did (its slot << 20 | which): to its place */
 internal void log_click_step(View *v, u32 arg) {
     LogEntry *e = log_clicked(v, arg >> 20);
-    String8 place = e ? log_place(e, arg & 0xfffff) : Str8(0, 0);
-    View *of = place.size ? log_map_shown(v, e) : 0;
-    u32 at = of ? place_find(of, place) : NONE;
-    if (at != NONE)
-        go_to(of, at, b_true);
+    if (e)
+        log_go_to(v, e, Log_Place, log_place(e, arg & 0xfffff));
 }
 
 internal void log_click_more(View *v, u32 slot) {

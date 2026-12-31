@@ -260,6 +260,7 @@ struct App {
     SDL_Window *window;
     SDL_Renderer *renderer;
     Gfx *gfx;
+    Talk *talk;              /* the log and the chat, which all maps in it have together */
     MapTab slots[TABS_MOST]; /* the maps (app_tabs.c), */
     u64 tabs_made;
     MapTab *tabs[TABS_MOST]; /* and in the order they are shown */
@@ -1227,6 +1228,12 @@ internal void run_commands(MapTab *tab) {
         if (c.kind == VCmd_None)
             return;
         tab->app->dirty = b_true;
+        MapTab *on = c.map ? tab_of(tab->app, c.map) : tab;
+        if (!on) { /* closed meanwhile */
+            if (c.kind == VCmd_Write)
+                View_NotWritten(tab->view, c.number);
+            continue;
+        }
         switch (c.kind) {
         case VCmd_Quit:
             tab->app->quit = b_true;
@@ -1290,7 +1297,7 @@ internal void run_commands(MapTab *tab) {
                 window_to(tab->app->tabs[i]);
             break;
         case VCmd_Write:
-            session_write(tab, &c);
+            session_write(on, &c);
             break;
         case VCmd_Connect:
             connect_begin(tab);
@@ -1309,11 +1316,17 @@ internal void run_commands(MapTab *tab) {
             if (other)
                 links_begin(tab->app, tab, other, c.path, b_true);
         } break;
-        case VCmd_ShowMap: {
-            MapTab *other = tab_of(tab->app, (MapNo)c.number);
-            if (other)
-                tab_show(other);
-        } break;
+        case VCmd_ShowMap:
+            tab_show(on);
+            View_Handed(on->view, &c, app_now(on->app));
+            break;
+        case VCmd_KeysToChat:
+        case VCmd_PanelsBack:
+        case VCmd_ToastOn:
+        case VCmd_ReaderAnswer:
+        case VCmd_ChatReads:
+            View_Handed(on->view, &c, app_now(on->app));
+            break;
         case VCmd_NoRead:
             pass_end(tab, c.number);
             break;
@@ -1385,6 +1398,7 @@ internal void show_cursor(App *a) {
 #include "app_links.c"
 
 internal void draw(App *a) {
+    maps_tell(a);
     GfxSdl_Begin(a->gfx, map_background(a->tab));
     draw_panes(a);
     show_cursor(a);
@@ -1718,6 +1732,7 @@ internal void handle_mouse(App *a, SDL_Event *e, f32 x, f32 y) {
 
 internal void handle(App *a, SDL_Event *e) {
     f32 d = a->density;
+    maps_tell(a);
     mods_follow(a, e);
     if (handle_window(a, e) || handle_row(a, e))
         return;
@@ -1985,6 +2000,7 @@ internal void app_work(App *a) {
         long_press(a);
     tabs_closing(a);
     folder_take(a);
+    maps_tell(a);
     MapTab *tabs[TABS_MOST]; /* (one may close meanwhile) */
     u32 count = a->tab_count;
     MemCopy(tabs, a->tabs, sizeof(tabs));

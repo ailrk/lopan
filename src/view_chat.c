@@ -39,17 +39,24 @@ internal b32 chat_any(View *v) {
 }
 
 /* what is written is about the map that the user works on, though the line may stand on the one beside it */
-internal View *chat_map(View *v) {
-    return v->talk->works ? v->talk->works : v;
+internal MapSaid const *chat_map(View *v) {
+    MapSaid const *of = map_said(v, v->talk->works);
+    return of ? of : map_said(v, v->no);
 }
 
 /* is a map followed whose log would stand on this one? */
 internal b32 follows(View *v) {
-    return v->look.follow || (v->talk->front == v && chat_map(v)->look.follow);
+    return v->look.follow || (v->talk->front == v->no && chat_map(v)->follow);
+}
+
+/* does the map in front, whichever it is, have the log on it? */
+internal b32 log_on(View *v) {
+    MapSaid const *front = map_said(v, v->talk->front);
+    return front && (front->follow || chat_map(v)->follow || chat_on(v) || v->talk->chat.menu);
 }
 
 internal b32 log_shown(View *v) {
-    return v->talk->front == v && (follows(v) || chat_on(v) || v->talk->chat.menu);
+    return v->talk->front == v->no && log_on(v);
 }
 
 internal void chat_wait_drop(View *v, u32 k);
@@ -105,9 +112,11 @@ internal b32 chat_wait_shown(View *v, u32 k);
 
 /* another session's words, while one is written to */
 internal b32 chat_hides(View *v, LogEntry const *e) {
-    View *of = map_of(v, e->map);
-    if (e->kind == Log_Change && (!of || of->hidden))
-        return b_true; /* what changed is shown of a map that is seen */
+    if (e->kind == Log_Change) { /* what changed is shown of a map that is seen */
+        MapSaid const *of = said_by(v->talk, e->map);
+        if (!of || !of->seen)
+            return b_true;
+    }
     if (log_waits(e->no) && chat_wait_of(v, e) != NONE)
         return chat_on(v) && !chat_wait_shown(v, chat_wait_of(v, e));
     return chat_on(v) && e->kind != Log_Change && e->session && e->session != v->talk->chat.to.hash;
@@ -249,14 +258,14 @@ internal String8 middle_cut(View *v, Arena *arena, FontId font, f32 size, String
 
 /* line: as VCmd_Write has it */
 internal void chat_give(View *v, ChatMsg *m, u32 line) {
-    View *of = map_of(v, m->map);
-    if (!of) { /* (that map is closed, and with it its way to the session) */
+    if (!map_said(v, m->map)) { /* (that map is closed, and with it its way to the session) */
         m->sent = b_false;
         m->failed = b_true;
         return;
     }
-    ViewCmd *c = command(of, VCmd_Write, Str8(m->box, m->box_len), line, Str8(m->text, m->text_len));
-    c->key = Str8Copy(of->cmd_arena, Str8(m->place, m->place_len));
+    ViewCmd *c = command(v, VCmd_Write, Str8(m->box, m->box_len), line, Str8(m->text, m->text_len));
+    c->map = m->map; /* by whose way it goes, whichever is in front now */
+    c->key = Str8Copy(v->cmd_arena, Str8(m->place, m->place_len));
     c->number = m->number;
     c->may_read = m->reads;
     m->sent = b_true;
@@ -555,19 +564,17 @@ b32 View_ChatWaits(View *v) {
  * after that only what the user selects. The selection moves by itself, too
  * (follow mode, an agent's `show`), and may go; the words are of what it was */
 internal String8 chat_about(View *v) {
-    v = chat_map(v);
+    MapSaid const *of = chat_map(v);
     Chat *c = &v->talk->chat;
-    String8 id = { 0 };
+    String8 id = Str8((u8 *)of->sel, of->sel_len);
     if (c->text_len)
-        id = c->place_map == v->no ? Str8(c->place, c->place_len) : Str8(0, 0);
-    else if (v->sel.at != NONE && N(v, v->sel.at)->parent != NONE)
-        id = N(v, v->sel.at)->id;
+        id = c->place_map == of->no ? Str8(c->place, c->place_len) : Str8(0, 0);
     return id.size && Str8Hash(id) == c->no_place ? Str8(0, 0) : id;
 }
 
 /* the selection is what the line is about, now that its first letter is written or the user selected something */
 internal void chat_place_settle(View *v) {
-    if (chat_map(v) != v)
+    if (v->talk->works != v->no)
         return; /* (what an agent selects on the other one is not meant) */
     Chat *c = &v->talk->chat;
     String8 id = v->sel.at != NONE && N(v, v->sel.at)->parent != NONE ? N(v, v->sel.at)->id : Str8(0, 0);
@@ -581,9 +588,7 @@ internal void chat_line_leave(View *v) {
 }
 
 internal void chat_line_take(View *v) {
-    View *works = chat_map(v);
-    works->searching = b_false;
-    works->editor.focused = b_false;
+    hand_on(v, v->talk->works, VCmd_KeysToChat, 0, 0, Str8(0, 0));
     v->talk->chat.menu = b_false;
     v->talk->chat.typing = b_true;
 }
@@ -591,8 +596,7 @@ internal void chat_line_take(View *v) {
 /* i, or a click on the line: to write; first of all, to whom */
 internal void chat_begin(View *v) {
     Chat *c = &v->talk->chat;
-    if (v->talk->front->look.panels_hidden)
-        panels_toggle(v->talk->front);
+    hand_on(v, v->talk->front, VCmd_PanelsBack, 0, 0, Str8(0, 0));
     v->talk->log.folded = b_false;
     if (chat_writes(v)) {
         chat_line_take(v);
@@ -627,7 +631,8 @@ internal void chat_attach(View *v, u32 k) {
 }
 
 internal void chat_send(View *v) {
-    v = chat_map(v);
+    if (v->talk->works != v->no)
+        return; /* (keys go to the one worked on, and it is that one's way it goes by) */
     Chat *c = &v->talk->chat;
     String8 text = Str8Trim(Str8(c->text, c->text_len));
     if (!text.size)
@@ -902,8 +907,8 @@ internal u32 chat_reads_wrap(View *v, Arena *arena, ChatRead may, f32 w, String8
                             : TRF("%.*s may not read this map");
     u32 seen = 0;
     for (u32 k = 0; k < v->talk->map_count; k++)
-        seen += !v->talk->maps[k]->hidden;
-    if (seen > 1 && chat_map(v) != v->talk->front) /* `this` would be the one that the line stands on */
+        seen += v->talk->maps[k].seen;
+    if (seen > 1 && v->talk->works != v->talk->front) /* `this` would be the one that the line stands on */
         words = can ? TRF("%.*s may then read the map on the right. What it reads may be sent to its maker.")
                     : TRF("%.*s may not read the map on the right");
     else if (seen > 1)

@@ -799,7 +799,7 @@ internal void info_shape(View *v, InfoShape *f) {
 
 /* where they begin: under the search box, or under the card that stands there (view_start.c) */
 internal f32 left_top(View *v) {
-    return U(v, LEFT_TOP) + (v->talk->front == v ? v->talk->start.h : 0);
+    return U(v, LEFT_TOP) + (v->talk->front == v->no ? v->talk->start.h : 0);
 }
 internal f32 left_room(View *v) {
     return v->H - left_top(v) - U(v, 12);
@@ -1123,7 +1123,7 @@ internal void draw_info(View *v) {
     f32 h = f.h;
 
     /* where it goes: up from the bottom, in what the log above leaves */
-    b32 log = v->talk->front == v && v->talk->log.w > 0;
+    b32 log = v->talk->front == v->no && v->talk->log.w > 0;
     f32 left = left_room(v) - (log ? v->talk->log.h + U(v, LEFT_GAP) : 0);
     f32 x = U(v, 12), y = v->H - h - U(v, 12);
     v->info_over = 0;
