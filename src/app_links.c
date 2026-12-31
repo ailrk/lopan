@@ -172,7 +172,9 @@ internal b32 folder_asked(MapTab *there, LinkFolder *f) {
 internal LinkFolder *links_folder(App *a, MapTab *there, MapTab *files) {
     Links *l = &a->links;
     Index *ix = View_Index(there->view);
-    u64 word = Str8Hash(Idx_Attr(ix, ix->root, Str8Lit("paths"))), of = links_files_hash(files);
+    /* (with its place: another program opened in that tab may have the same word, or none) */
+    u64 word = Str8Hash(Idx_Attr(ix, ix->root, Str8Lit("paths"))) * 1099511628211ull ^ Str8Hash(there->place);
+    u64 of = links_files_hash(files);
     LinkFolder *f = folder_of(a, there->no, files->no);
     b32 same = f && f->word == word && f->files == of;
     if (!f)

@@ -1925,6 +1925,12 @@ X
     out=$(TEST_SOURCE_LATE=150 timeout 60 "$app" "$t/shopcode" --size 1300x760 --script "worker window; turns 1.5; $again; goto shop.c#cache_put; wait 1; rclick $spot_of_put; turns 0.3; menu Halt here  ·  test-source; turns 0.5; state" 2>&1 | grep '^toast\|no such row' | tr '\n' '|')
     check "links: ... also where the program was opened again while its files were asked for (got: $out, $(asked offers open) opened, $(grep -c '^paths' "$t/again.asked") and $(asked offers paths) asked)" \
         'echo "$out" | grep -q "^$said$" && [ "$(asked offers open) $(grep -c "^paths" "$t/again.asked") $(asked offers paths)" = "2 0 1" ]'
+    # another program in that tab has files of its own, though it has the same word for its list as the one before
+    sed "s,$t/shopcode,/ci/elsewhere,g; s,shop\.c,till.c,g" "$t/offers.map" > "$t/before.map"; : > "$t/before.map.asked"; : > "$t/offers.map.asked"
+    other="tab $(printf -- '--with=%s\t%s\tflags=is where' "$made" "$t/before.map"); turns 1.5; tab 1; turns 1.5; tab 2; open $prog; turns 1.5; tab 1; turns 1.5"
+    out=$(timeout 60 "$app" "$t/shopcode" --size 1300x760 --script "worker window; turns 1.5; $other; goto shop.c#cache_put; wait 1; rclick $spot_of_put; turns 0.3; menu Halt here  ·  test-source; turns 0.5; state" 2>&1 | grep '^toast\|no such row' | tr '\n' '|')
+    check "links: ... and another program opened in that tab is asked for its own files (got: $out, $(asked before paths) and $(asked offers paths) asked)" \
+        'echo "$out" | grep -q "^$said$" && [ "$(asked before paths) $(asked offers paths)" = "1 1" ]'
     rm "$t/shopcode/other.c"
     # a folder, and the one it is in: by the files themselves
     mkdir -p "$t/around"; cp -r "$t/shopcode" "$t/around/"
