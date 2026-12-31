@@ -2718,6 +2718,74 @@ static void test_reader(void) {
     CHECK(!v->reader_count && View_ReaderMay(v, 7) == Read_Asked);
 }
 
+/* space lets a held program go on, and an answer from before that comes after it: it is no new halt. The next one is */
+static void test_late_halted(void) {
+    View *v = held_view();
+    String8 none = Str8(0, 0), halted = Str8Lit("halted");
+    while (View_NextCommand(v).kind != VCmd_None) {
+    }
+    v->paused = b_false;
+    View_SetHalts(v, Halt_Yes);
+    pause_turned(v);
+    CHECK(View_NextCommand(v).kind == VCmd_Pause);
+    View_SetHalted(v, halted, none, none, b_false);
+    CHECK(v->paused && is_halted(v));
+
+    pause_turned(v);
+    View_SetHalted(v, halted, none, none, b_false);
+    CHECK(!v->paused);
+    ViewCmd c = View_NextCommand(v);
+    CHECK(c.kind == VCmd_Pause && c.line == 0);
+    CHECK(View_NextCommand(v).kind == VCmd_None);
+
+    View_SetHalted(v, halted, none, none, b_false);
+    CHECK(v->paused && View_NextCommand(v).kind == VCmd_Pause);
+}
+
+/* But where the pause that space ends didn't hold the program, it ran, and `halted` is a new halt: the window pauses, and the
+ * source hears of both, as it says a halt once only. may: the setting; ran_on: it was to be held, and couldn't be */
+static void new_halt_as_space_ends(HaltMay may, b32 ran_on) {
+    View *v = held_view();
+    String8 none = Str8(0, 0);
+    while (View_NextCommand(v).kind != VCmd_None) {
+    }
+    v->paused = b_false;
+    View_SetHalts(v, may);
+    pause_turned(v);
+    CHECK(View_NextCommand(v).kind == VCmd_Pause);
+    if (ran_on)
+        View_SetHalted(v, Str8Lit("it is traced by another"), none, none, b_false);
+
+    pause_turned(v);
+    CHECK(!v->paused);
+    View_SetHalted(v, Str8Lit("halted"), Str8Lit("p was freed twice"), none, b_false);
+    CHECK(v->paused && is_halted(v) && v->halt_why_len);
+    ViewCmd goes_on = View_NextCommand(v), pauses = View_NextCommand(v);
+    CHECK(goes_on.kind == VCmd_Pause && goes_on.line == 0);
+    CHECK(pauses.kind == VCmd_Pause && pauses.line == 2);
+}
+
+static void test_new_halt_as_space_ends(void) {
+    new_halt_as_space_ends(Halt_No, b_false);
+    new_halt_as_space_ends(Halt_Ask, b_false); /* (not answered) */
+    new_halt_as_space_ends(Halt_Yes, b_true);
+}
+
+/* space twice, before the source has said anything: that `halted` is of the pause that ends */
+static void test_halted_after_two_spaces(void) {
+    View *v = held_view();
+    String8 none = Str8(0, 0);
+    while (View_NextCommand(v).kind != VCmd_None) {
+    }
+    v->paused = b_false;
+    View_SetHalts(v, Halt_Yes);
+    pause_turned(v);
+    CHECK(View_NextCommand(v).kind == VCmd_Pause);
+    pause_turned(v);
+    View_SetHalted(v, Str8Lit("halted"), none, none, b_false);
+    CHECK(!v->paused);
+}
+
 /* a command is taken out from among those that wait, and they stay as they were */
 static void test_take_command(void) {
     View *v = held_view();
@@ -5894,6 +5962,9 @@ int main(void) {
     test_went();
     test_held_root();
     test_take_command();
+    test_late_halted();
+    test_new_halt_as_space_ends();
+    test_halted_after_two_spaces();
     test_menu_over_editor();
     test_feed_sessions();
     test_held_lists();

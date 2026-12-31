@@ -1267,6 +1267,7 @@ struct View {
     u8 halt_why[220]; /* it halted by itself: why */
     u32 halt_why_len;
     b32 halt_leaves;        /* it was let go, and hasn't said yet that it goes on */
+    b32 halt_ends;          /* the pause that space ended last held it, or was to */
     CaretPlace caret;       /* of the box that has the keys, as drawn last */
     b32 panels_hidden;      /* every panel put away, the map alone (the button in the corner, \\) */
     b32 touch;              /* the last input was a finger: a tap may wander further before it is a drag */
@@ -1900,6 +1901,12 @@ internal void ask(View *v, ViewCmdKind kind) {
 
 ViewCmdKind View_PeekCommand(View *v) {
     return v->cmd_count ? v->cmds[v->cmd_head].kind : VCmd_None;
+}
+internal b32 command_waits(View *v, ViewCmdKind kind) {
+    for (u32 i = 0; i < v->cmd_count; i++)
+        if (v->cmds[(v->cmd_head + i) % ArrayCount(v->cmds)].kind == kind)
+            return b_true;
+    return b_false;
 }
 b32 View_TakeCommand(View *v, ViewCmdKind kind) {
     u32 kept = 0, cap = ArrayCount(v->cmds);

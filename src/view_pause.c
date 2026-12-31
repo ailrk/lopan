@@ -25,9 +25,10 @@ internal void halt_said_none(View *v) {
 
 internal void pause_turned(View *v) {
     v->paused = !v->paused;
-    v->halt_leaves = !v->paused && is_halted(v);
-    halt_said_none(v);
     b32 holds = v->halts == Halt_Yes || (v->halts == Halt_Ask && v->halt_allowed);
+    v->halt_leaves = !v->paused && is_halted(v);
+    v->halt_ends = !v->paused && (v->halt_said_len ? is_halted(v) : holds); /* (not when it was said to run on) */
+    halt_said_none(v);
     v->halt_asks = v->paused && v->halts == Halt_Ask && !v->halt_answered;
     command(v, VCmd_Pause, Str8(0, 0), !v->paused ? 0 : holds ? 2 : 1, Str8(0, 0));
 }
@@ -43,7 +44,9 @@ void View_SetHalts(View *v, HaltMay may) {
 b32 View_SetHalted(View *v, String8 said, String8 why, String8 place, b32 leaving) {
     b32 leaves = leaving && !v->paused, changed = v->halt_leaves != leaves;
     v->halt_leaves = leaves;
-    b32 by_itself = !v->paused && !leaving && Str8Match(said, Str8Lit("halted"));
+    /* (space was pressed, and the source not told yet: this is still of the pause before, if that held it) */
+    b32 lets_go = !v->paused && v->halt_ends && command_waits(v, VCmd_Pause);
+    b32 by_itself = !v->paused && !leaving && !lets_go && Str8Match(said, Str8Lit("halted"));
     if (by_itself) { /* as if space had been pressed; not asked about, as the user wanted to be told of this */
         v->paused = changed = b_true;
         halt_said_none(v);
