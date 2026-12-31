@@ -1211,7 +1211,6 @@ internal void map_char(View *v, u8 c) {
         break;
     case 'f':
         v->look.follow = !v->look.follow;
-        look_keep(v, "follow");
         View_Toast(v, v->look.follow ? TR("following changes") : TR("stopped following"), v->now);
         break;
     case 'i':

@@ -182,11 +182,19 @@ def begins():
                          f"tab 1; {seen}tab {t}/shop/b; {seen}")
         with open(f"{t}/settings", encoding="utf-8") as kept:
             later, _ = run(t, seen, kept.read())
-        run(t, "type f")
+        # f isn't kept so: it is for the map it was pressed on, and what a start begins with only the settings say
+        said_f, _ = run(t, f"{seen}type f; {seen}tab {t}/shop/b; {seen}tab 1; {seen}")
         with open(f"{t}/settings", encoding="utf-8") as kept:
-            follows, _ = run(t, "state", kept.read())
-        if not any(line.startswith("feed_row ") for line in follows):  # (the log is there while it follows)
-            print("FAIL  apart: f on one map isn't what the next begins with")
+            wrote = [line for line in kept if line.startswith("follow")]
+        follows, log = [], False
+        for line in said_f:
+            if line.startswith("feed_h "):  # (the log is there while it follows)
+                log = True
+            elif line.startswith("camera "):  # (each state has one, after its log)
+                follows.append(log)
+                log = False
+        if follows != [False, True, False, True] or wrote:
+            print(f"FAIL  apart: f is for its own map, not for a new one or the settings: {follows}, {wrote}")
             return 1
         looks = []
         for line in said + later:
